@@ -33,12 +33,12 @@ T1 · today-core/src/main/java/de/thonktank/autosecretary/presentation/tasklist/
 - B. Architekturkarte, Featurepfade und #633 erklären die typisierte Projektion. #666 betrifft die isolierte Vorschau und den Vergleich.
 - C. DashboardProjectionTest 85–137 schützt u. a. Reihenfolge und Cache. TaskListProjectionTest unter app/src/test prüft Filter und Vorlagen ohne Android-Import. Zuordnung zu today-core und Abdeckung von taskCount bei ALL prüfen. Statische Sichtung, keine Testausführung.
 
-T2 · app/src/main/java/de/thonktank/autosecretary/presentation/tasklist/TaskListStateOwner.java. Auswahl, Ansicht, Sortierung und Filter.
+T2 · app/src/main/java/de/thonktank/autosecretary/presentation/tasklist/TaskListStateOwner.java. Tagesmodell, Auswahl, Filter und gespeicherter Zustand → TodayUiModel an TodayCoordinator, Filter und Sortierung an TaskManagementViewModel, Sicherung in SavedStateHandle. Q2, V1/V3, Y4.
 - A. Z. 62–76 normalisiert ACTIVE beim Wechsel auf aktive Aufgaben wiederholt. TaskListFilter.withStatus kopiert den Filter. Einmalige Normalisierung prüfen, kein gemessener Engpass.
 - B. #642 und Architekturkarte erklären die geteilte Nutzung durch TodayViewModel und TaskManagementViewModel. Legacy-Wochentag vor Überschreiben des alten Checkpoints lesen.
 - C. PresentationStateRobolectricTest 1368–1524 und 1601–1634 prüft unter anderem verzögertes Laden, Wiederherstellung und Auswahl. Statische Prüfung.
 
-Gesamtkette einschließlich Laden, DB, Projektion, beider Darstellungen, Aktionen und Rückweg bleibt offen.
+Ketten über K-Y1, K-V1–K-V3, K-Q1 und K-L1–K-L3 erfasst. Kettenprüfung in Phase 3 nach den Blättern.
 
 ## Ausgangsmessung am 320ac00d
 
@@ -529,7 +529,7 @@ Relativ zu app/src mit J und K wie oben, außer AA1. Sterne ersetzen Zeichen im 
 - AA2 (5) `{androidTest,debug,cardBenchmark}/AndroidManifest.xml androidTest/AndroidManifest-upgrade.xml debug/res/`. Variante → Runner, Zielpaket, Test-Activities, Diagnoseprovider. AA1, AA14–AA16.
 - AA3 (5) `main/AndroidManifest.xml main/res/{drawable/ic_launcher_foreground.xml,drawable/ic_timer_notification.xml,mipmap-anydpi/,xml/update_file_paths.xml}`. Systemereignis → Activities, Receiver, Widget oder APK-URI. F1, Timer, UpdateInstaller.
 - AA4 (3) `main/J/{BundleValues,Utf16,ValidationIssue}`. Titel, Entwurf, Validierung → zeichensicherer Text, Bundle-Rückweg, Fehler je Seite und Schritt. E4–E7.
-- AA5 (1) `main/J/EmptyStateView`. Palette und Platzhalterstatus → Leeransicht, optionaler onAdd-Callback. X3, AA11. Produktiver Aufrufer unbestätigt.
+- AA5 (1) `main/J/EmptyStateView`. Palette und Platzhalterstatus → Leeransicht, Hinzufügen-Aktion nur ohne Platzhalter sichtbar. X3, AA11. Produktiver Aufrufer unbestätigt.
 - AA6 (1) `main/J/UiCommand`. Aktion und ID → Gleichheitsschlüssel und Belohnungsanker. E2, V1, Q2/Q9.
 - AA7 (4) `main/J/presentation/{AndroidUiTextProvider,UiTextProvider,StepTextFormatter} test/J/presentation/StepTextFormatterTest`. Menge, Notiz, Ressourcen → lokalisierter Schritttext. E11, W2.
 - AA8 (10) `main/res/drawable-nodpi/ main/res/drawable/{ic_drag_handle,ic_expand_less,ic_expand_more,journal_*,nav_*,template_edit}.xml`. Bild- und Symbolressourcen → Hintergrund, Navigation und Bearbeitungszeichen. Dashboard, Editor.
@@ -545,9 +545,9 @@ Relativ zu app/src mit J und K wie oben, außer AA1. Sterne ersetzen Zeichen im 
 
 **K-AA1 Produktion.** Editor → AA4 → E2 → K-E2. Widgetabschluss → Q10 → completeOccurrence → R3/R8 → Invalidierung → F14 → AA7/AA9 → Launcher.
 
-**K-AA2 Diagnose.** AA12 → Geschäftsstart blockiert → SQLite OPEN_READONLY → Status-Bundle. AA13 prüft getrennt Datenbestand, Worker-Retry und normalen Neustart.
+**K-AA2 Diagnose.** AA12 vor Application und Providern → Geschäftsstart blockiert → SQLite OPEN_READONLY → Status-Bundle. Ohne unterstützten Vertrag unsupported ohne Lesen. AA13 prüft getrennt Datenbestand, Worker-Retry und normalen Neustart.
 
-**K-AA3 Upgrade.** AA14 → Seed → APK-Wechsel → F3 → Schema- und Zeilenprüfung → COMPLETE-Broadcast → Flowzweige und Buchungen bei Wiederholung vergleichen.
+**K-AA3 Upgrade.** CI17 → AA14 seed → K-AA2 → install -r → K-AA2 → verify mit F3, Schema, Zeilen und Einstellungen. current_upgrade_clock.py wechselt zum Folgetag. Bei resume vor COMPLETE die Flowzweig-IDs lesen → Q10 → Abschluss, Timerabbau und Buchungen prüfen. Bei retry IDs und Buchungen abgleichen.
 
 ### CI · Infrastruktur und Build ab Wurzel (67)
 
