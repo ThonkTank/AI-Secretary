@@ -785,3 +785,141 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. TodayQueue 152–154 kopiert für zurückgestellte Schritte die ganze Liste und filtert sie. DashboardTask 32–45 kopiert das Ergebnis erneut. Einmaliges Filtern in eine intern erzeugte, unveränderlich veröffentlichte Liste spart die Zwischenkopie. Externe Eingaben weiter defensiv kopieren und Original für „Alle“ bewahren.
 - B. 2557303a trennte offene Karten und Netto-XP im Verlauf. DashboardRow 7–13, 25–43 und LoadDashboard 104–118 ordnen bei Gleichstand nach Katalograng, die Grundfolge des Tages zuletzt nach Identität. Gespeicherte Einträge folgen Position und Schlüssel, Rückkehrer kommen ans Abschnittsende (TodayQueue 265–300, today-placement-actions.md 46–53). Unterschiedliche Endkriterien erklären und erhalten. Die UI überspringt Archivzeilen ohne Ausführung (DashboardProjection 68–72).
 - C. DashboardRewardProjectionTest 108–154 zählt Formatierungen und prüft sieben von acht sichtbaren Schritten, TodayPlacementRoomTest 589–619, 682–683 die volle XP-Basis. Ein JVM-Fall für nachträgliche Listenänderung, unverändertes Original und leere gefilterte Routine samt Salden und Rückstand würde die Kopiergrenze schützen.
+
+### U1 · Aufrufgruppen und Buchungstag
+
+- A. MoveTodayItem 16–26, 34–44 wiederholt dreimal die Tagesbindung aus DatedCommands 22–24. Wiederverwendung spart die getrennte Pflege von Uhr und Transaktion. MaterializeDueOccurrences 88–98 braucht beide Tagesprüfungen um die Abrechnung.
+- B. #587 erklärt den gemeinsamen Buchungstag. DatedCommands 9–12 trennt ihn von laufenden Fristen. ApplicationUseCaseComposition 56–62 spricht von vier Gruppen. Es gibt drei Gruppenfelder, zusätzlich die Fabrik currentDay() in 155–159. Der Transaktionszugang ist keine Aufrufgruppe. Die Gruppen direkt benennen spart eine missverständliche Zählung.
+- C. GraphFlowRuntimePersistenceTest 64–87 prüft die Uhr innerhalb der Transaktion beim Start. Für die Variante mit Besitzer prüfen 89–103 und CompletionRoomTest 79–118 den Tag. Ein JVM-Test mit protokollierendem TransactionRunner könnte falsche Besitzer-ID oder Uhrzugriff vor Transaktionseintritt erkennen (DatedCommands 26–28, TransactionRunner 29–33).
+
+### U2 · Katalog und Verlauf
+
+- A. LoadTaskHistory 96–120 führt Namen und Zähler je Schrittbesitzer in zwei Maps. Ein gemeinsamer Eintrag spart den zweiten Index und die Zuordnung beim Ausgeben. Reihenfolge des ersten Auftretens und letzten vorhandenen Namen je Zeitraum bewahren.
+- B. #401 erklärt die drei Mengenabfragen in LoadTaskCatalog 31–32, #651 den Rückblick (produktziele.md 46–49). LoadTaskHistory.Reader 16–18 lässt die für den Namen maßgebliche Reihenfolge offen. Den aufsteigenden Verlauf aus RewardDao 29–30 dort festhalten, damit andere Leser denselben Namen liefern.
+- C. TaskCatalogScaleTest 29–66 prüft drei SELECTs für 1.200 Aufgaben, LoadTaskCatalogTest 15–33 die Teilsortierung. TaskEditorSheetTest 123–138 prüft „Alt“ → „Neu“, TaskEditorFeatureRobolectricTest 64–86 Teilfortschritt und gelöschte Vorlage. Ein weiterer Eintrag mit null als Name nach „Neu“ könnte im JVM-Fall ein Überschreiben des letzten Namens erkennen.
+
+### U3 · Definitionen speichern
+
+- A. TaskTemplates 23–33, 47 sammelt bei Änderungen über edit alle aufgelösten Vorlagen. TaskDefinitions 173–174 verwirft die Liste, SaveFlowGraph 77–85 benötigt sie für die Zuordnung. Bei ausschließlich vorhandenen IDs (50–51) genügt der Entwurf selbst. Neue IDs beim Flow-Edit in der richtigen Reihenfolge zurückgeben. Eine Listenkopie entfiele.
+- B. Seit 118797c5 bündelt TaskDefinitions 129–154 auch Löschungen samt Timererfassung. Die Unabhängigkeit der Ausführungen in DefinitionCatalog 14–17 auf Bearbeitungen eingrenzen. CatalogDao 98 löscht über OccurrenceEntity 12–14 kaskadierend. Belege bleiben erhalten (TaskWriteReceipts 6–11).
+- C. TaskEditorFeatureRobolectricTest 89–108 schützt seit fd243409 unveränderte Vorlagen und neue IDs. Eine Kollision mit der im selben Edit entfernten ID erzwingt er nicht. Im Room-Test zusätzlich den Titel ändern (TaskDefinitions 166 vor 174), diese ID vorgeben und nach dem Fehler alten Titel und Vorlagen prüfen. So fällt vertauschtes Einfügen und Löschen auf (TaskTemplates 43–46).
+
+### U4 · Vorschlag bestätigen
+
+- A. LoadTaskCatalog 45–60 sortiert auch zur Bestätigung. LoadAgentTaskCatalog 28–32 verwirft die Reihenfolge im ID-Index, ApplyAgentTaskChangeSet 46–72 folgt dem Vorschlag. Bei höchstens 100 Operationen kein eigener Lesepfad gerechtfertigt. Geprüfte Zeilen wie seit fd24340994 wiederverwenden.
+- B. architecture-map.md 58 verweist für die gemeinsame Chat-Transaktion auf AgentTaskIntegrationRobolectricTest. Dieser ruft den Fachbefehl direkt auf (188–195). SecretaryViewModelRobolectricTest 351–366, 813–814 belegt Rollback und Wiederholung in SecretaryConversation 261–297 samt Beleg seit 65cc9ab6b5. Die getrennten Einstiege in 181–182 stimmen.
+- C. AgentTaskIntegrationRobolectricTest 233–304 schützt veraltete Fingerabdrücke, Rollback, Wiederholung und Lesezahl. Vor dem ersten Schreiben fehlen dort getrennte Fälle für fehlendes Ziel (STALE) und Ablaufaufgabe (REJECTED) in ApplyAgentTaskChangeSet 57–73. Jeweils eine gültige Änderung voranstellen und mit RoomTrace auch Schreibversuche für Aufgaben und Belege ausschließen. Die Archivprüfung gilt nur für UPDATE. DELETE-Verhalten bewahren.
+
+### U5 · Platzierungen und offene Ränge
+
+- A. ScheduleCatalog 8–12 beschränkt Änderungen auf bestehende Plätze. ScheduleExecutions 23–40 bündelt platzierte Rückstände je Aufgabe und erhält Einzel-IDs für den Rest. MoveScheduleEntry 62–87 korrigiert so auch bei Wiederholung nur abweichende Ränge. Keine Änderung erforderlich.
+- B. 42366fe5 trennte die Katalogschreibrechte, b4992d9b bündelte offene Ränge. ScheduleExecutions 10–11 ist präziser als REJECTED_TODAY_SLOT_OCCUPIED (ScheduleMoveResult 8). Auch ein abgeschlossenes Ziel am Plandatum der ältesten offenen Nicht-Flow-Quelle blockiert (OccurrenceDao 29–33). Den Vertrag dort belassen.
+- C. TaskManagementFeatureRobolectricTest 148–215 prüft 1.100 Rückstände, Schreibzahl, Konflikt, Restfolge und Rollback. Bei Abweichung ist stets das Minimum falsch. Nach Normalisierung nur old-1 auf 3 setzen, übrige Ränge und Soll 2. Beim erneuten Verschieben erst ein UPDATE, dann keines erwarten. So fällt ein fehlender Maximalvergleich auf. Das JVM-Double liefert je Zeile gleiche Grenzwerte (MoveScheduleEntryTest 218–229).
+
+### U6 · Schritttransfer
+
+- A. StepTransferRepository 9–16 und StepRewardTransfer 5–8 halten Reihenfolge und Kontenzugriff getrennt. TransferTaskSteps 28–30, 47–49, 65–80 koordiniert beide atomar. Beibehalten, damit weder Salden noch Buchungsherkunft überschrieben werden (RewardDao 57–60).
+- B. 45235fb3 begrenzte den Kontozugriff. Bei placements fehlt die Zusage „je Aufgabe nach Position“ (StepTransferRepository 12, StepTransferDao 19–20). Sie erklärt, weshalb StepTransferPlan 55–62, 90–95 ungeordnete Eingaben ablehnt.
+- C. TaskManagementFeatureRobolectricTest 746–766 prüft Rollback, 645–671 beim Tausch nur die linke Buchung. Im selben Test beide Schritte buchen und beide Konten, Herkunft und wirksames Ziel prüfen. So fällt auch ein fehlender Rücktransfer (TransferTaskSteps 74, 78) ohne weiteren Room-Aufbau auf.
+
+### U7 · Schritte am aktuellen Tag
+
+- A. StepEditRepository 16–26 und RoomStepEditRepository 35–38 reichen die ganze Vorlage weiter. RemoveTodayStep 28–35 braucht aus der Vorlage nur id und taskId, außerdem stepId, occurrenceId und die Schutzmerkmale started und hasRun. Eine schmalere Abfrage (StepEditDao 39–52) würde die Validierung in TaskEntityMapper 81–86 und TaskStepTemplate 24–27 umgehen. Bis zum Nachweis gleichen Fehlerverhaltens beibehalten.
+- B. Seit e4b137b9 beschreiben ADR-040 59–80 und today-placement-actions.md 26–34 denselben Auftrag samt Beleg und Wiederholung. Ein Verweis auf den ADR spart Doppelpflege. Die getrennten Reihenfolgen beim Entfernen bleiben im Positionsvertrag 35–44 (dcfd2d2e).
+- C. TodayActionIntegrationRobolectricTest 1022–1040 schützt das Entfernen bei done. StepQuickEditRobolectricTest 175–191 prüft Timer beim Bearbeiten. Im Timerfall zusätzlich beim Löschen PROTECTED und unveränderte Vorlage, Ausführung und Sitzung prüfen. So fällt fehlender Timerschutz ohne weiteren DB-Aufbau auf.
+
+### U8 · Fälligkeiten und Tagesplanung
+
+- A. DueDatePlanner 112–120 erzeugt selbst ohne Vorlagen je Datum mit freien Plätzen eine gemeinsame Liste samt Hülle, bei normalen COLLAPSE-Aufgaben zweimal (OccurrencePlanner 75–89). Eine unveränderliche leere Liste spart diese Objekte. Seit 53d2d15e begrenzt der erneute Durchlauf den Speicherbedarf. Schrittlose Termine und datierte Pflichten erhalten.
+- B. OccurrenceReader 26–27 verschweigt die Speicherreihenfolge bei Gleichstand. 05dda3b9 verdichtete die Abfrage und sicherte die bestehende Regel per Test. Ein Hinweis auf OccurrenceDao 100–118 und OccurrenceRollover 50–58 schützt davor, durch Umsortieren die falsche Ausführung als verpasst zu markieren (UseCaseRobolectricTest 713–729).
+- C. DuePlanningTest 17–35 und UseCaseRobolectricTest 793–804 prüfen Restzahl und fehlenden Anker getrennt. Ein JVM-Fall mit erschöpfter Restzahl, fehlendem Anker und fehlschlagendem Vorlagenabruf würde unnötiges Laden oder Ablehnen erkennen (DueDatePlanner 25–28, 86–89, 104–105).
+
+### U9 · Übertrag und Schrittkopien
+
+- A. OccurrencePlanner 128–131 übergibt die Herkunft separat an StepSnapshotFactory 26–33. RoomExecutionStepRepository 79–87 gruppiert nach occurrenceId (OccurrenceStep 196–201). source.occurrenceId spart den Parameter und verhindert widersprüchliche Angaben. Unmittelbaren Vorgänger, Satzwerte, Combo-ID und Laufschritt-ID erhalten.
+- B. a7561b52 ergänzte das Anhängen bei Wiedervorlage (ADR-003 21–25, OccurrenceRollover 61–69). ADR-003 62–64 kündigt die Speicherung der Herkunft noch an. Ein Verweis auf TaskEntityMapper 108–126 klärt, dass beide Richtungen bestehen.
+- C. CompletionRoomTest 316–336 prüft einmaligen Übertrag, FlowOccurrenceIdentityTest 23–35 Satzwert und Laufschritt-ID. Ein zweiter Übertrag im JVM-Test könnte erkennen, wenn statt des direkten Vorgängers die erste Ausführung als Herkunft stehen bleibt.
+
+### U10 · Startkandidaten
+
+- A. MaterializeDueOccurrences 132–142 ruft insert für jeden Flow auf. FlowCandidatePlan 36–45 legt auch ohne ausgewählten Start ein EnumSet an. Bei fehlendem Listeneintrag sofort false zurückgeben spart die leere Platzverwaltung. Kalenderfortschritt unabhängig fortschreiben.
+- B. Seit f6e72e51 trennt die Planung Angebote vom Lauf. FlowOfferRepository 9–17 und GraphFlowRuntime 47–68 entsprechen architecture-map.md 105–108. FlowCandidatePlan 16–22, 37 gruppiert ohne Aufgaben-ID, weil TaskStepEntity 11–13 Schritt-IDs global sichert. Kurzer Verweis erklärt die Abweichung vom Dreierschlüssel in FlowCandidateEntity 12–13.
+- C. GraphFlowRuntimePersistenceTest 224–247 findet die freie Quelle im ersten Block, 353–359 prüft große Listen direkt in Room. Ein JVM-Fall mit 512 gestarteten Quellen derselben Wurzel im selben Slot und freier 513. Quelle erkennt einen verlorenen Restblock (FlowCandidatePlan 25–39). Quellschlüssel, genau einen Kandidaten und Blattplatz prüfen. #663 berührt die Room-Tests.
+
+### U11 · Dashboard und Verlauf
+
+- A. DashboardSelection 16, 52, 65, 70–72 kopiert alle Kartenbesitzer für LoadDashboard 84–90. Ein lokales Set für Karten, Schritte und Ablaufblätter spart die Kopie. Auch zusätzliche Ausführungen und fortlaufende Bedingungen berücksichtigen.
+- B. 0742b6d4 trennte Ablaufangebote von gewöhnlichen Schritten, 2557303a die Netto-XP im Verlauf. LoadDashboard 58–68, 82–93, 104–108 liest offene Kartendetails und gesonderte Verlaufs-XP. architecture-map.md 91–102 beschreibt die Lesegrenze zutreffend. Keine zweite Abfragebeschreibung nötig.
+- C. UseCaseRobolectricTest 1369–1390 schützt die Flow-Sperre beim Tagesende mit COLLAPSE. Eine Gegenprobe mit heute geernteter SCHEDULED-Ausführung samt Schritten, aktiver Buchung und offenem FLOW_STEP derselben Aufgabe im gleichen Slot würde eine zu breite Sperre in Anzeige oder Undo erkennen (DashboardSelection 87–94, UndoQueueConflict 13–19, OccurrenceDao 35–42). undoAvailable und nach Undo OPEN prüfen (OccurrenceCompletionService 273–292).
+
+### U12 · Tagesfolge, Agenda und Fokus
+
+- A. LoadTodayQueue 49–64 baut auch beim Wiederanzeigen für jedes Flow-Blatt sämtliche Aktions-IDs auf (FlowAgenda 54–59). TodayQueue 77–78 kopiert sie, 201–210 nutzt nur Positionen und Schlüssel. Bei RESTORE (MoveTodayItem 45–49) entfallen sie. Sonst für sichtbare Blätter mit einzelnen zurückgestellten Schritten hasHeldSteps mit typisiertem Blattschlüssel prüfen. needsOpenSteps setzt OCCURRENCE voraus (DayResumptions 26–30). canDefer und Zielprüfung in LoadTodayQueue 25–30 erhalten.
+- B. today-placement-actions.md 50–53 lässt den Assistenten aus. Seit 7ad28325 und c342e537 teilen Bewegung, Widget und Assistent die Auswahl. Ein Verweis auf LoadDashboard 62–68 und AgendaSelection 29–39 erklärt die unterschiedlichen Detailmengen und die Frist auch bei leerem Fokus.
+- C. TodayPlacementRoomTest 356–389 prüft Schrittzugriffe bei zwei sichtbaren Aufgaben. Drei verschiedene normale Aufgaben-IDs würden über RoomTrace.bindings 76 und CatalogDao 95–96 zeigen, ob focus alle Aufgaben statt nur der ersten beiden lädt (AgendaSelection 34–50). Im selben Room-Test prüfbar.
+
+### U13 · Tageskarten und Schritte verschieben
+
+- A. MoveTodayStep 26–31 liest den Zielbesitzer vor der Schrittfolge, auch wenn sie das Ziel enthält (ExecutionStepDao 61–72). Zuerst die Folge samt erledigten Schritten laden. Nur bei darin fehlender, gesetzter Ziel-ID nachschlagen spart im Regelfall eine Abfrage. Fremdes Ziel, fehlendes Ziel und Anhängen weiter unterscheiden (TodayStepOrder 42–56).
+- B. adc50922 trennte Planung und Speicherung. TodayPlacementRepository 11 spricht nur von Ausführungen. Auch fortlaufende Aufgaben ohne Vorkommen erhalten Plätze (LoadTodayQueue 84–87, TodayPlacementDao 73–74). Kommentar präzisieren, damit diese Plätze erhalten bleiben. Direkte Wiedervorlage schließt TASK aus (MoveTodayItem 23–29).
+- C. StepExecutionReadTest 420–431 zählt Positions- und Detailabfragen, keine Besitzerabfragen. Den vorhandenen Room-Test um deren Anzahl sowie fehlendes und fremdes Ziel ohne Schreibzugriff ergänzen. TodayStepOrderTest 43–55 gibt die Zielzuordnung bereits vor.
+
+### U14 · Schrittausführung
+
+- A. StepExecutionService.advanceStepWithPlannedResult 156–188 liest bei vorhandenem Schritt für Abschluss oder Ablehnung Positionen und Status der Schrittfolge (ExecutionStepDao 70–72). TodayViewModel 488–490 nutzt nur den Beleg. Für diesen Aufrufer ließe sich eine Abfrage sparen. Offene IDs im Ergebnisvertrag und Umsortieren beim Teilsatz (187–188, 217–220) bewahren.
+- B. architecture-map.md 161 verweist für Erfassung und Undo nur auf OccurrenceCompletionService. StepExecutionService 64–71, 89–116, 206–214 als Schritteinstieg ergänzen, damit die seit 509d5d53 atomare Satzpause auffindbar ist.
+- C. TodayStepExecutionTest 136–142 prüft den einfachen Erfolgsfall. Bei offenem einfachem Schritt ohne repetitionProgress mit aktiver Originalbuchung lehnt StepCompletion 37–38 ab, StepExecutionService 169–172 meldet dennoch STEP_COMPLETED. Im bestehenden Room-Test Status, offene IDs und ausbleibende Doppelbuchung prüfen. Erreichbarkeit im Normalbetrieb ungeklärt.
+
+### U15 · Abschluss und Rücknahme
+
+- A. OccurrenceCompletionService 150–175 wiederholt in zwei Befehlen dieselben Basisbedingungen. Beim Tagesende zuerst das Datum innerhalb von DatedCommands 26–27 prüfen, dann wie beim Einsammeln nur für offene SCHEDULED die Aufgabe laden. Spart bei veralteter Bestätigung bis zu zwei Abfragen. Schritt- und Aufschubregeln getrennt lassen.
+- B. 7e600728 trennte Einsammeln und Tagesende. ADR-003 59–61 nennt noch CompletionService und lässt die Modi offen. Verweis auf produktziele.md 13 und OccurrenceCompletionService 244–269 klärt die Grenze. STANDARD erlaubt offene Schritte bei positiver Basis, READY_ONLY nur übersprungene Restschritte, Aufschub sperrt beide. Die seit bac9bd70 gemeinsame Konfliktwahl entspricht ADR-003 34–42 (UndoQueueConflict 13–20, DashboardSelection 87–94, Dienst 273–283).
+- C. CompletionRoomTest 446–487 prüft Wiederholung, Undo und Übertrag am gültigen Tag. Eine veraltete Bestätigung bei noch offener Routine mit Guthaben ergänzen. Unveränderten Zustand und Buchungen prüfen. Gezielte DAO-Lesezugriffe mit RoomTrace im UseCaseRobolectricTest 70–82, 1070–1104 zählen. CompletionRoomTest 54 hat keinen QueryCallback. Transaktion und Timerabgleich erhalten.
+
+### U16 · Gebündelter Abschluss
+
+- A. CompletionBatch 45–63 baut die Ergebnisliste frisch auf. CompletionSnapshot 21–30, 48–51 kopiert sie erneut. Die interne Liste direkt schreibgeschützt zu übernehmen spart eine Kopie je Ausführung. Besitzerprüfung und defensive Kopie fremder Listen erhalten.
+- B. ADR-025 33–42 erklärt seit 97e785a4 die Ausnahme für heutige Buchungen bei ACCUMULATE gegenüber COLLAPSE. Verweis auf SettlementCandidate 3–12 ergänzt die vorgelagerte Wiedervorlage. Sie schützt Arbeit, die Timerprüfung bleibt aktiv (SettlePreviousPartialOccurrences 53–80).
+- C. UseCaseRobolectricTest 1207–1262 schützt konstante Lesezahl und Rollback. CompletionArchitectureTest 81–93, 115–124 prüft gültige Übergänge. JVM-Negativfälle für fremde Schritte, Abschluss geschlossener Ausführungen und Wiederöffnung von MISSED würden gelockerte Sperren erkennen (CompletionStateMachine 11–44).
+
+### U17 · Abrechnung und Terminbindung
+
+- A. RewardAccounting 168–180 berechnet bei eingefrorenem Mengenplan frische XP und liest die aktuelle Gewinnregel, obwohl beide Werte entfallen (RewardCalculator 22–24, RewardPolicy 19–23). Berechnung nur bei fehlendem Plan spart Arbeit. Der Wegfall von policies.current() würde aber die Fehlerprotokollierung bei ungültigem Trigger ändern (UiPreferences 84–98). Diesen Zugriff deshalb erhalten. Korrektur auf null und gebuchtes Kombodelta erhalten.
+- B. Seit 477c5f4bc und 2f4ca872c bindet ComboObligationResolver 34–55 Fortsetzungen an den Ursprung. Nur COLLAPSE löst zusätzlich die Slotgruppe, Undo öffnet nur direkt an Ursprung und Besitzer gebundene Pflichten mit resolvedOn am Tag der Gegenbuchung (RewardRepository 18–24, RewardDao 239–241, RewardAccounting 88–95). Ein Verweis in ADR-024 20–22, 70–71, 79–82 schützt vor fälschlich symmetrischem Undo.
+- C. XpComboRobolectricTest 196–247 prüft lange Ketten durch die Aktion, defekte nur am Repository. Im vorhandenen Room-Fall eine defekte Fortsetzung bestätigen und auf null korrigieren. Nach beiden Aktionen jeweils getrennt prüfen. Unveränderte Pflichten und korrekte XP-Differenzen würden einen falschen Ersatztermin oder ausgelassene Buchungen aufdecken.
+
+### U18 · Combo-Verfall
+
+- A. ApplyComboDecay 48–55 liest die Richtlinie auch ohne überfällige Pflicht. Nach dem Leerabbruch entfielen drei Einstellungszugriffe (UiPreferences 84–98). Lesezeitpunkt und Fehlerprotokollierung ändern sich dabei, kein gemessener Engpass.
+- B. ADR-024 34–35, 54–56 nennt die Auslöser, lässt deren Zeitgrenzen offen. Verweis auf ApplyComboDecay 94–117 verhindert Missverständnisse beim Übertrag. Seit 78f5491e genügen für die Terminabfrage die ersten offenen Slots und Belegzeiträume. Bei Lücken kommen Einzeltage hinzu (RoomDecayPeriods 52–62), bei positivem Abzug betroffene Konten (ApplyComboDecay 61–66).
+- C. ComboDecayRoomTest 104–194 schützt Regelwechsel, Nullbelege, Wiederholung und Rollback mit Abzug 0/1. Ein Fall mit 2 Punkten und Abzug 3 würde einen fest verdrahteten Einpunktabzug und ein falsches Buchungsdelta erkennen (ApplyComboDecay 76–87, erwartet −2).
+
+### U19 · Ablauf und Kapazitäten speichern
+
+- A. SaveFlowGraph 44–56, 65–77 und TaskTemplates 24–46 indexieren dieselben Vorlagen zweimal. Ein gemeinsamer geordneter Index spart je Bearbeitung einen Durchlauf und eine Map. Live-Notizen, Vorgaben, Fehler mit Schritt-ID und Löschreihenfolge erhalten. Überschneidung mit #663.
+- B. architecture-map.md 55, 171 und CapacityCatalog 8–13 passen zu 9641ab1db. LoadFlowGraph 22–29 liest den ganzen Katalog, FlowCapacityEdit 13–45 beim Speichern nur benötigte IDs und neu beanspruchte Namen. RoomCapacityCatalog 48–67 ermöglicht atomaren Namenstausch. Keine Änderung erforderlich.
+- C. FlowGraphEditorPersistenceTest 362–377 prüft geänderte Live-Kapazität bei weiterhin ausreichendem Platz. Separat vom Erfolgsfall mit einer Einheit (432–435) bei zwei benötigten Einheiten das Limit nach Öffnen von drei auf eins senken. Ressourcenentwurf unverändert lassen. Fehler samt Zuordnungsschlüssel, alten Titel und fehlenden Beleg zum frischen Schlüssel prüfen (SaveFlowGraph 31–36, 104–109).
+
+### U20 · Laufübergänge und Kapazität
+
+- A. FlowCapacity 53–63 zählt bei Änderungen sämtliche Bindungen zweimal. GraphFlowRuntime 184–190 hat die geprüften Änderungen bereits (FlowRunTransition 57–71). Nur Belegungswechsel nachzuführen spart beide Durchläufe. Freigaben vor Zugängen verrechnen, Überlaufprüfung und erneute Runde erhalten.
+- B. CapacityReader 7–9 liefert aktuelle Grenzen. f61f668a begrenzt die Ausführungsabfrage auf relevante IDs, 29105e60 bewahrt die getrennte Vorschauzählung (FlowCapacity 24–38, FlowRunDao 101–107). Die Vorschau zählt auch unsichtbare aktive Läufe, die Ausführung zusätzlich verbliebene Belegungen beendeter Läufe. Ein Verweis auf GraphPersistenceContractTest 392–415 schützt vor falscher Vereinheitlichung.
+- C. GraphFlowRuntimePersistenceTest 750–807 prüft Wiederbelegung und spätere Freigabe. Ein JVM-Fall könnte von zwei Bindungen auf A eine erhalten, eine freigeben und auf B reservieren. Folgeläufe müssen genau eine freie Einheit auf A und Belegung auf B vorfinden. Ein Tausch nur auf A ließe auch bei fehlender Aktualisierung den Saldo gleich (FlowCapacity 41–63).
+
+### U21 · Ablauf starten und fortsetzen
+
+- A. ActivateReadyFlows 4–12 bindet zwei Methoden desselben GraphFlowRuntime. Eine Laufzeitreferenz spart beide Supplier. Aktivierung und Fristabfrage getrennt lassen (GraphFlowRuntime 160–161), auch ohne Änderung neu planen (CurrentDayPreparation 79–82).
+- B. architecture-map.md 105–108, 173 und e07a03b5 erklären, warum GraphFlowRuntime 47–71, 76–99 den frisch angelegten bzw. geladenen Lauf bis zur Quittung weiterverwendet. Das spart erneute Graphabfragen. Keine weitere Dokumentation nötig.
+- C. GraphFlowRuntimePersistenceTest 954–969 prüft die Sofortzahlung direkt, 1152–1153 und 1248–1260 die Startstatus. Ein Durchlauf des ersten Falls über StartFlowCandidate 8–15 würde auch einen verlorenen Beleg für TodayViewModel 423–426 erkennen, falls versehentlich started(runId) statt started(runId, reward) verwendet wird (StartFlowCandidateResult 25–30).
+
+### U22 · Ausführungsnummern und Angebote
+
+- A. FlowCandidatePlan 47–53 multipliziert den Rang mit einer Milliarde, FlowOccurrences 51–56, 129–137 teilt für den Ersatzrang durch denselben Wert. Eine gemeinsame Konstante verhindert abweichende Umrechnungen. Gespeicherter Blattplatz hat Vorrang, Begrenzung auf Integer.MAX_VALUE erhalten.
+- B. ADR-033 66–69, 85–87 trennt Blatt und interne FLOW_STEP-Ausführung. Seit e07a03b5 verwaltet FlowOccurrences die Angebote, seit 6c8ba3ec reserviert FlowGraphRunRepository 30–53 die Nummern gebündelt. Ein Hinweis bei Allocation auf mögliche Lücken durch Altschlüssel erklärt die Sequenzliste (FlowExecutionAllocator 26–38).
+- C. GraphFlowRuntimePersistenceTest 338–352 schützt den gespeicherten Rang, 405–455 Stapelzugriffe und Rollback. 64–86 prüft beim Start ohne Platz nur dessen Datum. Ein Kandidat mit queueOrder = 2_000_000_123L und erwartetem Rang 2 für Blatt und Vorkommen würde einen konstanten Ersatzrang entlarven. Testdatei auch in #663.
+
+### U23 · Laufübersicht, Blätter und Agenda
+
+- A. LoadGraphFlowSheets 184–205 hängt je Blatt erst Laufaktionen, dann Starts in zugesicherter Reihenfolge an (FlowRunReader 10–11, FlowSheetReader 17–18). FlowRunDao 34–37, 52 und FlowOfferDao 30, 51 ordnen bereits. Die erneute Sortierung 203–204 entfiele, wenn auch die Reihenfolge bei Gleichständen stabil bleibt.
+- B. Seit 29105e60 teilen Monitor und Dashboard die Laufübersicht (LoadFlowRuns 18–19, LoadGraphFlowSheets 32). Die kompakte Agenda liest Zeilen, die Vorschau berücksichtigt auch verdeckte Belegung ohne Reservierung (77–94, 120–129, FlowCapacity 24–28). Das entspricht architecture-map.md 99–108 und spart Graphzugriffe.
+- C. GraphFlowRuntimePersistenceTest 675–679, 1657–1683, 1788–1794 prüft Starts und Läufe getrennt mit steigenden Rängen. 1677–1682 übernimmt die Dashboard-Reihenfolge als Soll. Gegenprobe mit drei ranggleichen Starts b und a zum Zeitpunkt 2, z zum Zeitpunkt 1. In Dashboard, Agenda und Fokus trotz höherer Rangzahl zuerst die Laufaktion erwarten, dann z, a, b. Damit fallen gemeinsame Fehler bei Vorrang, Zeit und ID auf.

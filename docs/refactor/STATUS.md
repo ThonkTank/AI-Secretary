@@ -9,13 +9,17 @@ Basis c3438959e659647c208fe7643bc40a7109910bb1. Vor Einstieg [Ablauf](README.md)
 | 0 | DONE | Messwerte und vier Änderungspfade unabhängig geprüft. #669 auf main integriert (347eb19f). |
 | 1 | DONE | [Inventur](COMPONENTS.md) am d7a467df. Beide Differenzen leer, Sonderbestände und korrigierter Basisvergleich unabhängig bestätigt. #671 auf ef146914 integriert. |
 | 2 | DONE | [Blätter und Ketten](COMPONENTS.md) · 2a #672 b8febbca, 2b #673 ebff7f4b, 2c/2d #674 005038eb, 2e/2f #675 3a1df3e3 integriert. 2g #676 auf 9cb64bee integriert und geprüft. |
-| 3 | OPEN | [A/B/C](COMPONENTS.md#3--blattprüfungen) · T1/T2 siehe Pilot. 3a Y1–Y10, N1–N3 und B1/B2 mit Gegenproben integriert (#678, 3f050f7b). 3b M1–M15 REVIEW · refactor/auto-review-n · Lauf N-20261231-2052 · 2026-12-31 20:52 UTC · Basis 9cb64bee7bbd152151713291688147ac837334fb. Unabhängig geprüft an 315a6c3e (M1–M10) und 2a02745d (M11–M15), alle 78 Modellpfade bestätigt, Belege und Grenzen präzisiert. Nach Integration weiter mit U1–U6 auf refactor/auto-review-u (aktiv seit 2026-12-31 21:02:36 UTC, gleicher Lauf). |
+| 3 | OPEN | [A/B/C](COMPONENTS.md#3--blattprüfungen) · T1/T2 siehe Pilot. 3a Y1–Y10, N1–N3 und B1/B2 mit Gegenproben integriert (#678, 3f050f7b). 3b M1–M15 mit Gegenproben aller 78 Pfade integriert (#677, 235adace). 3c U1–U23 REVIEW · refactor/auto-review-u · Basis U1–U6 3f050f7b, U7–U23 235adace. Acht unabhängige Gegenproben und Pfadkontrolle eingearbeitet. Nach Integration weiter mit D1–D3 auf refactor/auto-review-d. |
 
 ## Kontrolle zu Phase 2
 
 Git Trees rekursiv, ungekürzt. 294 Blätter, 1.212 unterschiedliche Dateien, kein Mehrfachbesitz, kein fehlender oder überzähliger Pfad. 68 Ketten als Querverweise. Alle Einzelzahlen geprüft. Für die Wiederholung nur die Pfade am Anfang der Einträge mit ID und Anzahl expandieren, T1/T2 zusätzlich je einmal. Abkürzungen je Abschnitt auflösen, Java-Endung ergänzen, Alternativen in Klammern und Verzeichnisse gegen den vollständigen Baum expandieren. Pro Datei genau einen Treffer verlangen.
 
 Unabhängige Kontrollen der unveränderten Bereiche auf 3a1df3e3 (vier Module, 71 Blätter / 271 Dateien), 456832da (app, 188 / 794) und e4aec306 (CI und Wurzel 17 / 67, Dokumentation 18 / 80). Blattgrenzen anhand Quellumfang und Nachbarn geprüft, Binärbestände gesondert behandelt. Stichproben u. a. für Widget, Editor, Chat, Undo, Diagnose, Upgrade und Veröffentlichung. Unabhängige Gesamtkontrolle an 63f7c073 bestätigte Bestand, Modulgrenzen, Kettenverweise und Korrekturen an T2 und AA. Danach nur CI-Zweige und Chatentwurf auf Prüferhinweis präzisiert. Statische Zuordnung, kein Geräte- oder Laufzeitnachweis.
+
+## Kontrolle zu Phase 3
+
+Statische Befunde. Testlücken beziehen sich auf die genannten Prüfungen. Gegenproben U1–U23 in Listenreihenfolge in Dreiergruppen, zuletzt U22/U23, an 6c286b22, bf794639, da97381c, 3cfbaca9, 0215ffb9, 25556e26, 4b4b972d und e335705a. Unabhängiger Abgleich am ungekürzten Git-Baum 4b4b972d und Nachkontrolle an e335705a. Alle 220 Dateien von core-domain genau einmal zugeordnet (M 78, U 87, D 55), beide Differenzen leer. D bleibt fachlich offen. Seit 9cb64bee nur COMPONENTS und STATUS geändert.
 
 ## Fortsetzung
 
