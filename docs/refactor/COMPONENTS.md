@@ -623,3 +623,21 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. Keine Messung oder Geräte
 - A. TaskCalendar 33 garantiert mindestens einen Intervalltag. Die gleiche Begrenzung bei jedem Folgetermin in ScheduleCalculator 20–21 ist damit überflüssig.
 - B. daf64e2b trennt Kalender und Abschluss. Präzisierung zu M3 oben. DueDatePlanner 66–83 ermittelt Folgetermin und zählt freie Plätze. MaterializeDueOccurrences 141–145 übergibt beides an TaskCalendar 64–74. CatalogDao 52–53 schreibt nur Termin und Restzahl.
 - C. DuePlanningTest 17–64 prüft Kollisionen und Rückstandsmodi, UseCaseRobolectricTest 658–685 Rollback und Restzahl. TaskEntityMappingTest 22–36 erfasst leere Speicherwerte nicht. Ein JVM-Fall könnte den Unterschied zwischen FOREVER als Ersatz (TaskBoundKind 13–19) und Ablehnung (Recurrence 15–21) sichern.
+
+### M4 · Zeitmaske und Plätze
+
+- A. TaskSchedule 109–115 kopiert über ein EnumSet zurück in eine Liste. TimeOfDay 7–13, 30–35 liefert bereits eindeutige, geordnete, unveränderliche Plätze. Direkte Nutzung spart beide Kopien. Ersatzplatz bei ONCE und Reihenfolge der ID-Vergabe in DefinitionOrder 47–49 erhalten.
+- B. 7b821833 und 00b0ac66 bündelten Plätze und Ränge in TaskSchedule 14–19, 40–49, 71–74 für OccurrencePlanner 141 und MoveScheduleEntry 62–87. TaskScheduleEntity 9–18 schützt zusätzlich die Eindeutigkeit in Room.
+- C. DomainModelTest 41–106 prüft Ränge, Duplikate und Codes. UseCaseRobolectricTest 187–240 sortiert erneut. Ein JVM-Test von desiredSlots für alle 15 Wiederholungsmasken, NIGHT → LATER und ONCE würde auch vertauschte Reihenfolgen erkennen.
+
+### M5 · Schrittvorlage
+
+- A. TaskTemplates 40, 54–56 zerlegt eine geprüfte Definition. TaskStepTemplate 24–42 baut sie zur Prüfung erneut auf, kopiert Felder und rekonstruiert sie zum Vergleich. Direkte Weitergabe spart Feldlisten und Validierung. ID-Grenze beachten. Reine Leerzeichen bleiben in der Vorlage, werden in TaskStepDefinition 23 zu null und in TaskStepId 9–11 abgelehnt. Bestandsdaten unbekannt.
+- B. 22a9ac17 bündelte Menge und Pause in StepPrescription. architecture-map.md 48, 133–134 und StepSnapshotFactory 20–42 erklären die getrennten Lebenszyklen von Vorlage, Ausführung und Lauf. Gemeinsamen Wert und getrennte Identitäten bewahren.
+- C. RestTimerPolicyTest 12–26, StepPrescriptionTest 13–40 und TaskEntityMappingTest 38–62 schützen Standards, Pausen und gültige Mengen. Ein JVM-Test könnte sichern, dass Zielwert 0 im Entwurf erlaubt ist (StepPrescription 14–20), bei Übernahme aber abgelehnt wird (TaskStepDefinition 33).
+
+### M6 · Schnelländerung
+
+- A. StepEditPlan 14–35 erzeugt auch ohne Änderung eine Vorlage, RoomStepEditRepository 23–25 schreibt sie vor der Ausführungsprüfung. Ein vollständiger Gleichheitsvergleich könnte ein UPDATE sparen. changesExecution() allein übersieht Rhythmus und aufgeschobene Vorgaben. Ziel und Fortschritt weiterhin frisch prüfen.
+- B. 55f88017 bündelte Zielauflösung und Abgleich. ADR-040 82–110 erklärt die Grenze, 126–128 nennt noch API 26/35. Seit d850d596 läuft StepQuickEditRobolectricTest 33–35 nur auf SDK 35. Nachweis berichtigen.
+- C. StepEditPlanTest 11–37 schützt Pausen und Aufschub, StepQuickEditRobolectricTest 368–394 Zielverlust, Rollback und konkurrierende Notiz. Ein JVM-Fall je abweichender Vorlagen-ID bei vorhandener Ausführung könnte beide Vergleiche in StepEditPlan 15–16 absichern.
