@@ -1493,3 +1493,27 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. TaskCatalogScaleTest 33–35 zählt nur SELECT am Stringanfang. Anders als RoomTrace 85–95 (Host) übersieht die eigene Geräteauswertung zusätzliche WITH-Lesezugriffe. Einheitliche Erkennung macht den Abfragevergleich belastbarer.
 - B. all-tasks-characterization.md 14–16 nennt nur den nativen Pfad. Seit #666 durchläuft TaskListViewportTest 46–68 auch Compose. ComposeCatalogViewport 59–68 zählt zudem für TaskCardComparisonInstrumentationTest 197–214. Der zweite Nutzer erklärt den separaten Helfer.
 - C. TaskCatalogScaleTest 38–66 sichert drei SELECTs für 1.200 Aufgaben (#401). Slotfolge und Anzahl allein erkennen keine vertauschten Platzierungs-IDs bei gleicher Belegung. TaskListViewportTest 139–155, 169–225 vergleicht beide Rückkehrpositionen mit 3 px Toleranz. Nur Views begrenzen montierte Zeilen. Die Zeit bis OnPreDraw steht im Log, der 90-s-Wächter prüft Ankunft ohne eigenes Framebudget.
+
+### E1 · Editor und Host
+
+- A. TaskEditorCoordinator 82–96 blendet das Dashboard schon bei loading aus, montiert aber noch keinen Host. MainActivity 164–175 leitet Zurück dann zur Shell weiter, obwohl TaskEditorStateReducer 29–32 DISMISS kennt. Eine Entscheidung anhand des offenen Zustands samt Generation könnte das Durchreichen vermeiden. Sollverhalten offen.
+- B. architecture-map.md 208–209 verweist auf den historischen ADR-022 (3). Ein direkter Verweis auf TaskEditorComposeHostView 76–96 zeigt seit 99f4b9e1, welche Generation ein Picker festhält.
+- C. TaskEditorHostActionsRobolectricTest 33–65 prüft den echten Picker, PresentationContractsRobolectricTest 136–191 die Montage, PresentationStateRobolectricTest 744–759 den direkten Schließbefehl. Zurück vor der ersten Montage bleibt offen.
+
+### E2 · Laden und Speichern
+
+- A. TaskEditorViewModel 212–219, 350–356 setzt intern closed und veröffentlicht über publishRequests 378–390. Ein identischer offener Fehler oder FLOW-Auftrag kann die Schlange unverändert lassen (PendingRequests 30–34). Der StateFlow kann bis zur Quittung loading zeigen. Ladeende und Anfragen gemeinsam zu veröffentlichen vermeidet den Zwischenstand (V1).
+- B. 56740c3f führte den Rückblick ein. produktziele.md 46–49 beschreibt ihn als stabil. Das ViewModel 119–131 lädt ihn beim Wiederherstellen neu. Ein Hinweis auf diese Grenze erklärt Änderungen trotz gleichem Entwurf.
+- C. TaskEditorSaveBoundaryRobolectricTest 39–108 schützt Commit trotz Tagesfehler, TaskEditorFeatureRobolectricTest 64–87 die Historienabfrage. In PresentationStateRobolectricTest 1010–1027 vor Quittung dieselbe fehlende Aufgabe erneut öffnen, geschlossenen Zustand und genau eine Meldung prüfen.
+
+### E3 · Rückmeldungen und Ablaufübergabe
+
+- A. TaskEditorRequest 23–34, TaskEditorViewModel 218 und TaskEditorRequestHost 30–40. FLOW erzwingt und vergleicht den Platzhalter „Ablauf bearbeiten“, obwohl allein die Aufgaben-ID den Start bestimmt. ID-Vergleich für FLOW würde die Bündelung vom Text lösen. Kein abweichender Text im regulären Start belegt.
+- B. 36604a9b trennte die Editoren, ADR-036 148–159 (9486a251) datiert den Wegfall der Konversion. TaskEditorRequest.notice 19–21 hat im ViewModel keinen Erzeuger mehr. Gespeicherte Hinweise bleiben über den Adapter 16–24 lesbar.
+- C. PresentationStateRobolectricTest 1010–1027 prüft Fehler-ID und Quittung, FlowProductEditorInstrumentationTest 140–168 reguläres Öffnen. Doppeltes show derselben ID und Quittung bei Dialogabbruch (Host 28–40) bleiben offen.
+
+### E4 · Entwurfszustand und Navigation
+
+- A. EditorUiState 49–50 bildet ohne Ausgangsstand zweimal denselben Snapshot. TaskEditorDraft 75 → TaskDraftSnapshot 17–24 normalisiert jeweils den Titel. Einmal reicht.
+- B. 85de8827 bündelte Zustandskopien. ADR-036 150–158 trennt Altimport und v4. TaskEditorNavigation 49–52 übersetzt FLOW auch in v4 für Seite und Validierungsversuche (TaskEditorFeedback 51–54). Hinweis dort verhindert Verwechslung mit Altimport.
+- C. TaskEditorStateModelRobolectricTest 45–103 wiederholt dirty, Schritt und Prompt in zwei Robolectric-Rundläufen. Im zweiten zusätzlich unbekannten Seitennamen in attempted_pages prüfen, der aktuell TITLE als versucht markiert (Feedback 54).
