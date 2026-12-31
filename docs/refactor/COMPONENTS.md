@@ -159,7 +159,7 @@ Ohne Präfix usecase/, R/ steht für repository/.
 
 **K-U2 Tageswechsel.** CurrentDayPreparation.prepareDay → U8 executePrepared mit U16 → U15/U17 vor materialize → U9 (M8/M9/M13) oder U10 (M11) → Room → U18 mit recordDecay → U21 → rescheduleWake → readCurrent mit Datumsprüfung. LoadDashboard.execute(day) liest separat.
 
-**K-U3 Heute.** U11/U12 mit U23 → Bearbeitung U7 oder Verschiebung U13 → Room → erneutes Lesen U11/U12. Schritt U14 → ggf. RoomSetRest, U21 oder U15 → U16/U17 → RewardRepository.settle (M13/M14) → Beleg und aktualisierte Karten M15. Undo prüft U15 und bucht über U17 zurück.
+**K-U3 Heute.** U11/U12 mit U23 → Bearbeitung U7 oder Verschiebung U13 → Room → erneutes Lesen U11/U12. Schritt U14 → ggf. RoomSetRest, U21 oder U15 → U16/U17 → RewardRepository.settle (M13/M14) → Beleg und aktualisierte Karten M15. Schritt-Undo prüft U14 mit U21.canReopenStep (StepExecutionService 65–71,206–214), Vorkommens-Undo U15 mit UndoQueueConflict (OccurrenceCompletionService 204–208,273–309). Beide buchen über U17 zurück.
 
 **K-U4 Ablauf.** U19 (M10) → U8/U10 → U23 → U21 start/complete → U20/U22 (M12) → U14 StepCompletion → U21 advance mit U17 und neuen Angeboten U22 → Room → U23/U11/U12. adjustWait, collect und activateReady steigen bei U21 ein. Interne FLOW_STEP-Ausführungen erscheinen nicht als eigene Karten.
 
