@@ -477,3 +477,24 @@ Q, L, X relativ zu app/src mit J und K wie oben.
 **K-Q3 Schritt.** Anlegen über Q7 → K-E4 → K-Q1. Satz über Q8 → Q2 → U14 → K-R4 → K-Q1. RewardReceipt → Q9 → AcknowledgeReward.
 
 **K-Q4 Widget.** Q10 → Abschluss oder Schrittwechsel → Room → F14 → RemoteViews (K-F2). Handler akzeptiert zusätzlich LATER.
+
+### L · Tagesansicht und Kartenvergleich (73)
+
+- L1 (8) `main/J/ui/today/{CalendarLeafView,CompletedTodayView,HeaderView,TextLinkView,TodayDetailControls,TodayOverviewView,ViewportColumn} test/J/ui/today/ViewportColumnTest`. Projektion, Kalender und Auswahl → Zeilen, Details, Wiederherstellen und Undo. Q4, L2–L4.
+- L2 (3) `main/J/ui/today/{EdgeAutoScroller,TaskRowDrag} test/J/EdgeAutoScrollerTest`. Ziehen und Randabstand → Scrollen, Vorschau und Ablageziel. L1, V5, L11.
+- L3 (4) `main/J/ui/today/{SheetAction,StepActionDispatch,SwipeHeader,TaskHeaderActions}`. Wischgeste, Menü oder Bedienungshilfe → beschriftete Aktion, ggf. Verzögerungsdialog → TodayAction. L1/L4/L8/L10.
+- L4 (8) `main/J/ui/today/{FocusCardUiModel,FocusCardView,FocusStepLayoutPolicy,FocusStepListLayout,FocusStepRowView} test/J/{FocusStepGrainVisibilityRobolectricTest,FocusStepLayoutPolicyTest,FocusStepUiModelTest}`. Fokus, Platz, Timer → aktive und folgende Schritte, Ausführen und Umordnen. L3, L5–L7, O5.
+- L5 (9) `main/J/ui/today/{RepStepperView,SetBarsView} test/J/{RepStepperViewTest,SetBarsGoldenRobolectricTest,SetBarsViewTest} test/resources/golden/focus-task/set-bars-{20-412dp-20-dark,21-320dp-20-light,40-412dp-13-light,selected-3-412dp-10-light}.png`. Halten oder Satz auswählen → Wertänderung bzw. Korrekturindex. L4/L10, Q8.
+- L6 (7) `main/J/ui/today/{DewDotView,XpVesselView} test/J/FocusRenderingGoldenRobolectricTest test/J/ui/today/{XpVesselGeometryTest,XpVesselLifecycleTest} test/resources/golden/focus-rendering/`. Belohnung, Sichtbarkeit und Zeit → Füllstand, Puls und Countdown. L1/L4/L10, Holzmaserung.
+- L7 (12) `test/J/{FocusCardTestModels,FocusTaskViewGoldenRobolectricTest,FocusTaskViewTest} test/J/ui/today/{FocusCardAnimationController,FocusCardDecoration,FocusTaskView} test/resources/golden/focus-task/{active-without-amount,all-amount-kinds,gym-routine,hidden-following-rings,hygiene-unequal-rings,repetition-rings}.png`. Testmodelle → isolierte Karten, Aktions- und Bildvergleich. L4–L6.
+- L8 (3) `main/J/ui/today/TodayDialogHost androidTest/J/ui/today/{StepNoteDialogInstrumentationTest,StepQuickEditInstrumentationTest}`. Entwurf oder Anfrage → Editor, Bestätigung und Quittung. Q7, L3.
+- L9 (5) `androidTest/J/ui/today/{ProductActivitySession,TodayInteractionInstrumentationTest,TodayProductInteractionScenario,TouchGestureDriver} debug/J/ui/today/TodayInteractionHarnessActivity`. Gesten und Neustart → Aktionsfolge oder Produktzustand mit Room. L1–L4, L10.
+- L10 (4) `main/K/CardPrototypeTrace.kt main/K/ui/today/PrototypeGraphicViews.kt main/K/ui/today/compose/{StepRowPrototype,TaskCardPrototype}.kt`. Zeile und Fokus → Compose-Karte, native Grafiken und TodayAction. Q5, L3–L6, L11/L12.
+- L11 (4) `main/K/ui/today/compose/{PrototypeRemovalAnimation,StepReorderGesture}.kt test/K/ui/today/compose/PrototypeRemovalAnimationRobolectricTest.kt androidTest/K/ui/today/compose/PrototypeRecordingPixelProbe.kt`. Geste und Modellabgang → Reihenfolge bzw. eingefrorenes Ausblendbild. L2/L10/L12.
+- L12 (6) `cardPrototype/ androidTest/K/{TaskCardComparisonInstrumentationTest,TaskCardPrototypeInstrumentationTest}.kt test/K/CardPrototypeSessionRobolectricTest.kt`. Szenario und Rendererwahl → Vergleich beider Darstellungen mit eigener In-Memory-Room-Datenbank. L1/L10/L11.
+
+**K-L1 Anzeige.** K-Q1 → F3 → Q4 → L1/L4. F3 aktiviert Q5 mit L10 nur bei DEBUG, Testpaket und Intent-Extra PREVIEW_COMPOSE_TODAY. L12 hat eine separate Sitzung.
+
+**K-L2 Verschieben.** L2 → V5 → Q2 → K-R3 bei Tagesablage, bei Priorität über V1 → TaskDefinitions.reorderWithinPriority → R1 → K-V1. Schritt → TodayCoordinator → MoveTodayStep → R4 ExecutionStepDao → occurrence_steps → K-Q1. Erfolg oder Fehler auch zurück an TodayCoordinator.
+
+**K-L3 Eingabe.** L5 → K-Q3 → repetition_results und ggf. Abschluss, Belohnung und Satzpause → Q9 quittiert Effekt. L8 → Q7 → K-E4 → K-Q1.
