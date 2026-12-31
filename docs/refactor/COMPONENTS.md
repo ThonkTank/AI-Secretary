@@ -1904,20 +1904,20 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 
 ### L2 · Aufgaben ziehen und am Rand scrollen
 
-- A. TaskRowDrag 61–77, 183–200 hält bei geänderter Zeilenfolge weiter, solange Quelle und Ziel zulässig bleiben. TodayTaskDrag 62–68, 129–135 bricht dann ab (Q6). Eine gemeinsame Entscheidung verhindert unterschiedliche Ablagen bei einem Einschub unter dem Finger. Gewünschtes Verhalten offen.
+- A. TaskRowDrag 61–77, 183–200 hält bei geänderter Schlüsselfolge weiter, solange Quelle und Ziel zulässig bleiben. TodayTaskDrag 62–68, 129–135 bricht dann ab (Q6). Eine gemeinsame Entscheidung verhindert unterschiedliche Ablagen bei einem Einschub unter dem Finger. Gewünschtes Verhalten offen.
 - B. 2fe956a6 (#454) erklärt die sofortige Vorschau bis zur Rückmeldung. today-placement-actions.md 20–25 beschreibt den Schrittauftrag. Ein Verweis auf TaskRowDrag 221–235 und TaskListDrop 31–41 trennt davon Tages- und Prioritätsablage.
 - C. EdgeAutoScrollerTest 12–44 prüft Weg und Stopp. FakeHost 59–62 setzt pendingFrames immer auf 1. Mehrfachplanung bliebe grün. Aufrufe zählen. TaskDragGroupBoundsTest 39–45 erkennt Einschub nur im Vergleich, TodayProductInteractionScenario 377–397 prüft Fensterwechsel ohne gezielte Umordnung während des Haltens.
 
 ### L3 · Wischaktionen und Menü
 
-- A. TaskHeaderActions 16–33 bündelt Kopfaktionen. Die Sonderfälle der Schrittbeschriftung und SubmitNextRepetition stehen doppelt in FocusStepRowView 353–363 und StepRowPrototype 117–130. Eine gemeinsame Zuordnung spart Abgleich und wahrt die Korrektur per Tippen (StepActionDispatch 42–44).
+- A. TaskHeaderActions 16–33 bündelt Kopfaktionen. Die Sonderfälle der Schrittbeschriftung und SubmitNextRepetition stehen doppelt in FocusStepRowView 353–363 und StepRowPrototype 117–130. Eine gemeinsame Zuordnung spart Abgleich und wahrt die Korrektur per Tippen auf Tau (StepActionDispatch 42–44). Die Rechtsaktion hängt auch an Menü und Bedienungshilfe (FocusStepRowView 389–392, 463–465, StepRowPrototype 153, 404).
 - B. StepActionDispatch 11 verspricht dieselbe Aktion. Seit c7d22541 (#419) erfasst Wischen den nächsten Satz auch bei Korrekturauswahl. Diese Ausnahme erklärt den Unterschied zum Tippen. Gemeinsame Kopfaktionen seit 75fdaf62 (#637) auch in TodayDialogHost 82–99.
-- C. TodayProductInteractionScenario 429–462 prüft Rückziehen, Abschluss und Morgen in beiden Ansichten an Schritten ohne Menge. TaskCardPrototypeInstrumentationTest 223–238 wischt erst nach gespeicherter Korrektur. Direkt bei aktiver Korrektur wischen und alten sowie neuen Satz prüfen, damit ein Überschreiben auffällt.
+- C. TodayProductInteractionScenario 429–462 prüft Rückziehen, Abschluss und Morgen in Heute und Alle an Schritten ohne Menge. TaskCardPrototypeInstrumentationTest 223–238 wischt erst nach gespeicherter Korrektur. Direkt bei aktiver Korrektur wischen und alten sowie neuen Satz prüfen (Q8, RepetitionInputReducer 47–50 wechselt schon bei Abgabe zu idle).
 
 ### L4 · Fokuskarte und Schritte
 
 - A. DashboardRenderer 330–355 → TodayOverviewView 237–247 bindet bei Timerticks auch den ausgeblendeten Kopf (FocusCardView 144–173) und baut selbst zugeklappte Erledigt-Zeilen neu (FocusStepListLayout 182–207). Beides zu überspringen spart Bindungen und TextViews. rowIds und reorderIds erhalten dieselben IDs (43–44, 95–100).
-- B. Seit 7e600728 sitzt der Kopf im Tagesblatt. architecture-map.md 167 verweist für das Layout auf FocusTaskViewTest 53–68. Die dort gemessenen 12 dp gelten beim Testhost, inline sind es 0 (FocusCardView 138–139).
+- B. Seit 7e600728 sitzt der Kopf im Tagesblatt. architecture-map.md 167 verweist für das Layout auf FocusTaskViewTest 53–68. Die dort gemessenen 12 dp gelten beim Testhost, inline ist der obere Schritt-Rand 0 (FocusCardView 138–139).
 - C. DashboardCharacterizationTest 244–291 sichert Timertext, Kartenidentität, Fokus, Scrollstand und eine Listenprojektion, zählt keine inneren Neubauten. FocusStepGrainVisibilityRobolectricTest 30–57, 93–101 schützt seit d836c36d die Ankerzahl bei Höhenwechsel, lässt falsche Anker gleicher Anzahl durch.
 
 ### L5 · Wiederholungen und Satzringe
