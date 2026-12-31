@@ -898,7 +898,7 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 
 - A. SaveFlowGraph 44–56, 65–77 und TaskTemplates 24–46 indexieren dieselben Vorlagen zweimal. Ein gemeinsamer geordneter Index spart je Bearbeitung einen Durchlauf und eine Map. Live-Notizen, Vorgaben, Fehler mit Schritt-ID und Löschreihenfolge erhalten. Überschneidung mit #663.
 - B. architecture-map.md 55, 171 und CapacityCatalog 8–13 passen zu 9641ab1db. LoadFlowGraph 22–29 liest den ganzen Katalog, FlowCapacityEdit 13–45 beim Speichern nur benötigte IDs und neu beanspruchte Namen. RoomCapacityCatalog 48–67 ermöglicht atomaren Namenstausch. Keine Änderung erforderlich.
-- C. FlowGraphEditorPersistenceTest 362–377 prüft geänderte Live-Kapazität bei weiterhin ausreichendem Platz. Separat vom Erfolgsfall mit einer Einheit (432–435) bei zwei benötigten Einheiten das Limit nach Öffnen von drei auf eins senken. Ressourcenentwurf unverändert lassen. Fehler samt Zuordnungsschlüssel, alten Titel und fehlenden Beleg zum frischen Schlüssel prüfen (SaveFlowGraph 31–36, 104–109).
+- C. FlowGraphEditorPersistenceTest 362–377 prüft geänderte Live-Kapazität bei weiterhin ausreichendem Platz. GraphFlowRuntimePersistenceTest 625–665 prüft bei zwei Einheiten bereits die Absenkung von zwei auf eins, den Schlüssel der zweiten Bindung und den Titel-Rollback. Mit explizitem frischem Schlüssel speichern und dort zusätzlich den fehlenden Beleg prüfen (SaveFlowGraph 24–36, 104–109).
 
 ### U20 · Laufübergänge und Kapazität
 
@@ -1145,3 +1145,75 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. AppLogger 3–6 und AndroidAppLogger 5–12 trennen Android-Log und prüfbare Fehlerübergabe ohne eigenen Zustand. Beibehalten. In FocusStepLimitPreferencesTest 35–38, 57–60, 83–86 genügt ein gemeinsamer Logger für drei identische leere Implementierungen.
 - B. architecture-map.md 46 und #574 erklären Verdrahtung und Fehlerisolation nach dem Timer-Commit. Weitere Nachbarn von C3 sind Z4 → Z2/Z6, O7, H2 und Q2 → Q7 (AppContainer 103–105, 121, 149–153, TimerManager 102–103, TodayViewModel 159).
 - C. TodayActionIntegrationRobolectricTest 57–72, 456–461 schützt Tag, Meldung, Ausnahmeidentität und Fortbestand des Timers. WidgetObservableUpdateTest 139–163, 386–391 zählt nur Fehler. Im bestehenden Ladefehlerfall dieselbe Ausnahme werfen und im Logger auf Identität prüfen. Das erkennt den Verlust der Ursache in WidgetUpdateCoordinator 216–218 ohne weiteren Testaufbau.
+
+### R1 · Aufgabenkatalog und Schreibbelege
+
+- A. CatalogDao 79–93 wiederholt den Filter für aktive normale Aufgaben. Ein gemeinsames SQL-Fragment hält Kandidatensuche und Duplikatprüfung in H6/RoomAssistantTaskLookup 23–49, 63–72 synchron. Die Planung in 63–70 berücksichtigt zusätzlich Abläufe.
+- B. #617 und architecture-map.md 118–125 erklären die gemeinsame Schreibtransaktion. TaskWriteReceipts 6–12 unterscheidet fehlende und leere Belege. RoomTaskWriteReceipts 15–31 und TaskWriteReceiptEntity 6–15 bewahren diese Unterscheidung auch nach Löschung. Keine Änderung erforderlich.
+- C. TaskEntityMappingTest 22–36 setzt Fälligkeit und Anker gleich. Ein JVM-Fall mit fehlender Fälligkeit und vorhandenem Anker würde eine Vertauschung erkennen. Beim Rückweg nextDueOn="", unveränderten Anker und lastCompletedOn=null prüfen (TaskEntity 23–26, TaskEntityMapper 50–60, 130–140). TaskEditorSaveBoundaryRobolectricTest 188–233 prüft abweichende Termine über den separaten Updatepfad in RoomCatalogRepository 43–49.
+
+### R2 · Schrittvorlagen
+
+- A. TaskStepEntity 32–47, 60–69 setzt den Pausenstandard dreimal. Die kurzen @Ignore-Konstruktoren über die Variante mit Aktivierungsart führen. Das bündelt die Wahl INHERIT für SETS_REPS, sonst OFF. TaskEntityMapper 89–95 übergibt die gespeicherte Vorgabe weiterhin explizit.
+- B. #595 (fd243409) führte die Zeilenzahlprüfung in RoomStepRepository ein, heute RoomStepTemplateRepository 30–32 für TaskTemplates 40–46. Für das Entfernen beschreibt today-placement-actions.md 35–41 seit #525 die getrennte Verdichtung von Vorlage und Ausführung korrekt (R4, D9). RemoveTodayStep 32–35 verdichtet die Ausführung nur ohne Laufbindung (StepEditDao 45–52).
+- C. TodayActionIntegrationRobolectricTest 866–927 entfernt die letzte Vorlage, nach Umordnung aber den ersten Ausführungsschritt. Nur bei removedIndex == 2 in verifyDenseRemoval vor Zeile 902 per Trigger UPDATE OF position ON task_steps verbieten. So fällt ein unnötiges Schreiben trotz korrekter Endwerte auf (RoomStepTemplateRepository 69–72, StepTemplateDao 14–15, 34–35). Kein zusätzlicher Room-Aufbau.
+
+### R3 · Ausführungen und Combo-Pflichten
+
+- A. RoomOccurrenceRepository 34–39, 132–139 übersetzt Aufgaben-IDs zweimal wie R1/RoomCatalogRepository 152–156 und R2/RoomStepTemplateRepository 63–67. Eine gemeinsame, vorab dimensionierte taskKeys-Liste je Aufruf in R12/RoomIdQueries spart vierfach gepflegte Schleifen und Array-Wachstum. Die zwei Bindungen für Erntestatus bei scheduleInputs weiter reservieren.
+- B. 52d1b82b trennte die Suche nach Restarbeit bei ACCUMULATE ab (heute MaterializeDueOccurrences 108–112, OccurrenceDao 120–127). architecture-map.md 160 verweist für Übertrag nur auf UseCaseRobolectricTest. Ein zusätzlicher Verweis auf CompletionRoomTest 489–519 macht die Prüfung über mehrere Folgetage auffindbar.
+- C. UseCaseRobolectricTest 502–536 erzwingt einen SQL-Abbruch beim Planungsstand. Die Zeilenzahlprüfung beim Markieren als MISSED (RoomOccurrenceRepository 55–59, OccurrenceDao 17–18) bleibt dabei ungetestet. In derselben Room-Anordnung für eine der beiden alten Ausführungen per BEFORE UPDATE RAISE(IGNORE) auslösen. IllegalStateException und beide alten Zeilen weiterhin OPEN prüfen. So fällt ein stiller Teilwechsel auf.
+
+### R4 · Schrittfortschritt und Satzergebnisse
+
+- A. RoomExecutionStepRepository 158–174 legt für jeden Schritt vorab eine leere Ergebnisliste an. ExecutionStepDao 104–106 liefert nur angeforderte IDs in Satzfolge. computeIfAbsent je Treffer und getOrDefault(id, Collections.emptyList()) beim Mapping sparen Map-Einträge und Listen für Schritte ohne Ergebnisse. Lückenprüfung 183–186 erhalten.
+- B. Seit #625 trennt Room Vorlagen und Ausführungen, seit #635 bündelt es Fortschrittsänderungen. today-placement-actions.md 20–25, 67–79 erklärt die getrennte Reihenfolge. Ein Verweis auf TodayStepOrderRoomTest 49–84 macht den Nachweis der Schreibgrenze für U13 und R2 auffindbar. R7 nutzt dieselbe Offenheitsprüfung wie U14 (TodayPlacementDao 43–47, ExecutionStepDao 27–33, 70–72).
+- C. StepExecutionReadTest 405–417 prüft bei Slots 0 und 2 die offenen IDs und den Nullabschluss. Nach Einfügen von Slot 1 zusätzlich über database.steps().repetitionResults(sets.id) genau [0,1] erwarten. Ein verbliebener Slot 2 fällt bei hasOpenSteps außerhalb des Planbereichs nicht auf. So prüft derselbe Room-Test auch die Bereinigung in RoomExecutionStepRepository 135–137.
+
+### R5 · Schrittänderungen und Notizen
+
+- A. RoomStepEditRepository 23–32 lädt alle verknüpften Angebote und ruft je Zeile ein Room-Update auf. Die mit StepDetailsUpdate 26–42 individuell angepasste Liste gesammelt an StepEditDao 56–63 übergeben. Das spart DAO-Aufrufe und erhält lokale Pausen. Die Anzahl der SQL-Updates bleibt gleich.
+- B. Seit 55f88017 teilen U7 und R5 die Zielauflösung. ADR-039 24–27 und ADR-040 87–105 lassen offen, wie mehrere Angebote desselben Laufschritts behandelt werden. Unter den Angeboten ändert eine reine Notiz per Ausführungsschritt-ID nur das gewählte, per Laufschritt-ID alle zugehörigen. Ein vollständiger Edit aktualisiert bei changesExecution() alle Angebote desselben Laufschritts. Laufschritt und vorhandene Vorlage erhalten die Notiz ebenfalls (RoomStepEditRepository 23–31, 50–58, StepEditDao 30–34, 56–73). Diese Unterscheidung einmal beim Notizvertrag festhalten.
+- C. PersistedStepNotesTest 32–60, 88–91 prüft Wiederöffnung und Rollback, aber other hat keine Laufschritt-ID. Ein zweites Angebot mit derselben flowRunStepId wie in StepQuickEditRobolectricTest 106–127 ergänzen. Nach save("step", …) muss dessen Notiz unverändert bleiben, nach save("runtime", …) mitwechseln. Erkennt vertauschte Schreibbereiche ohne weiteren DB-Aufbau.
+
+### R6 · Schritttransfer in Room
+
+- A. RoomStepTransferRepository 41–55 erstellt je Ausführung eine temporäre Liste, die OpenStepOrder 17–21 sofort kopiert. Eine Liste vor der Schleife anlegen und nach Übernahme leeren spart bei Rückständen wiederholte Allokationen. Die einzelne LEFT-JOIN-Abfrage für leere Ziele behalten (StepTransferDao 36–42).
+- B. Seit caa42de3 liest R6 nur Zuordnung, Rhythmus und Reihenfolge, getrennt von R2/R4 und den Buchungen in R8. Beim DAO-Kommentar 36 auf StepTransferRepository 14–15 und StepTransferPlan 123–132, 168–169 verweisen. Das erklärt die zwei Sortierungen für Zielwahl und Gleichstände. Die Paarungsregel bleibt offen (architecture-map 110–114, d52e56f3).
+- C. TaskManagementFeatureRobolectricTest 769–824 prüft leeres ältestes Ziel, 40 Quellen und SQL-Zahl. Ein noch älteres offenes FLOW_STEP-Ziel im selben Slot ergänzen und unveränderte Zuordnung prüfen. So fällt ein fehlender Ausschluss in StepTransferDao 40 ohne zusätzlichen Room-Aufbau auf.
+
+### R7 · Anzeigeplätze und Wiedervorlagen
+
+- A. TodayPlacementDao 42–44 sortiert offene Schritte auch nach s.id. RoomTodayQueueReader 36–40 gruppiert nach Besitzer, LoadTodayQueue 78–82 und TodayQueue 250–260 benötigen nur Mengen und Verfügbarkeit. Nur nach occurrenceId sortieren erhält den Vertrag von RoomIdQueries 33–35 und erspart die sekundäre Ordnung ohne gemeinsamen Index (OccurrenceStepEntity 12–18).
+- B. 571cf5b4 führte Anzeigeplätze ein, 9deceb7e die Wiedervorlage. today-placement-actions.md 12–16, 46–48 erklärt nur die Rückkehr am Abschnittsende. Direkte Aktion „Morgen“ schreibt allein den Marker (MoveTodayItem 23–30), „Später“ am Ende des Abschnitts LATER zusätzlich den Rückkehrplatz und nur für OCCURRENCE einen Marker (TodayMove 52–53, 80–88). Die Unterscheidung verhindert falsche Rangannahmen.
+- C. TodayPlacementRoomTest 167–183 schützt den gemeinsamen Rollback. 1147–1157 prüft „Morgen“ mit einer einzigen Karte ohne Schritte. Ein bereits verschobenes Paar im selben Test mit unverändertem gespeicherten Rang und Abschnitt vor und nach dem Tageswechsel würde ein versehentliches Umplatzieren ans Ende erkennen.
+
+### R8 · Buchungen und Konten
+
+- A. RoomRewardRepository 69–92 prüft die Transaktion beim Abrechnen und erneut je aktualisiertem Konto. Die Schreiboperation mit Zeilenzahlprüfung intern teilen und nur an beiden öffentlichen Einstiegen prüfen. Der separate Verfall über U18/R9 (ApplyComboDecay 87) braucht die Prüfung weiterhin. Laufzeitgewinn ungemessen.
+- B. Seit 6013ff52a5 schreibt U17 die Kontenendstände zusammen mit den Einzelbuchungen. ADR-010 16–19, 78, 85–86 könnte die Eindeutigkeit präzisieren. Die Buchungs-ID ist Primärschlüssel, mehrere Buchungen teilen die Transaktions-ID (RewardBookingEntity 18–23, CompletionRoomTest 166–168). Beim Transfer schreibt R6 Vorlagen und ggf. auch erledigte Schritte offener Ausführungen (StepTransferDao 37–45, TaskManagementFeatureRobolectricTest 263–277). In R8 ändern sich nur combo_progress.taskId und reward_bookings.effectiveOccurrenceId (TransferTaskSteps 71–79, RoomRewardRepository 56–64, RewardDao 57–60).
+- C. CompletionRoomTest 156–192, 277–295 und XpComboRobolectricTest 281–299 prüfen Undo, Rollback und doppelte Buchung. Im vorhandenen Room-Aufbau für denselben Owner einzeln falsche Aufgabe und falsche Kontoart an updateCombo übergeben. Innerhalb der Transaktion jeweils IllegalStateException und unveränderten Kontostand erwarten. Das erkennt fehlende Zuordnungsprüfungen in RewardDao 36–38.
+
+### R9 · Verfallsbelege und offene Zeiträume
+
+- A. RoomDecayPeriods 27–32, 59–62 liest bei lückenhafter Historie denselben Tag zweimal als LocalDate. Für Einzeltage das erste Datum wiederverwenden. Im Fall ComboDecayRoomTest 144–154 entfallen so 999 zweite Parse-Aufrufe. Laufzeitgewinn ungemessen.
+- B. Seit 8063388a sichert ComboDecayEventEntity 8–13 den eindeutigen Tagesbeleg auch ohne Buchung (ADR-024 24–28). Darauf beruht die Verdichtung seit 78f5491e. R3 speichert Pflichten (OccurrenceDao 154–155), R8 liest die offenen Termine (RewardDao 193–206), U18 plant Zeiträume (ApplyComboDecay 48–58), R8 liest und schreibt in der Transaktion (RoomRewardRepository 293–308). Architekturkarte 163 passt. #630 berührt ComboDecayRoomTest.
+- C. ComboDecayRoomTest 66–101, 138–229 schützt Bindungsgrenze, Lücken, Rollback und verdichtete Wiederholung. Die Eingabereihenfolge aus ComboDecayRepository 22–23 bleibt indirekt geprüft. Im bestehenden Room-Aufbau zwei Konten in umgekehrter Namensfolge mit je einer Lücke direkt in der Transaktion abfragen und die Ergebnisfolge prüfen. So fällt eine Sortierung nach Konto statt Eingabeposition auf.
+
+### R10 · Kapazitätskatalog und Schrittbindungen
+
+- A. RoomCapacityCatalog 50–67 sammelt auch Namen neuer Ressourcen. Übernimmt eine neue Ressource den alten Namen einer umbenannten, entsteht ein überflüssiges temporäres UPDATE. Nur Zielnamen bestehender Ressourcen sammeln. Updates laufen vor Inserts, der eindeutige Index und echte Tausche bleiben geschützt (CapacityResourceEntity 8–9, CapacityDao 25–29).
+- B. 9641ab1db6 und architecture-map.md 105–108, 171–174 passen zur Trennung von U19 und U20. R12 bündelt ID- und Namensabfragen (RoomCapacityCatalog 31–39). R2-Schrittlöschung entfernt Definitionsbindungen per Kaskade, G1 berücksichtigt das beim erneuten Speichern (StepResourceLeaseEntity 9–19, RoomFlowGraphDefinitionRepository 68–69, 93–107).
+- C. FlowGraphEditorPersistenceTest 258–315 schützt Tausch samt Rollback, 1001 Einträge und einfache Umbenennung. Mit vorhandenen Triggern 151–163 zusätzlich Umbenennung und Neuanlage unter altem Namen gemeinsam prüfen. Genau ein UPDATE und ein INSERT sowie beide Namensinhaber erkennen unnötige Zwischenänderungen und falsche Identitäten.
+
+### R11 · Satzpause im Schreibpfad
+
+- A. Beim regulären Zwischensatz mit Pause liest TimerSessionDao.forStep 66–67 denselben Bestand dreimal für Erfassung, Sperre und Start (RoomTransactionRunner 49–50, RoomSetRest 28–38, TimerSessionStarter 31–36). Die Sitzungen innerhalb dieses Satzbefehls wiederzuverwenden spart bis zu zwei Abfragen samt Umwandlung. Besitzerprüfung vor Start und vor äußerem Commit erhalten.
+- B. Seit 509d5d53 gehören Satz, XP und Pause in denselben Commit (StepExecutionService 89–116, ADR-041 34–39). architecture-map.md 57, 177 verlinkt TaskWritePathTest über Widget und Abschluss. Ein direkter Verweis von der Satzpause auf RoomSetRest und TodayActionIntegrationRobolectricTest 188–229 macht die Sperre vor der Alarmplanung auffindbar.
+- C. TaskWritePathTest 839–888 schützt Rollback bei fehlender Boot-ID und Sperre trotz abgelaufener Frist mit parallelem Dauertimer. Der vorhandene RoomTrace 46–50 misst nur den Wiederanlauf 219–238. Um den ersten Satz 876 gelegt, könnte er wiederholte identische forStep-Abfragen getrennt von Gültigkeitsprüfungen erkennen. Kein weiterer Room-Aufbau nötig.
+
+### R12 · RoomIdQueries
+
+- A. RoomIdQueries 38–50 sortiert die fertige Ergebnisliste noch in der Lesetransaktion. Die Sortierung nach runInTransaction verschieben. Das verkürzt bei eigenständigen Aufrufen die Transaktion, ohne den gemeinsamen Lesestand aufzugeben. Eine äußere Transaktion bleibt bestehen. Laufzeitgewinn unbekannt.
+- B. 0c6938c7 führte geteilte Lesezugriffe ein, 1acda6f3 Schreibgruppen innerhalb der Aufrufertransaktion. Kommentar 33 präzisieren. byId benötigt bei geordneten Listen zuerst die Filter-ID (CatalogDao 95–96). Für Mengen entfällt diese Bedingung (ExecutionStepDao 16–23, RoomExecutionStepRepository 98–103). Bindungsreserven für Timer und Planung erhalten (RoomTransactionRunner 44–46, RoomOccurrenceRepository 135–138).
+- C. UseCaseRobolectricTest 317–334 prüft zwei Abfragen und globale Zeitfensterfolge bei doppelter ID. TodayPlacementRoomTest 393–419 prüft Unicode ohne Gruppengrenze. Im bestehenden Room-Aufbau tasksFor mit 998 fehlenden ASCII-IDs und zwei vorhandenen IDs U+E000 und U+10000 lesen (RoomCatalogRepository 111–112). Diese Reihenfolge über beide Gruppen erkennt den Ersatz von compareText 53–62 durch Java-Stringordnung.
