@@ -969,11 +969,29 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 ### D8 · Übertragung offener Schritte
 
 - A. StepTransferPlan 97–104, 146–149, 172–174 validiert Positionen als Listenindizes, sucht den gefundenen Schritt beim Entfernen aus der Kopie erneut. remaining.remove(step.position) spart je betroffener Quelle die zweite lineare Suche.
-- B. ADR-017 53–61 beschreibt die seit f79a9bed begrenzte Nachsortierung korrekt, nennt aber alte Klassen und Repositories. Auf architecture-map 164 und TransferTaskSteps 15–25, 65–79 verweisen. So bleiben U6 und die getrennten Schreibwege R6/R8 auffindbar.
-- C. TransferTaskStepsTest 61–76 prüft den vollständigen Abbruch bei Slotkonflikt, V9 726–744 nur fehlerhafte Vorlagenränge. In einem reinen Plantest eine Lücke in offenen Schritten und eine doppelte Schritt-ID über zwei Ausführungen prüfen. Damit fällt der Wegfall von validOrders vor der Indexnutzung ohne Room-Aufbau auf.
+- B. ADR-017 53–61 beschreibt die seit f79a9bed bei aufgabenübergreifenden Transfers begrenzte Nachsortierung korrekt, nennt aber alte Klassen und Repositories. Auf architecture-map 164 und TransferTaskSteps 15–25, 65–79 verweisen. So bleiben U6 und die getrennten Schreibwege R6/R8 auffindbar.
+- C. TransferTaskStepsTest 61–76 prüft den vollständigen Abbruch bei Slotkonflikt, TaskManagementFeatureRobolectricTest 726–744 nur fehlerhafte Vorlagenränge. In einem reinen Plantest eine Lücke in offenen Schritten und eine doppelte Schritt-ID über zwei Ausführungen prüfen. Damit fällt der Wegfall von validOrders vor der Indexnutzung ohne Room-Aufbau auf.
 
 ### D9 · Schrittpositionen
 
-- A. StepPositionCompaction 12–21 verwirft bei negativen oder nicht streng steigenden Positionen alle vorgemerkten Änderungen. Diese Regel für S3, R2 und R4 behalten. RoomExecutionStepRepository 149–155 kann die bestätigten Indizes wie RoomStepTemplateRepository 69–72 direkt schreiben. Das spart eine zweite Liste und ein Objekt je Änderung.
+- A. StepPositionCompaction 12–21 verwirft bei negativen oder nicht streng steigenden Positionen alle vorgemerkten Änderungen. Diese Regel für S3, R2 und R4 behalten. RoomExecutionStepRepository 149–155 kann nach dem Flow-Ausschluss alle geänderten IDs vor dem ersten Schreiben wie TodayStepPositionUpdate 8–12 auf null und leere Werte prüfen und dann die Indizes wie RoomStepTemplateRepository 69–72 direkt schreiben. Das spart eine zweite Liste und ein Objekt je Änderung.
 - B. today-placement-actions.md 35–44 und #525 (dcfd2d2e) erklären getrennte Reihenfolgen nach Entfernen, Migration 37→38 und Verdichtung geschlossener Historie erst bei Undo. R2 als direkten Nutzer neben StepPositionMigration 55–57 und R4 ergänzt.
-- C. CurrentUpgradeSmokeRoomTest 547–635, 674–779 schützt Altgruppen, Wiederöffnung und Undo, TodayActionIntegrationRobolectricTest 902–927, 999–1017 Löschung und Rollback. Endwerte zeigen unnötige Schreibzugriffe nicht. Ein JVM-Test [0,2,4] → [1,2], [0,2,2] → [] prüft unveränderte Präfixe und vollständigen Abbruch ohne Room.
+- C. CurrentUpgradeSmokeRoomTest 547–635, 674–779 schützt Altgruppen, Wiederöffnung und Undo, TodayActionIntegrationRobolectricTest 902–927, 999–1017 Löschung und Rollback. Endwerte zeigen unnötige Schreibzugriffe nicht. Ein JVM-Test [0,2,4] → [1,2], [0,2,2] → [] prüft Präfix und Abbruch an der Indexliste. Die Zahl der SQL-Schreibzugriffe bleibt offen.
+
+### D10 · Verdeckte Schritte und Rückkehr
+
+- A. TodayQueue 250–260 prüft für jede offene ID mit held und deferred dieselbe Menge zweimal (DayResumptions 49–52). Einmal deferred, sonst skipped prüfen spart den zweiten Zugriff. Nur übersprungene Schritte lassen normale Ausführungen einsammelbar, leere Flow-Blätter bleiben verborgen.
+- B. Seit aee16d88 gruppiert TodayQueue 286–297 Rückkehrer nach Abschnitt. today-placement-actions.md 12–16, 46–48 beschreibt das Abschnittsende, lässt den leeren Zielabschnitt offen. Die Regel aus TodayQueue 158–166 ergänzen – hinter dem letzten niedrigeren Rang, sonst an den Anfang. Sie gilt auch für „Später“ (TodayMove 47–65).
+- C. Beide 500er-Serien in TodayQueueTest 41–110 verwenden für den Sollwert selbst sectionEnd. TodayPlacementRoomTest 484–505 prüft eine Einzelkarte und einen belegten Rückkehrabschnitt. Ein JVM-Fall mit [MORNING, EVENING] und zurückkehrendem MIDDAY samt fest erwarteter Mitte erkennt irrtümliches Anhängen ohne weiteren Room-Lauf.
+
+### D11 · Agenda und Fokus
+
+- A. TodayAgenda 13–15, 30–52 übernimmt intern erzeugte Aufgabenschritte direkt und kopiert fremde Listen vor der Freigabe. FlowAgenda 61–79 baut die Angebote frisch auf, die öffentliche Fabrik muss auch veränderliche Eingaben abfangen. Beibehalten. Pfad ebenfalls in #502.
+- B. 7ad28325 löste die Projektion von TodayQueue.Entry, c342e537 verlagerte die Angebotsauswahl zu FlowAgenda. TodayAgenda 8, 76 und architecture-map.md 99–102 passen. „Sichtbar“ umfasst erledigte Schritte für das Widget (WidgetDashboardMapper 28–36), erst AssistantDay 34–40 entfernt sie.
+- C. AgendaReference 21–27 nutzt ebenfalls Step.offer, GraphFlowRuntimePersistenceTest 1607–1618 vergleicht done nicht. Im Fall 1570–1573 für „Start: Sätze“ direkt done=false und den Titel unter AssistantDay.from(...).items[0].openSteps prüfen. Sonst kann ein fälschlich erledigtes Angebot (TodayAgenda 71–72) aus der Auskunft fallen. Keine zusätzliche Room-Abfrage.
+
+### D12 · Heutige Schritte verschieben
+
+- A. TodayStepOrder 61–74 erzeugt die Gesamtfolge auch bei Ablehnung, TodayStepMoveResult 23–29 kopiert sie erneut. MoveTodayStep 26–32, StepExecutionService 217–220 und TodayReducer 81–89 benötigen nur Status, Änderungen bzw. offene IDs. Entfall von orderedStepIds nach vollständiger Verwendungsprüfung spart beide Listen. Im geprüften Pfad liest nur TodayStepOrderTest 28–37 die Gesamtfolge.
+- B. produktziele.md 27, today-placement-actions.md 20–25 und 7af12bae trennen Vorschau und Speicherung je Ausführung. ExecutionStepDao 70–72, 96–97 liefert die sortierten Plätze und schreibt nur Positionen. Keine zusätzliche Dokumentation nötig.
+- C. TodayStepOrderTest 24–55, 71–74 prüft Änderungs-IDs, TodayStepOrderRoomTest 69–84 die Anzahl. Im JVM-Test a vor c verschieben und die Änderungen b → 0, a → 2 auf die Ausgangsfolge anwenden. Das prüft Vorwärtsbewegung vor einem konkreten Ziel, unveränderte erledigte Plätze und korrekte Zielwerte auch ohne Gesamtfolge im Ergebnis.
