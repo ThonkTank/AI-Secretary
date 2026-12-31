@@ -1595,3 +1595,21 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. TimerSessionTest 13–42 prüft Zustandswechsel der unveränderlichen Sitzung mit einer gemeinsamen JVM-Fixture. Keine zusätzliche Infrastruktur nötig.
 - B. Der Name finishDoesNotCompleteTheTask… (28–35) verspricht eine Aufgabenprüfung ohne Aufgabe. Seit 7528b608 prüft 21–25 auch den Bootzähler beim Fortsetzen. Für Wiederherstellung und Alarme ist architecture-map.md 62–70 mit TaskWritePathTest 219–285, 666 ff. treffender als der Einzelverweis 180.
 - C. Zeile 32 prüft 0 erst nach finished(). Beim noch laufenden Timer eine Millisekunde vor und nach der Frist 1 bzw. 0 erwarten. Das schützt die Untergrenze in TimerSession 49–51, auf deren exakte Null TimerManager 350–351 beim verspäteten Takt angewiesen ist.
+
+### I1 · Einstieg in den Ablaufeditor
+
+- A. FlowSetupActivity 39–51, 61–76 bündelt Speichern und Abbruch. Zurück bestätigt auf Seite 1, Abbrechen schließt direkt (FlowTileEditorScreen 59). MainActivity 349 und TaskEditorRequestHost 31–32 starten ohne Ergebnisauswertung. Den Rückgabevertrag trotz dieser Aufrufer erhalten.
+- B. 36604a9b erklärt getrennte Wege, 3edab9a8 das Löschen erst nach finish. FlowProductEditorInstrumentationTest 41–130 prüft auch normale Aufgaben und Konflikte, unter Flow schwer auffindbar (E5–E12).
+- C. 140–192, 195–246 prüft über Gerät und Room ID, Wartezeit, Abbruch und Zuordnung. Kein Beleg für RESULT_OK samt TASK_ID, Weckauftrag oder System-Zurück. FlowEditorHostRestorationTest 17–30 nutzt nur den Testhost.
+
+### I2 · Entwurf und Kapazitäten
+
+- A. FlowEditorDraft 88–90, 135–140 sucht beim Umordnen pro ID linear. Ein lokaler ID-Index ermöglicht lineare Zuordnung statt quadratischer Suche. Prüfung der identischen ID-Menge erhalten.
+- B. 3edab9a8 verlagerte Sitzungen in Dateien. FlowSessionCodec 143–149 nutzt weiterhin Draft 214–262 und FlowEditorCapacities 67–119. Die Bundle-Leser bleiben erforderlich.
+- C. FlowEditorDraftTest 42–64 schützt gültiges Parcel, FlowEditorSessionStoreTest 272–282 eine beschädigte Datei. Bei lesbarem Bundle mit ungültiger Ressource verwirft FlowEditorCapacities 100–118 auch intakte Zuordnungen still. Gemischten Fall getrennt prüfen.
+
+### I3 · Formular und Anordnung
+
+- A. FlowStepArrangement 25, 39–47 prüft bei f Vorgängern bis zu f(f+1)/2 Teilfolgen über tileWidthProposal (FlowTileInteraction 43–46), jeweils mit Graphaufbau. Gültige Folgen wie die Zieloptionen 50–54 je Graph und Quelle zu merken spart Wiederholung.
+- B. 832ce235 erklärt typisierte Positionen. Kommentar 16 verspricht gleiche Platzierungen wie Ziehen. FlowTileInteraction 105–115 kombiniert place und after, FlowEditorForm 69–73 führt je eine Operation aus.
+- C. FlowEditorFormTest 9–40 schützt Kopie und alle drei Varianten, FlowTileEditorInstrumentationTest 108–135 zwei Spuren. Keine Gegenprobe für kombinierte Landung gegenüber Dialog in diesen Tests.
