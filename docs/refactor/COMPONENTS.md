@@ -2012,7 +2012,7 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 
 ### X8 · Maserung bereithalten
 
-- A. WoodGrainRenderRequest 60–73 kodiert Eingabereihenfolge und auch inaktive Anker. WoodGrainRenderBuilder 41–45 filtert, WoodGrainGeometry 62–67 sortiert. Gleiche Konturen können daher mehrere Cacheplätze und Builds kosten.
+- A. WoodGrainRenderRequest 60–73 kodiert Eingabereihenfolge und auch inaktive Anker. WoodGrainRenderBuilder 41–45 filtert, WoodGrainGeometry 62–67 sortiert. Gleiche Konturen können daher mehrere Cacheplätze und Builds kosten. Umgekehrt ergeben bei 100 × 100, Dichte 1, Ecke (50,50) die Werte 0,08332 und 0,08334 denselben Schlüsselanteil 833, aber 0 bzw. 1 Ring (WoodGrainGeometryTest 13–15, Builder 49–56). Vorkommen in der UI offen.
 - B. f09d7645 erklärt die Streifen bei hohen Blättern (WoodGrainView 136–172). wood-grain-benchmark.md 89–101 nennt historische Hostbudgets.
 - C. WoodGrainRenderPipelineTest 34–110 schützt gleichen Schlüssel, Gewicht, Ecke und Wiederanbindung. WoodGrainBenchmarkTest 31–32, 77–87 ist optional und prüft nur einen nichtnegativen Median. TaskCardComparisonInstrumentationTest 175–186 zählt Farbpixel, erkennt keine einzelnen Streifennähte zuverlässig.
 
