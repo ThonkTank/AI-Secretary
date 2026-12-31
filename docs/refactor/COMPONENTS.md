@@ -1835,3 +1835,21 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. TaskHeaderActions 16–33 bündelt Kopfaktionen. Die Sonderfälle der Schrittbeschriftung und SubmitNextRepetition stehen doppelt in FocusStepRowView 353–363 und StepRowPrototype 117–130. Eine gemeinsame Zuordnung spart Abgleich und wahrt die Korrektur per Tippen (StepActionDispatch 42–44).
 - B. StepActionDispatch 11 verspricht dieselbe Aktion. Seit c7d22541 (#419) erfasst Wischen den nächsten Satz auch bei Korrekturauswahl. Diese Ausnahme erklärt den Unterschied zum Tippen. Gemeinsame Kopfaktionen seit 75fdaf62 (#637) auch in TodayDialogHost 82–99.
 - C. TodayProductInteractionScenario 429–462 prüft Rückziehen, Abschluss und Morgen in beiden Ansichten an Schritten ohne Menge. TaskCardPrototypeInstrumentationTest 223–238 wischt erst nach gespeicherter Korrektur. Direkt bei aktiver Korrektur wischen und alten sowie neuen Satz prüfen, damit ein Überschreiben auffällt.
+
+### L4 · Fokuskarte und Schritte
+
+- A. DashboardRenderer 330–355 → TodayOverviewView 237–247 bindet bei Timerticks auch den ausgeblendeten Kopf (FocusCardView 144–173) und baut selbst zugeklappte Erledigt-Zeilen neu (FocusStepListLayout 182–207). Beides zu überspringen spart Bindungen und TextViews. rowIds und reorderIds erhalten dieselben IDs (43–44, 95–100).
+- B. Seit 7e600728 sitzt der Kopf im Tagesblatt. architecture-map.md 167 verweist für das Layout auf FocusTaskViewTest 53–68. Die dort gemessenen 12 dp gelten beim Testhost, inline sind es 0 (FocusCardView 138–139).
+- C. DashboardCharacterizationTest 244–291 sichert Timertext, Kartenidentität, Fokus, Scrollstand und eine Listenprojektion, zählt keine inneren Neubauten. FocusStepGrainVisibilityRobolectricTest 30–57, 93–101 schützt seit d836c36d die Ankerzahl bei Höhenwechsel, lässt falsche Anker gleicher Anzahl durch.
+
+### L5 · Wiederholungen und Satzringe
+
+- A. SetBarsView 75–79, 88–107, 112–119, 195–199, 234–237 und StepRowPrototype 249–250 verteilen dieselbe Geometrie auf Größe, Zeichnung und Treffer. 44 dp breite virtuelle Ziele überlappen bei 30 dp Abstand um 14 dp. Ein gemeinsames Raster spart doppelte Trefferrechnung. Grenzverhalten erhalten.
+- B. Seit bab13383 hat jeder gespeicherte Satz einen virtuellen Knoten. Der Kommentar „point wrapping“ (SetBarsGoldenRobolectricTest 29) widerspricht der horizontalen Zeile (FocusStepRowView 110–117, golden-risks.tsv 33–36).
+- C. Vier RGBA-PNG dekodiert. Golden-Test 70–97 vergleicht den Anfang pixelgenau. Im ausgewählten Dreiersatz ist der linke Rand des ersten Rings bereits angeschnitten (SetBarsView 105). SetBarsViewTest 54–126 prüft Scrollende, Knoten und Enter, keine Touchgrenzen. RepStepperViewTest 31–71 prüft Halten und Detach, keinen ACTION_CANCEL.
+
+### L6 · Tau und Füllstand
+
+- A. XpVesselView 73–85, 93–99, 143–156 plant beim Kettenbinden die Uhr zweimal, jeweils mit Entfernen des vorigen Callbacks. Ein Aufruf über bindAppearance spart die zweite Sichtprüfung und erneutes Einreihen.
+- B. 5e03b00a erklärt Sichtbarkeitsprüfung und Beobachter für Puls und Countdown. Die Bildverträge FV-01/02 (golden-risks.tsv 27–28, seit b9058d00 entsprechende Aufnahmen) betreffen Textmasken und Füllstände.
+- C. Beide RGBA-PNG dekodiert (420 × 340, 440 × 120), pixelgenauer Vergleich (FocusRenderingGoldenRobolectricTest 78–101, 119–134). XpVesselLifecycleTest 36–44, 95–122 prüft Wiederanheften beim Puls und den Sollfüllstand. Beim Abhängen während der Füllung kann displayedFill ohne Neubindung auf einem Zwischenwert bleiben (XpVesselView 101–107, 166–180, 193, 219, 325–336).
