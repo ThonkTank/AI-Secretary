@@ -1005,13 +1005,13 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 ### D14 · Schrittprüfungen und Testdaten
 
 - A. StepTestFixtures 20–151 enthält für Definition, Vorlage und Ausführung je fünf, sieben und sechs Varianten. Delegation an die vollständigen Varianten spart wiederholte Feldlisten. Altwerte weiterhin über SetResult.restore einlesen (153–154, DomainModelTest 139–144).
-- B. Seit e378243e teilen Kern und App die Fixtures. RestTimerPolicyTest 18–26 verspricht Ablehnung, prüft aber Standardwerte (M5). Entsprechend umbenennen. Die Ablehnung prüft StepPrescriptionTest 13–16, Pausenwechsel nach ADR-040 107–110 prüft StepEditPlanTest 11–37 (M6).
+- B. Seit e378243e teilen Kern und App die Fixtures. RestTimerPolicyTest 18–26 verspricht Ablehnung, prüft aber Standardwerte (M5). Entsprechend umbenennen. Die Ablehnung prüft StepPrescriptionTest 13–16. StepEditPlanTest 11–37 prüft Erhalt und Übernahme der Pause (ADR-040 107–109). Der Wechsel einer ungeschützten Satzausführung zu einer anderen Mengenart mit restFor(true) == OFF bleibt dort ungeprüft (ADR-040 110, StepEditPlan 39–43).
 - C. RepetitionProgressTest 87–96 prüft nur den Schreibschutz der Zahlenprojektion. Im selben JVM-Test nach restoreResults die veränderliche Eingabeliste leeren, unveränderte results und abgelehntes results.clear() prüfen. Das erkennt fehlende Kopie und fehlenden Schreibschutz getrennt (M9, RepetitionProgress 38–49, 76–80).
 
 ### D15 · Kombo, Rundung und Buchungsreferenz
 
-- A. RewardLedgerTest 20–26, 35–47 benötigt aus ReferenceLedger.completion 64–70 nur Saldo und afterSteps (RewardLedger 17–21, 48–57). Leere Schritt- und Tageskarten für diese Fälle sparen Aufbau und Kopien. Die unabhängige Vollauswertung für den Room-Vergleich erhalten.
-- B. aabc8552af verlagerte die Vollhistorie nach testFixtures. RewardLedgerTest 50–102 prüft vorwiegend diese Referenz. In teststrategie.md 51–63 auf StepExecutionReadTest 368–401 verweisen, damit der Vergleich mit den echten Room-Salden und Originalen (RewardDao 68–85, 140–162) auffindbar ist.
+- A. RewardLedgerTest 20–26, 35–47 benötigt aus ReferenceLedger.completion 64–70 nur Saldo und afterSteps (RewardLedger 17–21, 48–57). Leere Maps für Schrittsalden und Buchungstage sparen das Befüllen und Kopieren der Einträge. Die unabhängige Vollauswertung für den Room-Vergleich erhalten.
+- B. aabc8552af verlagerte die Vollhistorie nach testFixtures. RewardLedgerTest 50–102 prüft vorwiegend diese Referenz. In teststrategie.md 51–63 auf StepExecutionReadTest 368–402 verweisen, damit der Vergleich mit den echten Room-Salden und Originalen (RewardDao 68–85, 140–162) auffindbar ist.
 - C. ComboRulesTest 15–44 und RewardBreakdownTest 10–21 schützen Schwellen und Rundung. RewardLedgerTest 46–47 ändert bei Teilernte Ziel und Art zugleich, 107–108 setzt beide Besitzer gleich. Ein VESSEL-Storno und eine STEP_EARNED mit getrennter Herkunft und wirksamem Besitzer würden auf der JVM fehlende Artprüfung und falsche Besitzerwahl in RewardLedger 52–54 aufdecken.
 
 ### D16 · Aufgabenart und Graphkanten
@@ -1022,6 +1022,6 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 
 ### D17 · Graphlauf und Schrittidentität
 
-- A. FlowGraphExecutionTest 311–319 baut edited nur für den Vergleich zweier Testwerte. Der Lauf erhält diese Definition nie (FlowGraphExecution 31–42, 103–113). Zweiten Graphen streichen, ursprüngliche Regel und gewählte Dauer prüfen. Echte Vorlagenänderung deckt GraphFlowRuntimePersistenceTest 1004–1026 ab.
+- A. FlowGraphExecutionTest 311–319 baut edited nur für den Vergleich zweier Testwerte. Der Lauf erhält diese Definition nie (FlowGraphExecution 31–42, 103–113). Zweiten Graphen streichen, ursprüngliche Regel und gewählte Dauer prüfen. GraphFlowRuntimePersistenceTest 1004–1026 ändert die Wartevorlage per SQL und prüft, dass der zweite Lauf die neuen Vorlagenwerte nicht überschreibt. Die gewählte Laufdauer prüft er danach nicht direkt.
 - B. architecture-map.md 105–108 und f123be9c passen zu FlowGraphExecutionTest 114–137 und FlowGraphRun 124–132. Nach Fristablauf kann eine Verlängerung Angebote bis zur Aktion eines direkten Nachfolgers zurückziehen. Room prüft erhaltene IDs in GraphFlowRuntimePersistenceTest 1307–1331.
 - C. FlowOccurrenceIdentityTest 37–40, 52–55 prüft nur BLOCKED und WAITING_RESOURCE als Ablehnungen. Ließe StepSnapshotFactory 36–42 bereits ausgeführte Schritte zu, bliebe der Test grün. Gültige WAITING_TIME- und DONE-Schritte mit Aktionszeit, Dauer und ggf. Frist vor dem assertThrows bauen (FlowGraphRun 160–169), damit der Konstruktor die Prüfung nicht versehentlich erfüllt.
