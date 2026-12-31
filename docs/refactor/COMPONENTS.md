@@ -265,3 +265,51 @@ Für R, G und S relativ zu app/src gilt L = main/J/data/local, U = test/J, K = k
 **K-R5 Schritt ändern.** EditStep bzw. EditStepNote → R5 Zielauflösung → task_steps, occurrence_steps, ggf. flow_run_steps → neu gelesene Details. TransferTaskSteps → R6/R8 Vorlagen, offene Schritte, Konto und wirksame Buchungszuordnung → StepTransferResult → Katalog.
 
 **K-R6 Rückweg.** R1/R3/R4/R7/R8 und Graphdaten → LoadDashboard.execute → Dashboard mit Karten, XP und Historie. agenda und focus über LoadTodayQueue → TodayAgenda bzw. Focus → W1/W2.
+
+### G · Ablaufdefinition und Laufzustand (24)
+
+- G1 (8) `L/{RoomFlowGraphDefinitionRepository,FlowDefinitionDao,FlowDefinitionEdgeEntity,FlowStepWaitEntity,FlowEditorSaveEntity,FlowEntityMapper} U/{FlowEditorDraftTest,FlowGraphEditorPersistenceTest}`. Entwurf, Vorlagen, Definition und Auftragsschlüssel → Wartezeiten, Kanten, Ressourcenbindungen, Speicherbeleg und TaskId. U19, R2/R10, G2/G3. Mapper auch für Angebote und Kapazitäten.
+- G2 (4) `L/{RoomFlowOfferRepository,FlowOfferDao,FlowCandidateEntity,FlowTaskSheetPlacementEntity}`. Quellen, Tag, Wurzel-IDs → offene Starts, einmalige Blattplatzierung, fällige Kandidaten, Bedarf und sichtbare Laufzeilen. U10/U21/U23, G1/G3.
+- G3 (8) `L/{RoomFlowGraphRunRepository,FlowRunDao,FlowRunMapper,GraphRunEntity,GraphRunStepEntity,GraphRunEdgeEntity,GraphRunResourceEntity} U/data/local/GraphPersistenceContractTest`. Kandidat, Lauf, Zustandswechsel, IDs und Zeit → eingefrorener Graph, geprüfte Änderungen, Belegung, nächste Frist, Lauf oder Anzeigeauszug. U21–U23, R12, G2/G4.
+- G4 (1) `L/FlowExecutionAllocator`. Bedarf je Lauf, Zähler, Historie, belegte Schlüssel und Platzierung → freie Sequenzen, Sortierung und fortgeschriebener Zähler. G3, U22, Occurrence.
+- G5 (1) `U/FlowWaitPersistenceFixture`. Steuerbare Zeit, parallele oder einfache Läufe, AdjustFlowWait → persistierte Fristen, UI-Ketten, Aktionsliste und XP. TodayAction, FlowChainUiModel, ApplicationUseCaseComposition, G1–G3.
+- G6 (1) `U/GraphFlowRuntimePersistenceTest`. Room-Komposition, Befehle, Konkurrenz und Fehler → Zusicherungen zu Projektionen, Abfrageumfang, Rollback, Kapazität und einmaliger Vergütung. G1–G4, Dashboard, R3/R4/R8 und Timer.
+- G7 (1) `L/OrphanFlowRecovery`. DB-Öffnung → Anzahl archivierter Zeilen je Quellschema und Tabelle im Log. DatabaseFactory.onOpen, MigrationRecoveryEntity.
+
+**K-G1 Editor.** FlowEditorDraft.edit → SaveFlowGraph prüft Auftragsschlüssel, schreibt Aufgabe, Vorlagen und Kapazitäten (R1/R2/R10) → G1 aktualisiert flow_step_waits, step_transitions, step_resource_leases und flow_editor_saves in derselben Transaktion → TaskId bzw. bei Wiederholung gespeicherte ID → LoadFlowGraph → Editor.
+
+**K-G2 Planung.** MaterializeDueOccurrences → FlowCandidatePlan → G2 prüft Quellen in flow_candidates und step_flow_runs, ergänzt Kandidat und ggf. flow_task_sheet_placements → LoadGraphFlowSheets kombiniert fällige Starts, G3, offene Ausführungen, Kapazität und Vorschau → Dashboard/Agenda. Laufende Abläufe bleiben unabhängig vom Startdatum sichtbar.
+
+**K-G3 Start und Abschluss.** GraphFlowRuntime prüft Kandidat, G1-Wurzel, Dauer und Kapazität → G3 schreibt step_flow_runs, flow_run_steps, flow_run_edges, flow_run_resources, G2 entfernt Kandidat → FlowOccurrences/G4 → occurrences und Schritte. Bei Abschluss ggf. G1-Dauer merken, G3-Zustandswechsel, Folgeangebote und automatische oder explizite Buchung in gemeinsamer Transaktion → Ergebnis mit Beleg und neu gelesene Anzeige.
+
+**K-G4 Warten.** Dialog oder FlowWakeWorker/Vordergrund → GraphFlowRuntime.adjustWait bzw. activateReady → G3 liest Lauf bzw. Aktivierungskandidaten, prüft Kapazitäten und aktualisiert Schritte und Bindungen → FlowOccurrences gleicht Angebote ab → nächste Frist, LoadFlowRuns/Dashboard → aktualisierte Kette. G5/G6 prüfen den Rückweg.
+
+### S · Datenbank, Einstellungen und Änderungssignale (35)
+
+P = main/J/data/preferences, O = main/K/data/observable, Q = test/K/data/observable. E liegt außerhalb von src unter app/schemas/de.thonktank.autosecretary.AppDatabase.
+
+- S1 (4) `main/J/{AppDatabase,DatabaseContract} L/{DatabaseFactory,MigrationRecoveryEntity}`. Kontext und Datei → Room 39, 14 DAOs und Archivbericht. AppContainer, DiagnosticBootstrap, G7, S2–S5.
+- S2 (1) `L/RewardLedgerMigration`. 36 → 37, optionale Zuordnung wird effectiveOccurrenceId, Kopie beidseitig und Fremdschlüssel geprüft. R8, S6–S8.
+- S3 (1) `L/StepPositionMigration`. 37 → 38, eindeutige Lücken bei normalen Vorlagen und geeigneten offenen Ausführungen schließen. StepPositionCompaction, S6, S8–S9.
+- S4 (1) `L/TimerBootMigration`. 38 → 39, bootCount zunächst NULL. Z1/Z3, S6, S9–S11.
+- S5 (1) `L/RoomTransactionRunner`. Verschachtelte Schreiboperationen und betroffene Timer → Ergebnis oder Rollback, nach Commit Timerabgleich. ApplicationUseCaseComposition, R11, Z4, S11.
+- S6 (1) `U/CurrentUpgradeSmokeRoomTest`. Schema und upgrade.scenarios → Produktionsöffnung, Folgetag, Wiederöffnung, Historie, Undo, Rollback und Timerprüfungen. S1–S4, S7–S10.
+- S7 (1) `E/36.json`. Generierter Ausgangsstand mit reward_assignments → Testaufbau. S2, S6.
+- S8 (1) `E/37.json`. Generierter Stand mit effectiveOccurrenceId → Testaufbau. S2/S3, S6.
+- S9 (1) `E/38.json`. Generierter Stand mit gleicher Tabellenstruktur und Identität wie 37 → Testaufbau. S3/S4, S6.
+- S10 (1) `E/39.json`. Generierter Stand mit timer_sessions.bootCount → aktueller Schemavergleich. S1/S4, S6.
+- S11 (2) `L/TimerSession{Dao,Entity}`. Sitzung, Schritt oder Eigentümer → gespeicherte Fristen und Gültigkeit gegen Ausführungszustand. Z3, S4/S5.
+- S12 (4) `L/Agent{Dao,MessageEntity,ProposalEntity} U/AgentPersistenceRobolectricTest`. Nachricht, optionaler Vorschlag und erwarteter Entwurf → sequenzierte Historie und bedingter Statuswechsel. RoomAgentConversationStore, SecretaryConversation, S5.
+- S13 (5) `P/{DisplayPreferences,FocusStepLimit,UiPreferences,UiThemeMode} U/FocusStepLimitPreferencesTest`. Anzeige, Pause, Combo, Kalender → forest_ui, Standardwerte und Abonnements. OptionsViewModel, ComboPolicySource, S15.
+- S14 (2) `O/DatabaseInvalidationSource.kt Q/DatabaseInvalidationSourceTest.kt`. Room-Tracker → initiale Menge und Änderungen aus 22 Tabellen. PresentationInvalidationSource, S1/S5.
+- S15 (4) `O/{Calendar,Clock,Preference}InvalidationSource.kt Q/EnvironmentInvalidationSourcesTest.kt`. Kalender, Berechtigung, Uhr, Vordergrund und Einstellungen → Impulse und Momentaufnahmen mit Abmeldung. S13, PresentationInvalidationSource.
+- S16 (3) `U/{ExecutionDatabase,RoomRepositoryFixture,AssistantRoomFixture}`. Test-DB, Uhr, IDs → isolierte Anwendungsfälle, Testdaten und unabhängige Abfragen. Ausführungs- und Assistententests, S1/S5.
+- S17 (2) `U/{RoomTrace,RoomTraceTest}`. Room-QueryCallback → gefilterte SQL-Aufrufe, Bindungen und Abfragepläne. Repository- und Abfragetests, R1, G2.
+
+**K-S1 Start und Upgrade.** AppContainer → S1 → erforderliche S2–S4 → onOpen meldet über G7 vorhandene Archivgruppen aus migration_recovery ohne Rückschreiben → DAOs → ApplicationUseCaseComposition → Tagesvorbereitung und Dashboard. S6 prüft zusätzlich Wiederöffnung und Fehlerfall.
+
+**K-S2 Schritt und Pause.** TodayExecution → S5 → Schrittänderung, ggf. R11 → Z2/Z3 → S11 → vor äußerem Commit gültige Sitzungen prüfen → nach Commit TimerManager.executionCommitted → Alarme und Timerzustand. Fachänderung über S14 → PresentationInvalidationSource → DashboardInvalidationRouting → erneuter Dashboardabruf → TodayViewModel. timer_sessions selbst gehört nicht zu S14.
+
+**K-S3 Chat.** SecretaryConversation → RoomAgentConversationStore → S12 → letzte Frage prüfen, Antwort und optionalen Vorschlag atomar einfügen → chronologische Seite bzw. Review → SecretaryScreenState. Bei Entscheidung Statuswechsel nur aus PENDING und Systemnachricht innerhalb S5. Chat-Tabellen laufen außerhalb S14.
+
+**K-S4 Einstellungen.** OptionsViewModel → S13 → S15 → PresentationInvalidationSource → Dashboard, Optionen, Widget. Kalender und Tageswechsel können Inhaltsabrufe auslösen. Reine Anzeigeänderungen aktualisieren die Darstellung. PreferenceInvalidationSource vergleicht Theme, Schrittlimit und Pausendauer, reine Combo-Änderungen werden dort unterdrückt. UiPreferences.current() liefert die Combo-Regeln direkt an die Fachlogik.
