@@ -1637,3 +1637,21 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. TaskEditorEdits 41–60 merkt sich die Tippgruppe auch ohne Undo-Eintrag. Bei bestehendem Titel „Lesen“ → „Lesen “ → „Lesen X“ ist das Leerzeichen semantisch gleich (TaskDraftSnapshot 19, 55), das X schon gruppiert. Die Gruppe erst mit dem ersten Eintrag zu beginnen würde Undo erhalten. Verhalten vor Änderungen klären.
 - B. 56740c3f ergänzte das Blatt. produktziele.md 40–44 nennt bis zu 40 Änderungen. Die Gruppierung pro Textfeld in TaskEditorEdits 41–60 erklärt die Zähleinheit. Im Produkttext präzisieren.
 - C. TaskEditorActionJourneyTest 75–77 umgeht den Stapel. TaskEditorSheetTest 22–40, 55–77 prüft Verschieben und Stapelerfassung. Im gleichen JVM-Aufbau die Titelserie, canUndo und Rückkehr zur Basis prüfen.
+
+### E8 · Sitzung sichern und wiederherstellen
+
+- A. EditorSessionCodec 16–23 kopiert den gesamten Puffer für CRC32 und Rückgabe. Prüfsumme beim Schreiben mitführen spart die erste Kopie. I9 nutzt denselben Codec (FlowSessionCodec 9–13). Byteformat erhalten.
+- B. Seit c59098b9 trennt der Editor Entwurf und Activity-Zustand. architecture-map.md 118–120 nennt den Sitzungsadapter. TaskEditorSessionStore 28–33 erhöht schon beim Lesen die Revision, TaskEditorViewModel 95–106 prüft vorher den Beleg. Verweis klärt die Reihenfolge.
+- C. TaskEditorHostRestorationTest 21–69 schützt über 1 MiB bei unter 16 KiB Hostdaten, TaskEditorSessionStoreTest 37–52 sperrt den Vorbesitzer. Die 480 Einzeltexte bleiben kurz. Ein Text über 65.535 Bytes mit einzelnem UTF-16-Surrogat im Store-Test erkennt Kürzung oder Ersetzung (Codec 46–51) ohne zweiten Activity-Aufbau.
+
+### E9 · Eingaben und Seiten
+
+- A. TaskEditorComposePages 324–351 leitet den Eingabemodus aus der Dauer ab. Nach 45 Minuten lässt „Minuten…“ den Festwert stehen (TaskEditorStateReducer 132, 289–290). Beim Leeren liefert TaskEditorComposeInputs 133–134 null und das Feld verschwindet. Ein getrennter Eingabemodus würde das Verhalten ändern.
+- B. Seit 56740c3f öffnet TaskEditorComposeScreen 104–120 bestehende Aufgaben im TaskSheet (71–73). Der Löschzweig im Assistenten 338–343 ist auf diesem Weg unerreichbar. docs/reference/task-editor/README.md 5–8 als historischen Bildstand einordnen, architecture-map.md 130 stimmt.
+- C. CompactComposeContractsRobolectricTest 99–112 wählt 45. Dort anschließend „Minuten…“ wählen, leeren und 150 in Einzelschritten eingeben. So fallen fehlender Wechsel und Rücksprung bei 15 auf. TaskEditorComposeInstrumentationTest 223–237 prüft Löschen im Blatt.
+
+### E10 · Konfliktwahl
+
+- A. TaskEditorConflictScreen 42–59 zeigt beide Fassungen über TaskEditorTextFormatter 83–110. „dd.MM.“ (strings.xml 310) macht bei gleichem Tag und Monat verschiedene Fristjahre ununterscheidbar, obwohl TaskDefinitionMerge 64–65 → TaskDefinition 115–120 das ganze Datum vergleicht. Eine Änderung der Anzeige bleibt ausgeklammert.
+- B. Seit bb8dc8e3 trennt TaskEditorConflict 30–49, 52–77 die neue Basis current von beiden zusammengeführten Varianten und der Teilwahl (EditorUiState 165–168). architecture-map.md 124–128 passt. stored enthält auch unstrittige eigene Änderungen (TaskDefinitionMerge 42–46).
+- C. TaskEditorWriteOwnershipTest 147–168 prüft unzulässige Kombinationen im Kern, PresentationStateRobolectricTest 832–870 Teilwahl und erneute Konkurrenz. TaskEditorComposeInstrumentationTest 45–62 zählt beim Titel nur den Speicherauftrag. Zwei sonst gleiche Fristen verschiedener Jahre im Formatter-Test 37–55 decken die Verwechslung ohne Gerät auf.
