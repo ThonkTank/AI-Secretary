@@ -1540,7 +1540,7 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 
 - A. DayRefresh 14–18 erzeugt bei jeder Zusammenfassung ein Objekt (LatestReadPipeline 46–51). Deckt next alle bisherigen Bedarfe, ist es bereits das Ergebnis einschließlich seiner Uhr. Bei 1.000 vor der Entnahme gebündelten gleichen DB-Signalen entfallen rechnerisch 999 Objekte.
 - B. 380212a5 bündelt je Leser bis zur Entnahme beim Vorbereiten (DayRefresh 41–53, LatestReadPipeline 41–50, 67–78). architecture-map.md 97–101 erklärt den Abbruch. Ein Verweis auf diese Grenze unterscheidet wartende von laufender Arbeit bei Heute und Widget (TodayViewModel 170–172, WidgetUpdateCoordinator 192–200).
-- C. DayRefreshTest 23–35, 51–56 gibt auch dem letzten DB-Signal eine Uhr. Für Heute bleibt die Uhr bei DATABASE null, widgetChanges ergänzt sie (PresentationInvalidationSource 51–58, 121–126, 164–173). CLOCK → DATABASE für Heute mit Uhr null und beiden Bedarfen prüfen. Sonst bleibt der Rückgriff auf den alten Zeitpunkt statt currentDate unentdeckt (TodayContentReader 40–43).
+- C. DayRefreshTest 23–35, 51–56 gibt auch dem letzten DB-Signal eine Uhr. Für Heute bleibt die Uhr bei DATABASE null, widgetChanges ergänzt sie (PresentationInvalidationSource 51–58, 121–126, 164–173). CLOCK → DATABASE für Heute vor der gemeinsamen Entnahme mit Uhr null und beiden Bedarfen prüfen. TodayContentReaderTest 156–169 sendet DATABASE erst während des laufenden Lesens. Sonst bleibt der Rückgriff auf den alten Zeitpunkt statt currentDate unentdeckt (TodayContentReader 40–43).
 
 ### F9 · Optionsansicht und Eingaben
 
@@ -1574,24 +1574,24 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 
 ### F14 · Widget-Aktualisierung
 
-- A. TaskWidgetProvider 20–39 reicht Manager, ID und Optionen weiter. WidgetUpdateCoordinator 113–125 nutzt nur die Leerprüfung der ID-Liste, 206–208, 238–242 liest alle IDs und Maße vom Host. Ein gemeinsamer Aufruf für Aktualisierung und Größenwechsel spart die doppelten Fehlerpfade. Leere Liste gesondert quittieren.
+- A. TaskWidgetProvider 20–39 reicht Manager, ID und Optionen weiter. WidgetUpdateCoordinator 113–125 nutzt nur die Leerprüfung der ID-Liste, 206–208, 238–242 liest alle IDs und Maße vom Host. Ein gemeinsamer Aufruf für Aktualisierung und Größenwechsel spart die doppelten Fehlerpfade. Bei null oder leerer Liste sofort quittieren und installierte Widgets neu abgleichen.
 - B. Seit f7963f48 trennt die Vorbereitung die auf diesen Durchlauf wartenden Quittungen von späteren (Coordinator 196–200, 221–234). Das erklärt die Liste trotz gebündelter Leseanforderungen seit 380212a5. architecture-map.md 97–101, 176 und Test 170–188 passen.
 - C. WidgetObservableUpdateTest 110–128 übergibt alle installierten IDs, 170–185 ändert keine Maße. Im Viererfall nur eine ID anfordern und beim Größenwechsel abweichende Hostmaße setzen. Das erkennt versehentliche Teilaktualisierung und veraltete Größe ohne weiteren Testaufbau.
 
 ### F15 · Widget-Darstellung und Aktionen
 
-- A. WidgetRemoteViewsFactory 84–104 wiederholt Sichtbarkeit und Bindung der Schritte für drei Größen. Gemeinsame Bindung für alle außer SMALL spart drei getrennt zu pflegende Leerzustände. WidgetSizeClassifier 9–15 hält die Schwellen bereits zentral.
+- A. WidgetRemoteViewsFactory 84–104 wiederholt Sichtbarkeit und Bindung der Schritte für drei Größen. Gemeinsame Bindung für alle außer SMALL spart zwei der drei Pflegestellen. WidgetSizeClassifier 9–15 hält die Schwellen bereits zentral.
 - B. WidgetForestCache 11–15 verspricht ein geprüftes Binder-Budget. WidgetRemoteViewsFactoryTest 59–75 prüft seit mindestens efc36bed nur das TALL-Parcel, 179–205 Wiederverwendung und einzelne Waldbitmaps. Die Speichergrenzen getrennt benennen. Weder Verdrängung nach 20 Einträgen noch die Gesamtgröße bei xxhdpi sind damit belegt.
-- C. Factory 141–145 öffnet bei requiresApp die App, kündigt aber stets „Schritt … umschalten“ an (strings.xml 35). Der Metadatentest 118–134 prüft nur normale Schritte. Beim W3-Klickfall auch die Beschreibung mit dem tatsächlichen Ziel abgleichen. WidgetSizeClassifierTest 18–28 schützt Schwellen und Standard.
+- C. Factory 141–145 öffnet bei requiresApp die App, kündigt aber stets „Schritt … umschalten“ an (strings.xml 35). Der Metadatentest 118–134 prüft nur normale Schritte. Beim in W3 vorgeschlagenen Klickfall auch die Beschreibung mit dem tatsächlichen Ziel abgleichen. WidgetSizeClassifierTest 18–28 schützt Schwellen und Standard.
 
 ### F16 · Widget-Projektionstests
 
-- A. DashboardFixtures 69–75, WidgetPresenterTest 52–54 und WidgetRemoteViewsFactoryTest 128–133 wiederholen „3 Sätze · 8 Wiederholungen“. Tatsächlich erzeugt der Mapper „3 × 8 Wdh.“ (WidgetDashboardMapperTest 83–85, strings.xml 380). Den Wortlaut beim Mapper und die Weitergabe anhand der Eingabe prüfen spart parallele Textpflege.
-- B. WidgetDashboardMapperTest 44–62 nutzt AgendaReference 14–18, 31–36 mit vollständigem Dashboard. Seit 7ad28325 liest das Widget gezielt. Der Nachweis für die produktive Auswahl steht in TodayPlacementRoomTest 364–371, passend zu today-placement-actions.md 69–72.
+- A. DashboardFixtures 69–75, WidgetPresenterTest 52–54 und WidgetRemoteViewsFactoryTest 128–133 wiederholen „3 Sätze · 8 Wiederholungen“. Der Mapper liefert über StepTextFormatter „3 × 8 Wdh. · 60 kg“ (WidgetDashboardMapperTest 83–85, strings.xml 380). Den Wortlaut beim Mapper und die Weitergabe anhand der Eingabe prüfen spart parallele Textpflege.
+- B. WidgetDashboardMapperTest 44–62 nutzt AgendaReference 14–18, 31–36 mit vollständigem Dashboard. Seit 7ad28325 liest das Widget gezielt. TodayPlacementRoomTest 364–371 prüft die gezielte Detailauswahl, 106 und 481 die Abbildung. Zum Gleichlauf siehe today-placement-actions.md 69–72. Der Test selbst läuft laut Zeile 30 nur auf API 35.
 - C. WidgetPresenterTest 88–132 prüft Minutenwechsel, Gleichstand und Zeitumstellung. Bei „Urlaub“ 39–56 ist der Arzttermin bereits vorbei (DashboardFixtures 86–89). Mit demselben Kalender vor 10:15 UTC wäre erkennbar, ob der erste ganztägige Eintrag weiterhin Vorrang hat (WidgetPresenter 122–126).
 
 ### F17 · TimerSessionTest
 
-- A. TimerSessionTest 13–42 prüft unveränderliche Zustandswechsel mit einer gemeinsamen JVM-Fixture. Keine zusätzliche Infrastruktur nötig.
-- B. Der Name finishDoesNotCompleteTheTask… (28–35) verspricht eine Aufgabenprüfung ohne Aufgabe. Seit 7528b608 prüft 21–25 auch den Bootzähler beim Fortsetzen. Für Wiederherstellung und Alarme ist architecture-map.md 62–70 mit TaskWritePathTest treffender als der Einzelverweis 180.
+- A. TimerSessionTest 13–42 prüft Zustandswechsel der unveränderlichen Sitzung mit einer gemeinsamen JVM-Fixture. Keine zusätzliche Infrastruktur nötig.
+- B. Der Name finishDoesNotCompleteTheTask… (28–35) verspricht eine Aufgabenprüfung ohne Aufgabe. Seit 7528b608 prüft 21–25 auch den Bootzähler beim Fortsetzen. Für Wiederherstellung und Alarme ist architecture-map.md 62–70 mit TaskWritePathTest 219–285, 666 ff. treffender als der Einzelverweis 180.
 - C. Zeile 32 prüft 0 erst nach finished(). Beim noch laufenden Timer eine Millisekunde vor und nach der Frist 1 bzw. 0 erwarten. Das schützt die Untergrenze in TimerSession 49–51, auf deren exakte Null TimerManager 350–351 beim verspäteten Takt angewiesen ist.
