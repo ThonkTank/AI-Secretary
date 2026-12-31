@@ -1,0 +1,13 @@
+# AutoSecretary vereinfachen
+
+Arbeitsauftrag für die befristete Automation. Einstieg über [Status](STATUS.md). Verbindlich bleiben [Projektregeln](../AGENTS.md), [Produkt](../docs/produktziele.md), [Tests](../docs/architecture/teststrategie.md) und [Release](../docs/releasing.md). Gesamten Funktionsumfang einschließlich UI, Offlinebetrieb, Einstellungen, Daten, Neuinstallation und bisheriger Upgradegrenze (0.2.226, Schema 36) bewahren. Keine neuen Funktionen. Unklare Produktfragen ausklammern und betroffene Änderungen blockieren.
+
+## Wiederaufnahme
+
+1. Remote-main, eigene Branches unter refactor/auto-*, offene PRs, laufende Checks und jüngsten Status vergleichen. Im PR bereits gesicherte Arbeit vor main berücksichtigen. Gleiche Aufgabe nie doppelt beginnen. Eigene PRs tragen die Kennung AutoSecretary Refactor und Aufgaben-ID. Fremde Arbeit unberührt lassen.
+2. Zuerst ausstehende Reviews und Reparaturen, dann früheste freie Aufgabe mit erfüllten Voraussetzungen wählen. Unabhängige Analysen parallel delegieren. Pro Aufgabe ein neuer Agent ohne Verlauf, nur Auftrag, Quellen, Prüfbasis und Abnahme mitgeben. Pro Lauf so viele Aufgaben wie möglich. Ohne Subagenten genau eine Aufgabe im frischen Laufchat, Prüfung im Folgelauf.
+3. Pro Eintrag reichen ID, Zustand, Basis-SHA, Ergebnis oder Fundstelle und nächster Schritt. OPEN → ACTIVE → REVIEW → DONE. ACTIVE mit Branch, Laufkennung und UTC-Start sichern. Vor Übernahme aktiver Arbeit Laufende prüfen. Bei unklarem Status erst nach zwei Stunden ohne Aktivität und erneuter Remote-Prüfung übernehmen. Bei Abbruch zuerst vorhandenen Diff retten und prüfen. BLOCKED mit Ursache und Wiederanlaufbedingung überspringen, unabhängige Arbeit fortsetzen. Bei geänderten Eingaben STALE markieren und gezielt neu prüfen.
+4. Ein Koordinator schreibt. Feste Branch-ID je Aufgabe, atomare Neuanlage oder Aktualisierung gegen erwartete SHA. Bei Kollision neu lesen und abgleichen. Nur eigene Pfade ändern. Stand vor Laufende remote sichern, lokale Dateien allein genügen nicht. Analyseergebnisse bündeln. Für reine Dokumentation keine Status-Endlosschleife erzeugen. Ein gemergter, geprüfter PR ist selbst Abschlussbeleg, Status bei nächster inhaltlicher Änderung nachziehen.
+5. Phasenwechsel erst nach unabhängiger Kontrolle der unten verlinkten Kriterien am tatsächlichen Bestand. Kurz Prüfergebnis und Bezug festhalten. Bei Lücken zur betroffenen Aufgabe zurück. Ein blockierter Teil bleibt offen. Keine selbst erteilten Freigaben. Keine reguläre Nutzerabnahme einführen.
+
+[0–3 Analyse](ANALYSIS.md) · [4–9 Planung](PLANNING.md) · [10–12 Umsetzung](IMPLEMENTATION.md). Bis Phase 10 nur Arbeitsunterlagen ändern. Für alle Änderungen gelten Themenbranch, PR, grüne Pflichtprüfungen, Squash und Remote-Kontrolle.
