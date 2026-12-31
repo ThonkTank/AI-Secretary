@@ -1145,3 +1145,21 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. AppLogger 3–6 und AndroidAppLogger 5–12 trennen Android-Log und prüfbare Fehlerübergabe ohne eigenen Zustand. Beibehalten. In FocusStepLimitPreferencesTest 35–38, 57–60, 83–86 genügt ein gemeinsamer Logger für drei identische leere Implementierungen.
 - B. architecture-map.md 46 und #574 erklären Verdrahtung und Fehlerisolation nach dem Timer-Commit. Weitere Nachbarn von C3 sind Z4 → Z2/Z6, O7, H2 und Q2 → Q7 (AppContainer 103–105, 121, 149–153, TimerManager 102–103, TodayViewModel 159).
 - C. TodayActionIntegrationRobolectricTest 57–72, 456–461 schützt Tag, Meldung, Ausnahmeidentität und Fortbestand des Timers. WidgetObservableUpdateTest 139–163, 386–391 zählt nur Fehler. Im bestehenden Ladefehlerfall dieselbe Ausnahme werfen und im Logger auf Identität prüfen. Das erkennt den Verlust der Ursache in WidgetUpdateCoordinator 216–218 ohne weiteren Testaufbau.
+
+### R1 · Aufgabenkatalog und Schreibbelege
+
+- A. CatalogDao 79–93 wiederholt den Filter für aktive normale Aufgaben. Ein gemeinsames SQL-Fragment hält Kandidatensuche und Duplikatprüfung in H6/RoomAssistantTaskLookup 23–49, 63–72 synchron. Die Planung in 63–70 berücksichtigt zusätzlich Abläufe.
+- B. #617 und architecture-map.md 118–125 erklären die gemeinsame Schreibtransaktion. TaskWriteReceipts 6–12 unterscheidet fehlende und leere Belege. RoomTaskWriteReceipts 15–31 und TaskWriteReceiptEntity 6–15 bewahren diese Unterscheidung auch nach Löschung. Keine Änderung erforderlich.
+- C. TaskEntityMappingTest 22–36 setzt Fälligkeit und Anker gleich. Ein JVM-Fall mit fehlender Fälligkeit und vorhandenem Anker würde eine Vertauschung erkennen. Beim Rückweg nextDueOn="", unveränderten Anker und lastCompletedOn=null prüfen (TaskEntity 23–26, TaskEntityMapper 50–60, 130–140). TaskEditorSaveBoundaryRobolectricTest 188–233 prüft abweichende Termine über den separaten Updatepfad in RoomCatalogRepository 43–49.
+
+### R2 · Schrittvorlagen
+
+- A. TaskStepEntity 32–47, 60–69 setzt den Pausenstandard dreimal. Die kurzen @Ignore-Konstruktoren über die Variante mit Aktivierungsart führen. Das bündelt die Wahl INHERIT für SETS_REPS, sonst OFF. TaskEntityMapper 89–95 übergibt die gespeicherte Vorgabe weiterhin explizit.
+- B. Seit #595 (fd243409) prüft RoomStepTemplateRepository 30–32 die Zahl geänderter Vorlagen aus TaskTemplates 40–46. Für das Entfernen beschreibt today-placement-actions.md 35–41 seit #525 die getrennte Verdichtung von Vorlage und Ausführung korrekt (RemoveTodayStep 32–35, R4, D9).
+- C. TodayActionIntegrationRobolectricTest 866–927 entfernt die letzte Vorlage, nach Umordnung aber den ersten Ausführungsschritt. Vor dem Entfernen hier per Trigger UPDATE OF position ON task_steps verbieten. So fällt ein unnötiges Schreiben trotz korrekter Endwerte auf (RoomStepTemplateRepository 69–72, StepTemplateDao 14–15, 34–35). Kein zusätzlicher Room-Aufbau.
+
+### R3 · Ausführungen und Combo-Pflichten
+
+- A. RoomOccurrenceRepository 34–39, 132–139 übersetzt Aufgaben-IDs zweimal wie R1/RoomCatalogRepository 152–156 und R2/RoomStepTemplateRepository 63–67. Eine gemeinsame, vorab dimensionierte taskKeys-Liste je Aufruf in R12/RoomIdQueries spart vierfach gepflegte Schleifen und Array-Wachstum. Die zwei Bindungen für Erntestatus bei scheduleInputs weiter reservieren.
+- B. 52d1b82b trennte die Suche nach Restarbeit bei ACCUMULATE ab (heute MaterializeDueOccurrences 108–112, OccurrenceDao 120–127). architecture-map.md 160 verweist für Übertrag nur auf UseCaseRobolectricTest. Ein zusätzlicher Verweis auf CompletionRoomTest 489–519 macht die Prüfung über mehrere Folgetage auffindbar.
+- C. UseCaseRobolectricTest 502–536 erzwingt einen SQL-Abbruch beim Planungsstand. Die Zeilenzahlprüfung beim Markieren als MISSED (RoomOccurrenceRepository 55–59, OccurrenceDao 17–18) bleibt dabei ungetestet. In derselben Room-Anordnung für eine der beiden alten Ausführungen per BEFORE UPDATE RAISE(IGNORE) auslösen. IllegalStateException und beide alten Zeilen weiterhin OPEN prüfen. So fällt ein stiller Teilwechsel auf.
