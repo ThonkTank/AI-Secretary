@@ -898,19 +898,19 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 
 - A. SaveFlowGraph 44–56, 65–77 und TaskTemplates 24–46 indexieren dieselben Vorlagen zweimal. Ein gemeinsamer geordneter Index spart je Bearbeitung einen Durchlauf und eine Map. Live-Notizen, Vorgaben, Fehler mit Schritt-ID und Löschreihenfolge erhalten. Überschneidung mit #663.
 - B. architecture-map.md 55, 171 und CapacityCatalog 8–13 passen zu 9641ab1db. LoadFlowGraph 22–29 liest den ganzen Katalog, FlowCapacityEdit 13–45 beim Speichern nur benötigte IDs und neu beanspruchte Namen. RoomCapacityCatalog 48–67 ermöglicht atomaren Namenstausch. Keine Änderung erforderlich.
-- C. FlowGraphEditorPersistenceTest 362–377 prüft geänderte Live-Kapazität bei weiterhin ausreichendem Platz. Bei zwei benötigten Einheiten das Limit nach Öffnen von drei auf eins senken. Derselbe Room-Test könnte Fehler samt Zuordnungsschlüssel und Rollback von Titel und Beleg prüfen (SaveFlowGraph 31–36, 104–109).
+- C. FlowGraphEditorPersistenceTest 362–377 prüft geänderte Live-Kapazität bei weiterhin ausreichendem Platz. Separat vom Erfolgsfall mit einer Einheit (432–435) bei zwei benötigten Einheiten das Limit nach Öffnen von drei auf eins senken. Ressourcenentwurf unverändert lassen. Fehler samt Zuordnungsschlüssel, alten Titel und fehlenden Beleg zum frischen Schlüssel prüfen (SaveFlowGraph 31–36, 104–109).
 
 ### U20 · Laufübergänge und Kapazität
 
 - A. FlowCapacity 53–63 zählt bei Änderungen sämtliche Bindungen zweimal. GraphFlowRuntime 184–190 hat die geprüften Änderungen bereits (FlowRunTransition 57–71). Nur Belegungswechsel nachzuführen spart beide Durchläufe. Freigaben vor Zugängen verrechnen, Überlaufprüfung und erneute Runde erhalten.
-- B. CapacityReader 7–9 liefert aktuelle Grenzen. Seit f61f668a und 29105e60 unterscheiden sich Vorschau und Ausführung (FlowCapacity 24–38, FlowRunDao 101–107). Die Vorschau zählt auch unsichtbare aktive Läufe, die Ausführung zusätzlich verbliebene Belegungen beendeter Läufe. Ein Verweis auf GraphPersistenceContractTest 392–415 schützt vor falscher Vereinheitlichung.
-- C. GraphFlowRuntimePersistenceTest 750–807 prüft Wiederbelegung und spätere Freigabe. Ein JVM-Fall mit zwei Einheiten, einer unveränderten Bindung und gleichzeitigem Freigeben und Reservieren der anderen würde Doppelzählung und verlorene Belegung in FlowCapacity 41–63 erkennen.
+- B. CapacityReader 7–9 liefert aktuelle Grenzen. f61f668a begrenzt die Ausführungsabfrage auf relevante IDs, 29105e60 bewahrt die getrennte Vorschauzählung (FlowCapacity 24–38, FlowRunDao 101–107). Die Vorschau zählt auch unsichtbare aktive Läufe, die Ausführung zusätzlich verbliebene Belegungen beendeter Läufe. Ein Verweis auf GraphPersistenceContractTest 392–415 schützt vor falscher Vereinheitlichung.
+- C. GraphFlowRuntimePersistenceTest 750–807 prüft Wiederbelegung und spätere Freigabe. Ein JVM-Fall könnte von zwei Bindungen auf A eine erhalten, eine freigeben und auf B reservieren. Folgeläufe müssen genau eine freie Einheit auf A und Belegung auf B vorfinden. Ein Tausch nur auf A ließe auch bei fehlender Aktualisierung den Saldo gleich (FlowCapacity 41–63).
 
 ### U21 · Ablauf starten und fortsetzen
 
 - A. ActivateReadyFlows 4–12 bindet zwei Methoden desselben GraphFlowRuntime. Eine Laufzeitreferenz spart beide Supplier. Aktivierung und Fristabfrage getrennt lassen (GraphFlowRuntime 160–161), auch ohne Änderung neu planen (CurrentDayPreparation 79–82).
 - B. architecture-map.md 105–108, 173 und e07a03b5 erklären, warum GraphFlowRuntime 47–71, 76–99 den frisch angelegten bzw. geladenen Lauf bis zur Quittung weiterverwendet. Das spart erneute Graphabfragen. Keine weitere Dokumentation nötig.
-- C. GraphFlowRuntimePersistenceTest 954–969 prüft die Sofortzahlung direkt, 1248–1260 die Startstatus. Ein Durchlauf des ersten Falls über StartFlowCandidate 8–15 würde auch einen verlorenen Beleg für TodayViewModel 423–426 erkennen, falls versehentlich started(runId) statt started(runId, reward) verwendet wird (StartFlowCandidateResult 25–30).
+- C. GraphFlowRuntimePersistenceTest 954–969 prüft die Sofortzahlung direkt, 1152–1153 und 1248–1260 die Startstatus. Ein Durchlauf des ersten Falls über StartFlowCandidate 8–15 würde auch einen verlorenen Beleg für TodayViewModel 423–426 erkennen, falls versehentlich started(runId) statt started(runId, reward) verwendet wird (StartFlowCandidateResult 25–30).
 
 ### U22 · Ausführungsnummern und Angebote
 
@@ -920,6 +920,6 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 
 ### U23 · Laufübersicht, Blätter und Agenda
 
-- A. LoadGraphFlowSheets 184–205 hängt je Blatt erst Laufaktionen, dann Starts in zugesicherter Reihenfolge an (FlowRunReader 10–11, FlowSheetReader 17–18). Die erneute Sortierung 203–204 entfiele bei unveränderter Reihenfolge einschließlich Gleichständen.
+- A. LoadGraphFlowSheets 184–205 hängt je Blatt erst Laufaktionen, dann Starts in zugesicherter Reihenfolge an (FlowRunReader 10–11, FlowSheetReader 17–18). FlowRunDao 34–37, 52 und FlowOfferDao 30, 51 ordnen bereits. Die erneute Sortierung 203–204 entfiele, wenn auch die Reihenfolge bei Gleichständen stabil bleibt.
 - B. Seit 29105e60 teilen Monitor und Dashboard die Laufübersicht (LoadFlowRuns 18–19, LoadGraphFlowSheets 32). Die kompakte Agenda liest Zeilen, die Vorschau berücksichtigt auch verdeckte Belegung ohne Reservierung (77–94, 120–129, FlowCapacity 24–28). Das entspricht architecture-map.md 99–108 und spart Graphzugriffe.
-- C. GraphFlowRuntimePersistenceTest 675–679, 1657–1683, 1788–1794 prüft Starts und Läufe getrennt mit steigenden Rängen. Ein gemischtes Blatt mit früher eingereihtem Start und zwei ranggleichen Kandidaten würde Vorrang der Laufaktion und Reihenfolge nach Zeit und ID in Dashboard, Agenda und Fokus absichern.
+- C. GraphFlowRuntimePersistenceTest 675–679, 1657–1683, 1788–1794 prüft Starts und Läufe getrennt mit steigenden Rängen. 1677–1682 übernimmt die Dashboard-Reihenfolge als Soll. Gegenprobe mit drei ranggleichen Starts b und a zum Zeitpunkt 2, z zum Zeitpunkt 1. In Dashboard, Agenda und Fokus trotz höherer Rangzahl zuerst die Laufaktion erwarten, dann z, a, b. Damit fallen gemeinsame Fehler bei Vorrang, Zeit und ID auf.
