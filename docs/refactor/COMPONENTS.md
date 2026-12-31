@@ -1856,7 +1856,7 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 
 ### Q7 · Schritte am aktuellen Tag
 
-- A. StepCreateDraft 29–36 erzeugt einen leeren Schritt mit ID draft:1, kopiert für die mit draft: beginnende Auftrags-ID sieben Felder und wiederholt das Präfix aus EditorStepState 13, 39–43, 68. Die endgültige ID beim Anlegen zu verwenden spart Zwischenobjekt und doppelte Formatpflege.
+- A. StepCreateDraft 29–36 erzeugt einen leeren Schritt mit ID draft:1, kopiert sieben Felder in einen zweiten Schritt mit der ID `draft:` + `requestId` und wiederholt das Präfix aus EditorStepState 13, 39–43, 68. Die endgültige ID beim Anlegen zu verwenden spart Zwischenobjekt und doppelte Formatpflege.
 - B. ADR-040 126 nennt API 26/35. Seit d850d596 läuft StepQuickEditRobolectricTest 33–35 nur auf 35. Korrekte Angabe verhindert einen falschen Nachweis für 26.
 - C. StepQuickEditRobolectricTest 457–478, 583–599 variiert die Dialog-ID allein oder beide IDs. Mit gültiger Dialog-ID und fremder Schritt-ID je eine Feldänderung senden und denselben Entwurf erwarten. Erst das erkennt den Wegfall der inneren Prüfung in TodayStepDialogs 124, 129 ohne weiteren Room-Aufbau.
 
