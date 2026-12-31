@@ -9,7 +9,7 @@ Basis c3438959e659647c208fe7643bc40a7109910bb1. Vor Einstieg [Ablauf](README.md)
 | 0 | DONE | Messwerte und vier Änderungspfade unabhängig geprüft. #669 auf main integriert (347eb19f). |
 | 1 | DONE | [Inventur](COMPONENTS.md) am d7a467df. Beide Differenzen leer, Sonderbestände und korrigierter Basisvergleich unabhängig bestätigt. #671 auf ef146914 integriert. |
 | 2 | DONE | [Blätter und Ketten](COMPONENTS.md) · 2a #672 b8febbca, 2b #673 ebff7f4b, 2c/2d #674 005038eb, 2e/2f #675 3a1df3e3 integriert. 2g #676 auf 9cb64bee integriert und geprüft. |
-| 3 | OPEN | T1/T2 aus Pilot weiterverwenden. Y1–Y3 REVIEW, Y4–Y6 ACTIVE ab 20:47 UTC · refactor/auto-review-y · Lauf D-20261231-2019 · 2026-12-31 20:45 UTC · Basis 9cb64bee7bbd152151713291688147ac837334fb. Danach unabhängige Gegenprobe. |
+| 3 | OPEN | T1/T2 aus Pilot weiterverwenden. Y1–Y3 REVIEW, Y4–Y6 ACTIVE ab 20:47 UTC, Y7–Y10 ACTIVE ab 20:48 UTC · refactor/auto-review-y · Lauf D-20261231-2019 · 2026-12-31 20:45 UTC · Basis 9cb64bee7bbd152151713291688147ac837334fb. Danach unabhängige Gegenprobe. |
 
 ## Kontrolle zu Phase 2
 
