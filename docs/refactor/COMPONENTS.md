@@ -1757,3 +1757,15 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. FlowEditorGateway 3–6 und UseCaseFlowEditorGateway 13–18 trennen blockierende Aufrufe, ID-Konvertierung und Testersatz ohne eigenen Zustand. Keine weitere Schicht erforderlich.
 - B. Beide Dateien seit 06cd96b8 unverändert. architecture-map.md 171–172 nennt die fachlichen Endpunkte, FlowSetupActivity 25–32 verbindet sie.
 - C. FlowProductEditorInstrumentationTest 140–191, 195–245 prüft Anlegen und Bearbeiten über Room. Wiederholung prüft der ViewModel-Test 52–79, 220–237 mit Ersatz, FlowGraphEditorPersistenceTest 410–420 direkt am Use Case. Ein im Adapter verlorener Schlüssel bliebe dabei unentdeckt.
+
+### I11 · Bildvergleich der Kacheln
+
+- A. FlowTileEditorRenderTest 58–80 verwirft für beide Stapel erst einen aufgebauten Acht-Schritt-Graphen. 111–117 schreibt dasselbe Istbild doppelt (GoldenAssertions 99). Nur der gewählte Entwurf und ein Bericht sparen Aufbau und PNG-Kodierung.
+- B. #438, FlowTileEditorScreen 187–194 und beide step-Bilder zeigen auch Startintervall und Anordnung. golden-risks.tsv 7 (FL-02) nennt „nur“ drei Felder. test_golden_risk_register.py 13–30 prüft Zuordnung, keinen Inhalt.
+- C. Alle fünf RGBA-PNG mit 320 × 1000 Pixeln dekodiert. RenderTest 28–42, 89–117 und GoldenAssertions 129–144, 204–208 erkennen schon ein abweichendes Pixel. Das separat gezeichnete, manuell zentrierte Dialogfenster belegt keine echte Fensterlage bei offener Tastatur (Screen 107–115).
+
+### I12 · Interaktion auf dem Gerät
+
+- A. FlowTileEditorInstrumentationTest 44–58 wartet in allen neun Fällen auf „Waschen“. 61, 113, 251 ersetzen diesen Entwurf. FlowTileEditorHarnessActivity 40–45, 64–78 hält je Generation ein ViewModel (FlowEditorHostRestorationTest 91–97). Direkter Start mit dem benötigten Entwurf spart drei Wartephasen und zusätzliche Sitzungen.
+- B. #356 erklärt Fokus- und Fensterwarten, #490 die Beschränkung auf API 37.0. Test 22 („every matrix API“) überzeichnet die Abdeckung (change_scope.py 15, teststrategie.md 47).
+- C. Test 73–105, 182–264, 267–311 prüft Graph, Abbruch, Undo und rohe Wartezeiteingabe nach recreate. 93, 101, 137–146 schreiben nur PNGs. recreate kann dasselbe ViewModel behalten. Erst FlowEditorHostRestorationTest 17–25, 48–87 belegt neuen Besitzer nach Parcel und 100 Undo-Schritte. Kein nachgewiesener Prozessneustart auf Gerät.
