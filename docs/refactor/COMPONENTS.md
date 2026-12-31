@@ -1294,7 +1294,7 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 
 - A. CurrentUpgradeSmokeRoomTest 221–245 und 328–354 pflegt Buchungsspalten und COALESCE-Join doppelt. Eine testinterne Projektion spart Doppelpflege und bleibt unabhängig von RewardLedgerMigration 23–32. Testzeilen 559–578, 684–692, 821 per ID statt Arrayposition wählen, damit Umsortieren die Fälle erhält.
 - B. 90060001 bündelt Szenarien (upgrade_scenario.py 27–65, app/build.gradle.kts 203–216, releasing.md 217–234). Zeile 833 fixiert 39 erneut trotz DatabaseContract.VERSION in 80. Testnamen mit RestoresEntireSourceSchema (484–543) präzisieren. Geprüft werden Buchungsstruktur, Belege, Zuordnungen, stats, combo_progress und Wiederanlauf.
-- C. 144–482 schützt auch inkonsistente Historie und Löschfolgen, 547–779 Ausnahmen, Undo und Transfer, 812–859 siehe S4. Am Folgetag überspringt continue (98–106) die Prüfungen 112–138. Positive XP und danach null schließen zusätzliche Buchungen beim Wiederholen nicht aus. Im vorhandenen Aufbau Buchungen vor und nach dem zweiten Abschluss vergleichen (vgl. UpgradePersistenceProbe 135–175).
+- C. 144–482 schützt auch inkonsistente Historie und Löschfolgen, 547–779 Ausnahmen, Undo und Transfer, 812–859 siehe S4. Am Folgetag überspringt continue (98–106) die Prüfungen 112–138. Positive XP und danach 0 XP schließen zusätzliche Buchungen beim Wiederholen nicht aus. Im vorhandenen Aufbau Buchungen vor und nach dem zweiten Abschluss vergleichen (vgl. UpgradePersistenceProbe 135–175).
 
 ### S7 · Schema 36
 
@@ -1324,17 +1324,17 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 
 - A. TimerSessionDao 44–46 ordnet gültige IDs, RoomTransactionRunner 93–96 entfernt sie nur aus einer Map. Ohne ORDER BY ts.id entfiele hier eine Ordnungsanforderung. Gemeinsames LIVE_OWNER für alle vier Prüfungen 18–46 erhalten.
 - B. Die Kaskade (TimerSessionEntity 9–13) greift nur bei Löschung. Für geschlossene Schritte liefert der DAO 31–39 seit 1274834a auch ungültige Zeilen zum Alarmstorno nach Commit. Kommentar und architecture-map.md 62–65 passen.
-- C. TaskWritePathTest 516–553 löscht zwei Aufgaben. Im bestehenden Aufbau 999 verschiedene Timerzeilen per SQL anlegen und trackExecution in einer Transaktion ausführen. Für SELECT ts.id mit RoomTrace.bindCounts (72–73) die Bindungszahlen [999, 2] erwarten (998 + 1 und 1 + 1). Das erkennt eine verlorene Bindungsreserve für skippedOn (S5 45–46, DAO 20–21, 44–46).
+- C. TaskWritePathTest 516–553 löscht zwei Aufgaben. Im bestehenden Aufbau 999 Timer mit verschiedenen IDs für denselben offenen Schritt per SQL anlegen und trackExecution(Owner.STEP, stepId) in einer Transaktion ausführen. Für SELECT ts.id mit RoomTrace.bindCounts (72–73) die Bindungszahlen [999, 2] erwarten (998 + 1 und 1 + 1). Das erkennt eine verlorene Bindungsreserve für skippedOn (S5 45–46, DAO 20–21, 44–46).
 
 ### S12 · Gesprächsspeicher
 
 - A. Der eindeutige Sequenzindex (AgentMessageEntity 9) passt zu AgentDao 16–26. Der Quellenindex (AgentProposalEntity 9) hilft bei der Suche nach dem ersten offenen Vorschlag nach Zeit und ID nicht (AgentDao 31–35). Ein Index über Status, Zeit und ID könnte die Suche verkürzen. Nutzen gegenüber Schemawechsel und Schreibkosten unbelegt.
 - B. „immutable proposal“ (AgentProposalEntity 8, 2a737160) beschreibt nur den gelesenen Stand. Seit d5398278 ersetzt AgentDao 49–50 offene Entwürfe unter derselben ID (SecretaryConversation 234–239, assistant.md 11). Kommentar präzisieren.
-- C. AgentPersistenceRobolectricTest 26–62 prüft Status und verspätete Antwort im RAM. Wiederöffnen deckt SecretaryViewModelRobolectricTest 494–529, 542–565 ab. Im ersten Test nach einem Entwurfswechsel den alten Stand erneut anbieten und nach Abschluss erneut entscheiden. Je null geänderte Zeilen und unveränderter Inhalt, Status und Zeitpunkt prüfen die SQL-Sperren ohne weitere DB.
+- C. AgentPersistenceRobolectricTest 26–62 prüft Status und verspätete Antwort im RAM. Wiederöffnen deckt SecretaryViewModelRobolectricTest 494–529, 542–565 ab. Im ersten Test nach einem Entwurfswechsel den alten Stand erneut anbieten und nach Abschluss sowohl erneut entscheiden als auch replaceDraft mit dem aktuellen Inhalt versuchen. Je null geänderte Zeilen und unveränderter Inhalt, Status und Zeitpunkt prüfen die SQL-Sperren ohne weitere DB.
 
 ### S13 · Einstellungen
 
-- A. UiPreferences 110–126, 150–162 registriert zweimal, liefert den Startwert und schließt einmalig. Gemeinsamer Ablauf spart doppelte Abmeldelogik. Getrennte Schlüsselfilter erhalten.
+- A. UiPreferences 110–126, 150–162 verwendet je Abo einen eigenen Listener mit Startwert und idempotenter Abmeldung. Gemeinsamer Ablauf spart doppelte Abmeldelogik. Getrennte Schlüsselfilter erhalten.
 - B. Seit b3fa628a speichert UiPreferences 84–107 die drei Werte aus ADR-024 30–38, 47–48 und liefert sie der Fachlogik (AppContainer 101–107). Der Name FocusStepLimitPreferencesTest verdeckt die Kombo- und Kalenderfälle (49–65, 94–107).
 - C. Robolectric schützt Fokus-Fallback, Kombo aus neuer Instanz und Abmeldung (41–107), DependencyBoundaryRobolectricTest 61–67 den Theme-Fehler. UpgradePersistenceProbe 79–82, 299–303 prüft in forest_ui nur Theme und Kalender. Umbenannte Kombo-Schlüssel könnten trotz grünem Schreib-/Lesetest alte Werte verlieren.
 
@@ -1348,7 +1348,7 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 
 - A. CalendarInvalidationSource 19–29 und ClockInvalidationSource 35–47, 105–119 bündeln Impulse bzw. Zeit aus einem Moment. PreferenceInvalidationSource 17–21 vergleicht nur drei von vier Feldern (DisplayPreferences 7–10). Reine Komboänderungen gehen im Signalweg verloren. Ein vollständiger Wertvergleich würde sie erkennen. ComboPolicy 4–24 hat keine Wertgleichheit.
 - B. 3718e38c ergänzte den Vergleich um die Pause. b3fa628a erweiterte Snapshot und Listener (UiPreferences 79–82, 110–120), ließ den Vergleich unverändert. ADR-023 17–24 beschreibt den gemeinsamen Rückweg nur allgemein.
-- C. EnvironmentInvalidationSourcesTest 50–78, 107–210 schützt Abmeldung, Berechtigungssignal, Tageswechsel, doppelte Stunde und Ticker. 81–105 und OptionsViewModelTest 107–126 lassen reine Komboänderung und Folgeklick aus. OptionsView 268–304 bindet die ganze Regel, OptionsViewModel 145–146 schreibt sie. Ohne erneutes Binden können Gewinn und danach Verfall aus (+2, −1) über (+3, −1) zu (+2, −2) führen (OptionsInvalidationRouting 17–22, OptionsViewModel 328–339). Statisches Risiko für die Kettenprüfung. Keine Verhaltensänderung ableiten.
+- C. EnvironmentInvalidationSourcesTest 50–78, 107–210 schützt Abmeldung, Berechtigungssignal, Tageswechsel, doppelte Stunde und Ticker. 81–105 und OptionsViewModelTest 107–126 lassen reine Komboänderung und Folgeklick aus. OptionsView 268–304 bindet die ganze Regel, OptionsViewModel 145–146 schreibt sie. Bis die Ansicht neu eingelesene Einstellungen bindet, können Gewinn und danach Verfall im Speicher aus (+2, −1) über (+3, −1) zu (+2, −2) führen (OptionsInvalidationRouting 17–22, OptionsViewModel 328–339). Statisches Risiko für die Kettenprüfung. Keine Verhaltensänderung ableiten.
 
 ### S16 · Room-Testaufbau
 
@@ -1360,4 +1360,4 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 
 - A. RoomTrace 58–69 baut für readSql() nach dem Snapshot zwei Ergebnislisten. Filtern und Abbilden im selben Stream spart die Zwischenliste. AgentTaskIntegrationRobolectricTest 79–82, 307–308 wertet dieselbe Messung fünfmal aus. Eine SQL-Liste reicht.
 - B. teststrategie.md 81–95 trennt Versuch und Commit seit b12448eb. 117944e1 erklärt den veralteten Präfix nach Aliaswechsel. RoomTrace 17–22 unterscheidet beide Abfragen über die DAO-Texte (CatalogDao 73–76, FlowOfferDao 25–34). Keine Änderung nötig.
-- C. RoomTraceTest 38–50 schützt Nullwerte und Reihenfolge. bindings() 76–77 liefert auch bei einer Abfrage ohne Parameter eine leere Liste. UseCaseRobolectricTest 765–766 würde etwa einen separaten Vollscan auf repetition_results übersehen. In denselben reads() jeden separaten Zugriff ausschließen, die Unterabfrage des LEFT JOIN in ExecutionStepDao 32–46 zulassen. Kein neuer Room-Aufbau.
+- C. RoomTraceTest 38–50 schützt Nullwerte und Reihenfolge. bindings() 76–77 liefert auch bei einer Abfrage ohne Parameter eine leere Liste. UseCaseRobolectricTest 765–766 filtert zudem auf den Präfix mit WHERE stepId IN. Ein separater Vollscan auf repetition_results fällt bereits durch diesen Filter. In denselben reads() jeden separaten Zugriff ausschließen, die Unterabfrage des LEFT JOIN in ExecutionStepDao 32–46 zulassen. Kein neuer Room-Aufbau.
