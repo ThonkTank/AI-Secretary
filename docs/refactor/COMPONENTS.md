@@ -498,3 +498,25 @@ Q, L, X relativ zu app/src mit J und K wie oben.
 **K-L2 Verschieben.** L2 → V5 → Q2 → K-R3 bei Tagesablage, bei Priorität über V1 → TaskDefinitions.reorderWithinPriority → R1 → K-V1. Schritt → TodayCoordinator → MoveTodayStep → R4 ExecutionStepDao → occurrence_steps → K-Q1. Erfolg oder Fehler auch zurück an TodayCoordinator.
 
 **K-L3 Eingabe.** L5 → K-Q3 → repetition_results und ggf. Abschluss, Belohnung und Satzpause → Q9 quittiert Effekt. L8 → Q7 → K-E4 → K-Q1.
+
+### X · Gestaltung und Bildvergleiche (79)
+
+- X1 (10) `main/J/{DayPalette,DayPaletteAnchor,DayPaletteInterpolator,ForestTokens,MotionTokens,SurfaceTokens,TypographyTokens} test/J/{DayPaletteTest,DesignSystemTest} test/resources/golden/day-palette-anchors.txt`. Uhrzeit und Modus → Farben, Sonnenstand, Bewegung, Gruß. F4, L1, X2–X6.
+- X2 (6) `main/J/{ForestArtworkRenderer,ForestBackdropView,ForestPathData} test/J/{ForestBackdropLifecycleTest,ForestGoldenRobolectricTest} test/resources/golden/forest-anchors.sha256`. Palette, Größe und Sichtbarkeit → Wald und animierte Sonne. F3/F15.
+- X3 (5) `main/J/{AccessibilityRoles,LeafShapeDrawable,UiStyle} test/J/{AccessibilityLayoutMatrixRobolectricTest,ViewTestQueries}`. Maße, Auswahl und Text → View-Stile, Fokus und Bedienrollen. F4, L4, Inline-Editor.
+- X4 (4) `main/K/presentation/mobile/ test/K/{CompactComposeContractsRobolectricTest,ComposeThemeBoundaryTest}.kt`. Palette, Restzeit und Klick → Beschriftung und Callback. O4, Verwaltung, Editorprüfungen.
+- X5 (7) `main/J/ui/leaf/{GrainCoordinates,GrainOcclusion,GrainSpec,LeafShape,LeafSurface} test/J/ui/leaf/`. View-Layout → Blattumriss, lokale Anker und Masken. L1/L4, X8.
+- X6 (2) `main/K/ui/leaf/ test/K/ui/leaf/`. Compose-Positionen und Textzeilen → sichtbare Anker und Masken. Q5, L10, X8.
+- X7 (7) `main/J/ui/leaf/WoodGrain{Contours,Geometry,Paths,RenderBuilder,RenderData} test/J/WoodGrain{Contour,Geometry}Test`. Abstandsflächen → Konturpfade und Striche für X8.
+- X8 (6) `main/J/ui/leaf/WoodGrain{RenderCache,RenderPipeline,RenderRequest,View} test/J/WoodGrain{Benchmark,RenderPipeline}Test`. Größe und Anker → gepufferte Geometrie, maskierte Zeichnung. X5–X7, X9.
+- X9 (4) `test/J/WoodGrainGoldenRobolectricTest test/resources/golden/wood-grain/`. Drei Ankerkonstellationen → PNG-Vergleich. X8/X11.
+- X10 (22) `debug/J/{DebugPreviewFixtures,HomescreenPreviewActivity} test/J/HomescreenGoldenRobolectricTest test/resources/golden/homescreen/`. Vorschauzustand → Telefon-, Chat- oder Widgetansicht, 19 Bildreferenzen. Q4, W3, X11.
+- X11 (3) `test/J/{GoldenAssertions,GoldenAssertionsTest} test/resources/golden-risks.tsv`. Referenz und Aufnahme → Vergleichsbericht, ggf. Differenz und Testfehler. X9/X10 und weitere Golden-Tests. scripts/ci/golden_review.py liest das Risikoregister.
+- X12 (2) `test/J/{PresentationContractsRobolectricTest,UiComponentRobolectricTest}`. Intents, Klicks und Animationen → sichtbare Zustände und Quittungen. F3, Editor, Q9.
+- X13 (1) `test/J/PresentationStateRobolectricTest`. Befehle, Wiederherstellung und Room-Änderungen → Zustandsprüfungen für Shell, Editor, Heute und Verwaltung.
+
+**K-X1 Darstellung.** Uhr oder Anzeigepräferenz → AppAppearance.read → X1 → AppShellViewModel.publishAppearance → MainActivity.renderShellState → X2 und Dashboard.
+
+**K-X2 Maserung.** Header oder Karte → X5/X6 → X8 request → Cache oder X7 im Worker → View.post → Generation und Schlüssel prüfen → invalidateGrain → Canvas.
+
+**K-X3 Prüfungen.** X10 → DashboardRenderer.render oder WidgetRemoteViewsFactory.create().apply → awaitIdleForTest und Hauptthread → Bitmap → X11 → Bericht und Testergebnis. X13 definitions.create → In-Memory-Room → refreshDatabase → Aufgabe in Heute und Verwaltung.
