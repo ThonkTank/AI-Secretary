@@ -1,12 +1,12 @@
 # Arbeitsstand
 
-Basis c3438959e659647c208fe7643bc40a7109910bb1. Vor Einstieg [Ablauf](README.md) lesen. Nur Analyse, keine Produktänderungen. Pilot-PR unter refactor/auto-pilot vor Skalierung auf main nachweisen.
+Basis c3438959e659647c208fe7643bc40a7109910bb1. Vor Einstieg [Ablauf](README.md) lesen. Nur Analyse, keine Produktänderungen. Pilotbasis oben. Aktuelle Messbasis 320ac00d6ef81eef12f1a854357dd6f5b708ba9a.
 
 | ID | Zustand | Ergebnis und nächster Schritt |
 | --- | --- | --- |
 | Pilot P1 | DONE | Frischer Prüfer bestätigte T1 in [Komponenten](COMPONENTS.md), alle Dateizahlen und Bytes. Direkter ALL-Zähltest mit Vorlagen in den geprüften Tests nicht gefunden. |
-| Pilot P2 | REVIEW | Frischer Lauf fand T2 allein über Remote-Status und lieferte A/B/C. Nächster Schritt ist die unabhängige Gegenprüfung von T2 und der Pilotübergabe. |
-| 0 | OPEN | Nach Pilotabnahme Änderungswege und Ausgangsmessung vervollständigen. |
+| Pilot P2 | DONE | Frischer Agent fand T2 über Remote-Status. Unabhängiger Review bestätigte Kopien, Zuständigkeit und Testbelege. #668 integriert am 320ac00d. |
+| 0 | ACTIVE | refactor/auto-baseline, Probelauf 2026-12-31 18:31 UTC. Ausgangsgrößen und vier Änderungspfade prüfen. |
 | 1–12 | OPEN | Inventur und weitere Phasen gemäß Ablauf. |
 
 ## Bereits laufende Arbeiten
