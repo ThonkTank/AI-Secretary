@@ -875,3 +875,21 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. OccurrenceCompletionService 150–175 prüft dieselbe Zulässigkeit zweimal. Beim Tagesende zuerst das Datum innerhalb von DatedCommands 26–27 prüfen, dann wie beim Einsammeln nur für offene SCHEDULED die Aufgabe laden. Spart bei veralteter Bestätigung bis zu zwei Abfragen. Schritt- und Aufschubregeln getrennt lassen.
 - B. 7e600728 trennte Einsammeln und Tagesende. ADR-003 59–61 nennt noch CompletionService und erlaubt pauschal offene Schritte. Verweis auf produktziele.md 13 und OccurrenceCompletionService 244–269 klärt READY_ONLY. Die seit bac9bd70 gemeinsame Konfliktwahl entspricht ADR-003 34–42 (UndoQueueConflict 13–20, DashboardSelection 87–94, Dienst 273–283).
 - C. CompletionRoomTest 446–487 prüft Wiederholung, Undo und Übertrag am gültigen Tag. Eine veraltete Bestätigung bei noch offener Routine mit Guthaben ergänzen. Unveränderten Zustand und Buchungen prüfen. RoomTrace kann die gezielten Lesezugriffe zählen. Transaktion und Timerabgleich erhalten.
+
+### U16 · Gebündelter Abschluss
+
+- A. CompletionBatch 45–63 baut die Ergebnisliste frisch auf. CompletionSnapshot 21–30, 48–51 kopiert sie erneut. Die interne Liste direkt schreibgeschützt zu übernehmen spart eine Kopie je Ausführung. Besitzerprüfung und defensive Kopie fremder Listen erhalten.
+- B. ADR-025 33–42 erklärt seit 97e785a4 die Ausnahme für heutige Buchungen bei ACCUMULATE gegenüber COLLAPSE. Verweis auf SettlementCandidate 3–12 ergänzt die vorgelagerte Wiedervorlage. Sie schützt Arbeit, die Timerprüfung bleibt aktiv (SettlePreviousPartialOccurrences 53–80).
+- C. UseCaseRobolectricTest 1207–1262 schützt konstante Lesezahl und Rollback. CompletionArchitectureTest 81–93, 115–124 prüft gültige Übergänge. JVM-Negativfälle für fremde Schritte, Abschluss geschlossener Ausführungen und Wiederöffnung von MISSED würden gelockerte Sperren erkennen (CompletionStateMachine 11–44).
+
+### U17 · Abrechnung und Terminbindung
+
+- A. RewardAccounting 168–180 berechnet bei eingefrorenem Mengenplan frische XP und liest die aktuelle Gewinnregel, obwohl beide Werte entfallen (RewardCalculator 22–24, RewardPolicy 19–23). Erst bei fehlendem Plan berechnen. Korrektur auf null und gebuchtes Kombodelta erhalten.
+- B. Seit 477c5f4bc und 2f4ca872c bindet ComboObligationResolver 34–55 Fortsetzungen an den Ursprung. Nur COLLAPSE löst zusätzlich die Slotgruppe, Undo öffnet nur direkte Bindungen des Buchungstags (RewardRepository 18–24). Ein Verweis in ADR-024 20–22, 70–71, 79–82 schützt vor fälschlich symmetrischem Undo.
+- C. XpComboRobolectricTest 196–247 prüft lange Ketten durch die Aktion, defekte nur am Repository. Im vorhandenen Room-Fall eine defekte Fortsetzung bestätigen und auf null korrigieren. Unveränderte Pflichten und korrekte XP-Differenzen würden einen falschen Ersatztermin oder ausgelassene Buchungen aufdecken.
+
+### U18 · Combo-Verfall
+
+- A. ApplyComboDecay 48–55 liest die Richtlinie auch ohne überfällige Pflicht. Nach dem Leerabbruch entfielen drei Einstellungszugriffe (UiPreferences 84–98). Lesezeitpunkt und Fehlerprotokollierung ändern sich dabei, kein gemessener Engpass.
+- B. ADR-024 34–35, 54–56 nennt die Auslöser, lässt deren Zeitgrenzen offen. Verweis auf ApplyComboDecay 94–117 verhindert Missverständnisse beim Übertrag. Seit 78f5491e lädt der tägliche Pfad nur die ersten offenen Slots und Belegzeiträume.
+- C. ComboDecayRoomTest 104–194 schützt Regelwechsel, Nullbelege, Wiederholung und Rollback mit Abzug 0/1. Ein Fall mit 2 Punkten und Abzug 3 würde einen fest verdrahteten Einpunktabzug und ein falsches Buchungsdelta erkennen (ApplyComboDecay 76–87, erwartet −2).
