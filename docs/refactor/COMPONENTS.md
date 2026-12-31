@@ -1421,3 +1421,21 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. EverydayScenario 117–129, 159–167 kann ready für ausgewählte Zeilen beim Zählen und Bewerten doppelt prüfen (AssistantReview 31–32 validiert den Editor). Ein Ergebnis je Zeile reicht für beide Angaben.
 - B. #614 erklärt den Editorvergleich, #653 die Alltagsprobe. assistant.md 86 fasst technische Fehler zu weit. FormInterpreter 72–79, 233–249 kann ohne vorherige Vorschau zwei Fehlversuche in eine Rückfrage verwandeln. EverydayScenario 117–124, 146 kann diese bei unklarem Auftrag als CLARIFIED zählen. ERROR erfasst solche Fälle nicht zuverlässig.
 - C. AssistantParityScenario 76–110 prüft 50 Neuanlagen, 137 Schritte, Wiederholungs-IDs und fünf Room-Tabellen gegen den Editor. JSONL 40 erzwingt Retry. Gerätevergleich und 36 Alltagsfälle nur per Argument (BundledAssistantInstrumentationTest 41–46). SignedAssistantProbe 31–39 endet vor dem Bestätigen und prüft keine Sperre vor „Einmalig“. Auswahl und Commit separat in SecretaryViewModelRobolectricTest 275–348.
+
+### F1 · Prozessstart und Verdrahtung
+
+- A. AppExecutors 8–17 dupliziert die Daemon-Erzeugung. Gemeinsame Fabrik spart die zweite Definition. Getrennte Warteschlangen bewahren, Widget-Lesen und -Aktionen teilen eine (AppContainer 105, 125, TaskActionReceiver 22).
+- B. architecture-map.md 46, 218–221 und #548 erklären Verdrahtung und prozessweites Gespräch (AppContainer 149–155). AppExecutors 6 erwähnt nur Widgets, Timer fehlen.
+- C. WidgetObservableUpdateTest 46–84 prüft Start und Stopp direkt am Koordinator. Ein entfallener Startaufruf in AutoSecretaryApplication 17 bliebe dort grün.
+
+### F2 · Tagesvorbereitung
+
+- A. CurrentDayPreparation 14, 55–76 verschachtelt zwei Dreiergrenzen. Bei wiederholtem Datumswechsel sind bis zu neun executePrepared-Aufrufe für eine Agenda möglich. Ein gemeinsames Limit würde die Fehlerschwelle ändern. Kein gemessener Engpass, Grenzen erhalten.
+- B. #520 und architecture-map.md 91–94 erklären die gemeinsame Schreibgrenze (MaterializeDueOccurrences 88–98). FlowWakeWorker 19 nutzt nur Aktivierung samt Neuplanung (79–82), auch ohne Änderung.
+- C. TaskWritePathTest 569–593 prüft Timer vor Weckplanung. SecretaryViewModelRobolectricTest 381–417 wechselt den Tag vor dem Lesen. Wechsel während agenda und Abbruch bei instabilem Datum (58–61) bleiben dort offen.
+
+### F3 · Activity und Startziel
+
+- A. MainActivity 115, 120–132, 268–271 bindet AUTO und TASK_LIST, gleich darauf liefert AppShellViewModel 46–49 die tatsächliche Palette und das gespeicherte Ziel. Direkte Erstbindung dieser Werte spart die vorläufige Auswahl und zwei Uhrzugriffe. Kein sichtbares Flackern belegt.
+- B. #279 und ADR-026 30–42 erklären Shell und Host. Der Headerflug läuft heute nur nach Wahl „Aufgabe“ (MainActivity 342–356, TaskEditorNavigator 30–34), „Ablauf“ startet FlowSetupActivity.
+- C. PresentationStateRobolectricTest 494–513 prüft die Shell isoliert. OptionsActivityRecreationRobolectricTest 30–59 prüft den Updatefehler. Beide erkennen keine falsche Erstbindung oder doppelte Erstellungswahl nach Widget-Start und Rotation (MainActivity 331–352, 439–441).
