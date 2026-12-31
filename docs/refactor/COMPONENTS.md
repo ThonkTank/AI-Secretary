@@ -641,3 +641,21 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. Keine Messung oder Geräte
 - A. StepEditPlan 14–35 erzeugt auch ohne Änderung eine Vorlage, RoomStepEditRepository 23–25 schreibt sie vor der Ausführungsprüfung. Ein vollständiger Gleichheitsvergleich könnte ein UPDATE sparen. changesExecution() allein übersieht Rhythmus und aufgeschobene Vorgaben. Ziel und Fortschritt weiterhin frisch prüfen.
 - B. 55f88017 bündelte Zielauflösung und Abgleich. ADR-040 82–110 erklärt die Grenze, 126–128 nennt noch API 26/35. Seit d850d596 läuft StepQuickEditRobolectricTest 33–35 nur auf SDK 35. Nachweis berichtigen.
 - C. StepEditPlanTest 11–37 schützt Pausen und Aufschub, StepQuickEditRobolectricTest 368–394 Zielverlust, Rollback und konkurrierende Notiz. Ein JVM-Fall je abweichender Vorlagen-ID bei vorhandener Ausführung könnte beide Vergleiche in StepEditPlan 15–16 absichern.
+
+### M7 · Assistentenvorschläge
+
+- A. AgentTaskSnapshot 40–84 ruft pro Fingerabdruck 32-mal String.format auf. Direkte Hexausgabe spart Formatierarbeit. Feldfolge, UTF-8 und 64 kleingeschriebene Hexzeichen müssen für gespeicherte Vorschläge identisch bleiben (ApplyAgentTaskChangeSet 62–64).
+- B. 2a737160 führte die Modelltypen ein, 65cc9ab6 ergänzte die Wiederholung per Beleg. In assistant.md 11 die Upgradegrenze präzisieren. Bei STALE oder REJECTED bleibt die neue Vorschau offen, Altvorschläge erhalten den Ergebnisstatus (SecretaryConversation 280–296).
+- C. AgentTaskIntegrationRobolectricTest 168–179, 233–249 prüft Titelwechsel und Veraltung. AgentJsonCodecRobolectricTest 23–42, 76–81 nutzt einen künstlichen Fingerabdruck und einen zu kurzen Wert. Ein JVM-Fall mit festem Erwartungswert und isolierter Pausenänderung könnte Formatdrift erkennen.
+
+### M8 · Ausführung und Abrechnung
+
+- A. Occurrence 65–96 wiederholt bei fünf Zustandswechseln neun unveränderte Felder. Eine gemeinsame Kopiermethode für Zustand und Datum senkt das Risiko, Herkunft oder Laufdaten zu verlieren. OPEN-Prüfungen 78–86 und CompletionStateMachine 25–43 erhalten.
+- B. architecture-map.md 160–161, #615 und #569 erklären die Grenzen. OpenWork 9–24 verdichtet auch Flows, SettlementCandidate 3–12 schließt sie aus. Bei Wiedervorlage bleibt die Arbeit geschützt, die Timerprüfung läuft weiter (SettlePreviousPartialOccurrences 53–66). Beide Formen sinnvoll.
+- C. CompletionArchitectureTest 81–92, 115–123 prüft Ernte und Wiederöffnung, CompletionRoomTest 489–519 einmaligen Übertrag. OccurrenceDao 15–16 schreibt nur Zustand und Datum. Ein JVM-Vergleich der fünf Kopien könnte verlorene Herkunft im Speicher erkennen.
+
+### M9 · Satzfortschritt
+
+- A. RepetitionProgress 38–50, 88–109 und OccurrenceStep 42–53, 128–151 kopieren die Satzliste bei Eingabe oder Korrektur dreimal. Den geprüften unveränderlichen Fortschritt direkt zu übernehmen spart eine Kopie und erneute Prüfung. Validierung beim Lesen, Herkunft, Combo- und Flow-ID erhalten.
+- B. RepetitionProgress 11–14 nennt seit f96b8b08 „complete remaining“ für Abschluss ohne Ergebnisse. „Rest erledigen“ ergänzt Planwerte (OccurrenceCompletionService 74–95, CompletionBatch 55–56), „Für heute abschließen“ bewahrt Teilwerte (StepExecutionService 75–82, OccurrenceStep 94–99). Verweis auf produktziele.md 14–15 vermeidet Widersprüche.
+- C. RepetitionProgressTest 31–53 prüft die Eingabegrenze nur für Zahlen. record und correct nehmen auch SetResult.restore(1200) an (SetResult 13–29, RepetitionProgress 88–113). JVM-Gegenfall je Objektpfad sinnvoll. Kein UI-Fehler belegt. Altwerte beim Lesen und Ergänzen bewahren (CompletionRoomTest 136–153).
