@@ -651,7 +651,7 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 ### Y8 · Fokuszeilen
 
 - A. TodayFocusProjector 27–54 platziert in „Alle“ den gewählten Schritt b einer verborgenen Ausführung vor a, wenn openTasks vor Katalogfilter leer ist. Mit einer weiteren Tageskarte bleibt [a,b] (TodayQueue 24–36, DashboardProjection 52–74, TaskExecutions 31–55). Beide Fälle bewahren. selectedFirst könnte die bereits lokal erzeugte Liste umstellen und die zweite Kopie sparen.
-- B. today-placement-actions.md 20–25 klärt Auswahl und Speicherung. 7c980807 (#399) führte die Unterscheidung ein. Grund der Ausnahme unklar, Angleichung gesperrt.
+- B. today-placement-actions.md 20–25 klärt Auswahl und Speicherung. 7c980807 (#399) unterschied nach openTasks. Seit 502995c0 (#417) berücksichtigt ALL auch otherTasks, die alte Bedingung wirkt nun auf zwei reguläre Fälle. Grund der Ausnahme unklar, Angleichung gesperrt.
 - C. TodayFocusProjectorTest 22–32 prüft compact direkt, 34–64 projiziert mit leerer Tagesliste. DashboardProjectionTest 75–94, 140–151 belegt beide Datenlagen getrennt. Dieselbe ALL-Ausführung mit und ohne weitere Tageskarte im JVM-Test auf Reihenfolge, expandedRow und Aktionsidentität vergleichen.
 
 ### Y9 · Verschiebevorschau und Bestätigung
@@ -665,3 +665,21 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. FocusTaskFixtures 84–100 baut offene Schritte erneut aus dem Wiederholungsstatus auf, obwohl StepBuilder 142–150 die Aktion setzt. Sonderaktionen gehen verloren, noteTargetId fällt auf die Schritt-ID zurück, grainLevel auf reward.comboStage und plannedXp auf reward.resultXp (FocusStepUiModel 37–38, 86–126). Erledigte zählen und Schritte direkt übergeben erhält die Angaben. FocusTaskUiModel 34 kopiert die Liste bereits.
 - B. today-core/build.gradle.kts 1–17 und app/build.gradle.kts 255 teilen Testdaten zwischen Modul und App (TodayReducerTest 157, FocusTaskViewTest 76). Keine Strukturänderung nötig. #400 erklärt das Hostprofil, change_scope.py 102–104, 139–141, test_change_scope.py 38–51 und teststrategie.md 99–104 belegen JVM und Robolectric samt Goldens.
 - C. TodayFocusProjectorTest 39–57, 61–63 verliert toggleWithDelay mit 7.200.000 ms schon vor der Projektion. Die Kompaktprüfung besteht trotzdem (FocusStepRowUiModel 27–30). Im selben JVM-Test „c“ aufgeklappt prüfen und die ursprüngliche Aktion per assertSame absichern.
+
+### N1 · Modellbeschreibung
+
+- A. model.properties 1–5 liefert Quelle und Revision für die URL (model_contract.py 17–20), Dateiname, Länge und SHA-256 auch für App-Konstanten (app/build.gradle.kts 79–81). Die Altnamen in BundledModel 21–22, 55–65 ermöglichen Migration ohne zweite Modellkopie. Deskriptor beibehalten.
+- B. 4ec6924d beseitigte getrennte Konstanten in App, Download und APK-Prüfung. docs/assistant.md 24–50 beschreibt das. README.md 12 und releasing.md 293–297 nennen beide rund 639 MB. Größenänderungen erfordern doppelten Dokuabgleich.
+- C. test_assistant_model.py 49–145 nutzt kleine Ersatzdaten. Z. 54 vergleicht die Download-URL mit derselben Berechnung. Ein unabhängiger Solltext würde falsche Revisionspfade auch bei warmem Cache erkennen. Die APK-Prüfung liest je Paket 639.029.504 Modellbytes (check-assistant-apk.py 25–27).
+
+### N2 · Native Bibliothek
+
+- A. build.gradle.kts 3–4, 11–14, 20–24 akzeptiert mit assistantRuntimeDirectory eine vorhandene x86_64-Datei als Mindestnachweis für den alternativen Bezug statt des fixierten Builds (CMakeLists.txt 29–35). Zwei Bezugswege mit unterschiedlicher Prüfung. Externe Nutzung unbekannt, Entfernung offen. Manifest unauffällig.
+- B. b2e2151d führte Wiederverwendung ein, d850d596 entfernte die CI-Verbraucher. Gradle-Kommentar blieb stehen. verify.yml 196–226 prüft dasselbe APK-Paar per Hash, test_workflow_contract.py 251–258 sichert den Wechsel. docs/assistant.md 30–32 beschreibt die vier ABIs.
+- C. check-assistant-apk.py 28–37 prüft ABI-Pfade und Größe. Auch Platzhalter bestehen (test_assistant_model.py 45–46). BundledAssistantInstrumentationTest 26–40 prüft echte Inferenz im CI-Emulator nur auf x86_64 (verify.yml 217). Ladefähigkeit der anderen ABIs damit nicht belegt. Buildkostenanteil unbekannt.
+
+### N3 · Lokale Inferenz
+
+- A. inference.cpp 90–95, 143, 161–163 meldet Eingabe- und Antwortüberlauf identisch. FormInterpreter.kt 233–249 verlängert deshalb auch zu lange Prompts beim zweiten Versuch. Getrennte Ursachen könnten unnötige Tokenisierung vermeiden. Änderungen an Wiederholung oder sichtbarer Fehlermeldung wegen Verhaltenserhalt ausklammern.
+- B. docs/assistant.md 52 ordnet die zwei Caches nach Zweck zu. Tatsächlich entscheidet die Präfixlänge ab 1.024 Tokens (109–116). Die Auswahlregel erklärt mögliche Verdrängung bei Vorlagenänderungen. ce1f473e führte Fortschrittsmessung und Stillstandserkennung ein.
+- C. AssistantParityTest.kt 63 simuliert einen Budgetfehler. Zwei simulierte Ursachen könnten die Wiederholungsentscheidung ohne Modelllauf prüfen. BundledAssistantInstrumentationTest 14–40 prüft Vorschlag und 100 % auf API 35+, SignedAssistantProbe 42–66 wartet bis zu 180 Sekunden ohne Fortschritt, maximal 360 Sekunden.
