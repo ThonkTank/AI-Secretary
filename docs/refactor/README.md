@@ -1,6 +1,10 @@
 # AutoSecretary vereinfachen
 
-Arbeitsauftrag für die befristete Automation. Einstieg über [Status](STATUS.md). Verbindlich bleiben [Projektregeln](../../AGENTS.md), [Produkt](../produktziele.md), [Tests](../architecture/teststrategie.md) und [Release](../releasing.md). Gesamten Funktionsumfang einschließlich UI, Offlinebetrieb, Einstellungen, Daten, Neuinstallation und bisheriger Upgradegrenze (0.2.226, Schema 36 sowie letzter stabiler Offline-Release) bewahren. Keine neuen Funktionen. Unklare Produktfragen ausklammern und betroffene Änderungen blockieren.
+Arbeitsauftrag für die befristete Automation. Einstieg über [Status](STATUS.md). Verbindlich bleiben [Projektregeln](../../AGENTS.md), bestehende Funktionszusagen im [Produktvertrag](../produktziele.md), [Tests](../architecture/teststrategie.md) und [Release](../releasing.md). Gesamten Funktionsumfang einschließlich UI, Offlinebetrieb, Einstellungen, Daten, Neuinstallation und bisheriger Upgradegrenze (0.2.226, Schema 36 sowie letzter stabiler Offline-Release) bewahren. Keine neuen Funktionen. Unklare Produktfragen ausklammern und betroffene Änderungen blockieren.
+
+## Unabhängige Bewertung
+
+Jeder Agent ignoriert frühere Roadmaps, Sollarchitekturen, Umbau-Issues und Entwürfe als Vorgaben. Auch in gemischten Dokumenten nur belegte Ist-Aussagen und geltende Schutzpflichten heranziehen. Keine Altplanung abarbeiten, abgleichen oder rechtfertigen. Der eigene Arbeitsstand dieser Automation bleibt gültig. Fremde offene PRs nur auf Überschneidungen prüfen.
 
 ## Wiederaufnahme
 
