@@ -313,3 +313,47 @@ P = main/J/data/preferences, O = main/K/data/observable, Q = test/K/data/observa
 **K-S3 Chat.** SecretaryConversation → RoomAgentConversationStore → S12 → letzte Frage prüfen, Antwort und optionalen Vorschlag atomar einfügen → chronologische Seite bzw. Review → SecretaryScreenState. Bei Bestätigung innerhalb S5 über U4 → K-R1. Bei erfolgreicher Entscheidung Statuswechsel nur aus PENDING und Systemnachricht → aktualisierter Verlauf. Chat-Tabellen laufen außerhalb S14.
 
 **K-S4 Einstellungen.** OptionsViewModel → S13 → S15 → PresentationInvalidationSource → Dashboard, Optionen, Widget. Kalender und Tageswechsel können Inhaltsabrufe auslösen. Reine Anzeigeänderungen aktualisieren die Darstellung. PreferenceInvalidationSource vergleicht Theme, Schrittlimit und Pausendauer, reine Combo-Änderungen werden dort unterdrückt. UiPreferences.current() liefert die Combo-Regeln direkt an die Fachlogik.
+
+### H · Lokaler Assistent (42)
+
+Für H, V und F relativ zu app/src gelten J und K wie oben. Ein abschließender Schrägstrich umfasst alle Nachfahren.
+
+- H1 (5) `main/J/presentation/secretary/{SecretaryScreenBinding,SecretaryViewModel} main/K/presentation/secretary/SecretaryComposeHostView.kt androidTest/K/SecretaryHistoryInstrumentationTest.kt test/K/SecretaryHostActionsRobolectricTest.kt`. Eingabe, Fokus, Scrollen und Zustand → Aktionen, sichtbarer Verlauf und Aufgabenöffnung. MainActivity, TodayUiModel, H2/H8.
+- H2 (3) `main/J/presentation/secretary/{SecretaryConversation,SecretaryScreenState} test/J/presentation/secretary/`. Senden, Wiederholen, Abbruch, Entscheidung → exklusive Verarbeitung, Seiten, Fortschritt, Ergebnis im StateFlow. AppContainer, H1, H3–H5, H8/H9, CatalogUseCases.
+- H3 (2) `main/J/agent/{AgentConversationStore,RoomAgentConversationStore}`. Nachrichten, Entwürfe und Entscheidungen ↔ chronologische Seiten und Vorschlagsstatus. H2, S12/S5.
+- H4 (8) `main/J/agent/{AgentInference,BundledAssistant,BundledModel,NativeInference} main/assets/assistant/ test/J/agent/BundledModelTest androidTest/J/agent/`. Anfrage, Modell und Lizenzen → geprüfte lokale Modellkopie, Antwort oder Vorschau und Fortschritt. H2, H5–H7, assistant-runtime.
+- H5 (3) `main/J/agent/{AssistantDay,AssistantPrompt} test/J/agent/AssistantPromptTest`. Verlauf, Agenda, Fokus und Katalogauszug → direkte Tagesauskunft oder Modellprompt und Antworttext. H2/H4/H6, CurrentDayPreparation.
+- H6 (2) `main/J/agent/{AssistantTaskLookup,RoomAssistantTaskLookup}`. Suchtext, IDs oder Titel → Kandidaten, Definitionen und Duplikate. R1, U4, H5/H7.
+- H7 (5) `main/J/agent/FormPrompt main/K/agent/{FormEvidence,FormInterpreter,FormValues}.kt test/K/agent/`. Freitext, frühere Vorschau und Modellfelder → Aufgaben- und Schrittentwürfe mit Rückfragen. H4/H6/H8, TaskEditorDraft.
+- H8 (4) `main/K/agent/{AssistantReview,ReviewCodec,ReviewEdit}.kt main/K/presentation/secretary/ReviewPanel.kt`. Auswahl und Korrekturen → versionierte Vorschau, gespeicherter Inhalt oder Änderungssatz. H1/H2/H7, TaskEditorValidator.
+- H9 (4) `main/J/agent/AgentJsonCodec test/J/agent/AgentJsonCodecRobolectricTest test/resources/agent/0.2.226/`. Älteres Vorschlagsformat ↔ validierter Änderungssatz mit Fingerabdruck. H2/H3, AgentTaskChangeSet.
+- H10 (6) `assistantTest/ androidTest/J/SignedAssistantProbe androidTest/K/agent/ test/K/AssistantParityTest.kt test/resources/agent/qwen35-parity.jsonl`. Geräteanfragen und aufgezeichnete Antworten → Vorschauzeit, Alltagsergebnisse und Vergleich mit manuellen Editorbuchungen in Room. H1/H4/H7/H8, Editor.
+
+**K-H1 Verlauf.** Öffnen oder nachladen → H1 → H2 → H3 → S12 agent_messages (41 lesen, 40 anzeigen) und agent_proposals → StateFlow → H1.
+
+**K-H2 Senden.** Frage speichern → letzte 20 Nachrichten → H4. Direkte Tagesfrage → readCurrent mit K-R2 und K-R6 → H5. Sonst H7/H6 → Vorschau oder H5 → Antwort. H3 prüft letzte Frage, speichert Antwort und ggf. Vorschlag → H2 → H1.
+
+**K-H3 Entscheidung.** Korrigieren → H8 → H2 → H3 replaceDraft → Vorschau neu lesen. Bestätigen → Revision und Duplikate prüfen bzw. H9 → K-S3 und K-R1 → Status und Systemnachricht in derselben Transaktion → bei erfolgreicher Vorschauentscheidung Tagesvorbereitung → StateFlow. Verwerfen überspringt Aufgabenbuchung.
+
+### V · Verwaltung und gemeinsame Listen (41)
+
+Hier M = main/J/presentation/management, C = main/K/presentation/management, T = main/J/presentation/tasklist, A = androidTest.
+
+- V1 (4) `M/TaskManagement{Action,ActionSink,ScreenState,ViewModel}`. Katalog und Aktionen → StateFlow mit Inhalt, Ladeflag und Anfragen, Editorziele oder Schreibaufträge. MainActivity, T2, Y2, V2/V3.
+- V2 (3) `M/TaskManagement{Request,RequestHost,RequestSavedStateAdapter}`. Gesicherte Anfrage → Hinweis, Fehler mit Rücknahme der Verschiebevorschau oder Löschdialog → Quittung bzw. bestätigte ID an V1.
+- V3 (3) `M/TaskManagementSavedStateAdapter T/TaskListSavedControls test/J/presentation/management/TaskManagementSavedStateAdapterTest`. Filter und Sortiervorrang für T2, Modus, Wochentag und offene Karten für V1 ↔ Bundles einschließlich Altwerte.
+- V4 (2) `main/J/ui/today/TaskListControls test/J/presentation/tasklist/TaskListProjectionTest`. Listenwahl, Filterdialog und Priorität → T2, Verwaltung oder V1. Test prüft Y1/T1 mit künftigen Vorlagen.
+- V5 (1) `T/TaskListDrop`. T1-Zeilen und Ziel → Gruppenvorschau und Prioritäts- oder Tagesaktion. TaskRowDrag, TodayTaskDrag, V1, TodayViewModel.
+- V6 (3) `C/TaskManagement{ComposeHostView,ComposeScreen,RunningFlows}.kt`. DashboardRenderer mit Y2, Palette und Tagesläufen → LazyColumn, Rückrufe an V1 und Laufübersicht über OptionsAction.
+- V7 (3) `C/TaskManagementCompose{Controls,Primitives,Rows}.kt`. Zeilen und Filter → Suche, Auswahl, Karten, Menüs und barrierefreie Aktionen für V6/V8.
+- V8 (4) `C/TaskManagementCompose{Dispatcher,Drag}.kt test/K/presentation/management/TaskManagementCompose{Dispatcher,Drag}Test.kt`. Zeigergeste oder Bedienhilfe und Zeilenschlüssel → Randscrollen, Ziel und Verschiebeauftrag an V6.
+- V9 (1) `test/J/TaskManagementFeatureRobolectricTest`. Platzwechsel und Schritttransfers → Prüfung offener Ränge, Historie, Belohnungen und Rollback bei D5/D8 mit Room.
+- V10 (3) `debug/K/TaskManagementComposeHarnessActivity.kt debug/K/presentation/management/TaskManagementComposeFixture.kt A/K/TaskManagementComposeInstrumentationTest.kt`. Testkatalog und Gesten → Zustandswechsel, Wiederherstellung und aufgezeichnete Aktionen für V6–V8.
+- V11 (11) `test/K/TaskManagementComposeGoldenRobolectricTest.kt test/resources/golden/all-tasks/`. V10-Szenarien → Bildvergleich von V6/V7 mit zehn Referenzen.
+- V12 (3) `A/J/{TaskCatalogScaleTest,TaskListViewportTest} A/K/ComposeCatalogViewport.kt`. Großer Room-Katalog → Prüfung dreier SELECTs sowie Filter, Scrollposition und Rückkehr in beiden Tageslisten.
+
+**K-V1 Lesen.** PresentationInvalidationSource → V1 → LoadTaskCatalog → R1/R2 tasks, task_steps, task_schedule_entries → publishCatalog → Y2/Y1 → MainActivity → DashboardRenderer → V6 oder T1. Filter über T2 und V3, Wochentag lokal in SORT.
+
+**K-V2 Ordnen und löschen.** V4/V5 oder bestätigte V2-ID → V1 → TaskDefinitions → R1 CatalogDao → tasks → K-V1. Tagesreihenfolge separat über TodayViewModel → K-Y1.
+
+**K-V3 Verschieben.** V8 → V6 → V1 → D5 über R1/R3 → task_schedule_entries und offene occurrences. D8 über R6/R8 → task_steps, ggf. occurrence_steps, combo_progress und reward_bookings.effectiveOccurrenceId. Änderungen → K-V1 und Tagesansicht, Ablehnung oder reine Zukunftswirkung → V2.
