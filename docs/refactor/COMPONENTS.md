@@ -626,9 +626,9 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 
 ### Y4 · Kalender und Ausführungen
 
-- A. CalendarRepository 222–223 sortiert nach Ortsminute, CalendarResult.Success 23–27 kopiert unveränderlich. TodayViewModel 583 übergibt auch wiederverwendete Termine (TodayContentReader 53–62) an TodayUiModel 112–116, das erneut kopiert und sortiert. Ein gemeinsamer unveränderlicher, sortierter Kalenderstand spart beides. Ortsminute und Instant bleiben nötig (T1 109, WidgetPresenter 119–130).
+- A. CalendarRepository 222–223 sortiert nach Ortsminute, CalendarResult.Success 23–27 kopiert unveränderlich. TodayViewModel 583 übergibt auch wiederverwendete nichtleere Terminlisten (TodayContentReader 53–62) an TodayUiModel 112–116, das erneut kopiert und sortiert. Ein gemeinsamer unveränderlicher, sortierter Kalenderstand spart beides. Ortsminute und Instant bleiben nötig (T1 109, WidgetPresenter 119–130).
 - B. architecture-map.md 194/200 trennt Projektion und Auswahl. #646 erklärt den gemeinsamen Positionsindex (TaskExecutions 21–55) für Liste, Menü und Fokus. Keine Änderung erforderlich.
-- C. DashboardProjectionTest 75–137 prüft Mehrfachkennzeichen, Auswahl und stabile Sortierung unsortierter Eingaben, keine Wiederverwendung desselben Kalenderstands. DashboardCharacterizationTest 215–241 prüft Austausch am gleichen Platz mit Robolectric. Ein JVM-Fall könnte diese Positionsregel isolieren.
+- C. DashboardRewardProjectionTest 108–154 schützt den Positionserhalt für 128 Ausführungen bereits auf der JVM. DashboardProjectionTest 75–137 prüft Mehrfachkennzeichen, Auswahl und stabile Sortierung, Z. 128 Kalenderidentität bei Auswahl. Offen bleibt erneutes withCalendar desselben nichtleeren Stands bei neuer Veröffentlichung.
 
 ### Y5 · Schrittprojektion
 
@@ -653,3 +653,15 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. TodayFocusProjector 27–54 koppelt die Schrittposition an die Tagesliste. In „Alle“ springt derselbe gewählte Schritt bei leerem „Heute“ nach vorn, sonst bleibt er stehen (TodayUiModel 21–24, 106–109). DashboardRenderer 353–355 bindet beide gleich. Eine einheitliche Regel könnte die Kopie sparen, würde aber Verhalten ändern. Beide Fälle bewahren, Angleichung gesperrt.
 - B. today-placement-actions.md 20–25 klärt Auswahl und Speicherung. bbe7820 zog die Auswahl vor, 7e60072 unterscheidet bereits beide Fälle. Grund der Ausnahme unklar.
 - C. TodayFocusProjectorTest 22–64 schützt Flow-Aktionen und Wiederholungen. Wie FocusTaskViewTest 523–544 nutzt er FocusTaskFixtures 41–45 mit leerer Tagesliste. Ein JUnit-Vergleich beider Fälle könnte Position, expandedRow() und Aktion ohne Robolectric sichern.
+
+### Y9 · Verschiebevorschau und Bestätigung
+
+- A. TodayReducer.begin 38–45 vergleicht die übergebene Reihenfolge mit sich selbst. Bei offenen [a,b] akzeptiert der Reducer [a,x]. TodayFocusProjector 57–65 zeigt dann die ursprüngliche Reihenfolge, drop 67–78 erzeugt trotzdem einen Schreibauftrag. Ein Mengenvergleich mit aktuellen offenen IDs würde fremde IDs erkennen und andere Anzeigereihenfolgen erlauben. Erreichbarkeit über die UI und tatsächliche Speicherung nicht belegt.
+- B. today-placement-actions.md 20–25 entspricht der Trennung aus 7af12bae und e22b01cd. Z. 69–72 nennt API 26 und 35, TodayPlacementRoomTest 30 seit d850d596 nur 35. Nachweis präzisieren, damit die Abdeckung nicht überschätzt wird.
+- C. TodayCoordinatorTest 21–49 prüft die Weitergabe, TodayReducerTest 24–134 Übergänge und veraltete Antworten. Beide übersehen fremde Start-IDs. Ein JVM-Fall kann zeigen, ob trotz verworfener Vorschau ein Auftrag entsteht.
+
+### Y10 · Testdaten und Modulgrenze
+
+- A. FocusTaskFixtures 84–100 baut offene Schritte erneut aus dem Wiederholungsstatus auf, obwohl StepBuilder 142–150 die Aktion setzt. Das überschreibt Sonderaktionen, Notizziel, Kombostufe und geplante XP (FocusStepUiModel 86–114). Erledigte zählen und Schritte direkt übergeben erhält die Angaben. FocusTaskUiModel 34 kopiert die Liste bereits.
+- B. today-core/build.gradle.kts 1–17 und app/build.gradle.kts 255 teilen Testdaten zwischen Modul und App (TodayReducerTest 157, FocusTaskViewTest 76). Keine Strukturänderung nötig. #400 erklärt das Hostprofil, change_scope.py 102–104, 139–141 und teststrategie.md 99–104 belegen JVM und Robolectric samt Goldens.
+- C. TodayFocusProjectorTest 39–57, 61–63 verliert toggleWithDelay mit 7.200.000 ms schon vor der Projektion. Die Kompaktprüfung besteht trotzdem (FocusStepRowUiModel 27–30). Im selben JVM-Test „c“ aufgeklappt prüfen und die ursprüngliche Aktion per assertSame absichern.
