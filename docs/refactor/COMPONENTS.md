@@ -1790,15 +1790,15 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 
 ### O4 · Laufkarten in Compose
 
-- A. FlowRunCard 56–62 ersetzt eine fehlende Frist durch die Anzeigezeit. FlowRunsActivity 69–72 zieht beim Öffnen die Systemzeit ab, FlowChainStripView 164–167 setzt bei fehlender Frist direkt null Minuten. Eine gemeinsame Umrechnung am Dialog könnte abweichende Vorschläge bei zurückgestellter Uhr vermeiden. Die neue Frist zählt ab Bestätigung.
+- A. FlowRunCard 56–62 ersetzt eine fehlende Frist durch die Anzeigezeit. FlowRunsActivity 69–72 zieht beim Öffnen die Systemzeit ab, FlowChainStripView 164–167 setzt bei fehlender Frist direkt null Minuten. Die optionale Frist bis zum Dialog durchzureichen (FlowRunsComposeHostView 16–17) und dort gemeinsam umzurechnen könnte abweichende Vorschläge bei zurückgestellter Uhr vermeiden. Die neue Frist zählt ab Bestätigung.
 - B. Seit fcba9047 unterscheidet der Monitor parallele Wartephasen (FlowRunCard 44–66). architecture-map.md 175, 199–203 stimmt. FlowRunsTimeTest 1, 8–17 liegt unter flowruns, prüft aber das Paket mobile (X4, Import FlowRunCard 21). Einordnung beim Zeitformat erleichtert das Auffinden.
 - C. FlowRunsComposeInstrumentationTest 27–65 prüft IDs, Fristen, Status, Sperre und Rückrufe. Von sieben PNG bestehen 7/11 gleich große Paare den statischen Vergleich, darunter alle hellen Paare gleicher Größe. Standard statt leer 34.703/1.156.896 Pixel (3,00 %), Fehler statt Standard 5,86 %, beide 320er 5,99 % (Golden-Test 49–57, GoldenAssertions 129–144, 204–208, RGB-Kanaldifferenz über 64, Fehler erst über 10 %). Keine Neudarstellung.
 
 ### O5 · Fortschrittsanzeige der Ablaufketten
 
-- A. FlowChainStripView 56–59 prüft beim Scrollen jedes Gefäß. Jedes angehängte XpVesselView 61–65, 82–105, 326–330 beobachtet Scrollen bereits selbst und setzt den Uhr-Rückruf neu. Ein Sichtbarkeitsweg spart doppelte Prüfungen. Die Maserung braucht weiter grainChanged.
+- A. FlowChainStripView 56–59 prüft beim Scrollen jedes Gefäß. Jedes angehängte XpVesselView 61–65, 82–105, 326–330 beobachtet Scrollen bereits selbst und entfernt den Uhr-Rückruf. Nur bei sichtbarem aktivem Countdown setzt es ihn neu. Ein Sichtbarkeitsweg spart doppelte Prüfungen. Die Maserung braucht weiter grainChanged.
 - B. Kommentar FlowChainStripView 18 und flow-sheet-chain-vessels.md 3–5 beschreiben die rechte Titelhälfte aus 12a8aec4. Seit 7e600728 liegt die Leiste im nativen Dashboard unter der Kopfzeile über die ganze Breite der aufgeklappten Zeile (TodayOverviewView 310, 329–334, 471–473). Getrennte Beschreibung vermeidet Verwechslung mit der Testkarte.
-- C. FlowChainStripViewTest 55–119 schützt Auswahl, Abbruch, Frist und Langdruck, TodayInteractionInstrumentationTest 241–310 die Geste. Vier pixelgenaue PNG (GraphFlowSheetGoldenRobolectricTest 71–97) zeigen nur die Testhülle FocusTaskView 40–70 mit halber Titelbreite (FocusCardView 215–222). Ein Ausfall der Bindung in TodayOverviewView 472 bliebe dort grün (golden-risks.tsv 4–5, 63–64).
+- C. FlowChainStripViewTest 55–119 schützt Auswahl, Abbruch, Frist und Langdruck, TodayInteractionInstrumentationTest 241–310 die Geste. Vier pixelgenaue PNG (GraphFlowSheetGoldenRobolectricTest 71–97) zeigen nur die Testhülle FocusTaskView 40–70 mit höchstens halber Innenbreite (FocusCardView 215–222). Ein Ausfall der Bindung in TodayOverviewView 472 bliebe in den Bildern grün (golden-risks.tsv 4–5, 63–64). FlowDeadlineIntegrationTest 94–102, 157–175, 202–207 sucht im echten Dashboard den Text. Lage und Breite dort ergänzen.
 
 ### O6 · Fristen im Vordergrund
 
@@ -1810,10 +1810,10 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 
 - A. Doppelplanung siehe O3. Bei unveränderter vorhandener Frist kosten beide Aufrufe je MIN und REPLACE (FlowRunDao 76–79, FlowWakeScheduler 44–61). Erste Planung schützt bei geschlossenem Monitor. Erneuter Ersatz ist in FlowDeadlineProductScenario 124–127 ausdrücklich geprüft.
 - B. 17ed7d3c erklärt die Sperre von Lesen bis Einreichen am gemeinsamen Scheduler (AppContainer 121–122). Der Kommentar 43 trifft die Grenze, der asynchrone Abschluss liegt außerhalb.
-- C. FlowWakeSchedulerTest 24–94 prüft die Reihenfolge, ist an BLOCKED und Stackframe gebunden. FlowDeadlineProductScenario 115–117 ruft die Fachoperation direkt. Diagnose und Aktivierungsfehler → retry (FlowWakeWorker 15–24) bleiben dort offen, Planungsfehler werden schon im Scheduler 47–49 abgefangen.
+- C. FlowWakeSchedulerTest 24–94 prüft die Reihenfolge, ist an BLOCKED und Stackframe gebunden. FlowDeadlineProductScenario 115–117 ruft die Fachoperation direkt. Diagnose und Aktivierungsfehler → retry (FlowWakeWorker 15–24) bleiben dort offen. Synchrone RuntimeExceptions bei Abfrage oder Einreichung protokolliert der Scheduler (44–49), das asynchrone Ergebnis wertet er nicht aus (54, 61).
 
 ### O8 · Materialisierung und Laufprüfung
 
 - A. StepFlowMaterializationRobolectricTest 100–117 und StepFlowRuntimeRobolectricTest 377–397 wiederholen sieben Vorlagen neben LaundryFlowFixture 17–31. Eine gemeinsame Liste spart ID- und Reihenfolgepflege. Dauer und Notizen unterscheiden sich.
 - B. 06cd96b8 ersetzte die frühere Belegungsprüfung durch dieselbe Abfrage aktiver Läufe wie zwei Zeilen davor (Materialization 72–74). Eine Room-Transaktion ist redundant. Runtime 64–68, 359–365 leitet Belegungen ebenfalls aus aktiven Läufen ab.
-- C. Materialization 81–98 zählt bei Rückstand nur vier Kandidaten. Ein Vergleich der vier seedStepId samt IDs vor und nach Wiederholung erkennt vertauschte Verteilung und neu erzeugte Kandidaten trotz gleicher Anzahl. Runtime 121–145 greift auf alle Wäschearten nur im normalen Tagesfall zu.
+- C. Materialization 81–98 zählt bei Rückstand nur vier Kandidaten. Die vier erwarteten seedStepId und je eine stabile Kandidaten-ID pro Wäscheart vor und nach Wiederholung prüfen. Das erkennt falsche Wurzeln oder ausgetauschte IDs bei gleicher Zahl. Runtime 121–145 greift auf alle Wäschearten nur im normalen Tagesfall zu.
