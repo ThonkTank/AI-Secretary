@@ -1391,3 +1391,33 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. TaskListDrop 78–105 berechnet die Einfügeposition an drei Stellen. Eine gemeinsame Berechnung für Vorschau und Prüfung spart Wiederholung. Der Nachbarwechsel in einen anderen Slot (82–86) bleibt ein Auftrag ohne Umordnung.
 - B. #454 und #633 erklären die sofortige Vorschau auf T1-Zeilen. Kommentar 123 ist stärker als 90–96. A nach C aus [A,B,C] bleibt auch für [A,C,B] als Vorschau [C,A,B] bestehen. Nur der Quellindex wird mit dem alten Stand verglichen.
 - C. PresentationStateRobolectricTest 1555–1599 prüft Ziele, TaskDragGroupBoundsTest 39–72 Gruppen, TodayProductInteractionScenario 185–245 Vorschau und Neustart. Im JVM-Fall Quellindex gleich lassen und Ziel verschieben. Bei Nachbarn gleichen und anderen Slot unterscheiden und Vorschau und Auftragszahl separat prüfen. Erwartung bei geänderter Fremdreihenfolge offen.
+
+### V6 · Verwaltung in Compose
+
+- A. TaskManagementComposeHostView 69–75, 107–123 und TaskManagementComposeScreen 59–76 erhalten im erzwungenen Test-Drag nur einen Schlüssel. Ohne Zeigerhöhe bleibt die Zielmarkierung aus. Der Sonderpfad schützt diese Darstellung nicht.
+- B. architecture-map.md 200–204 trennt Zustand und Darstellung. d850d596 erklärt den echten Scrollmesspunkt (HostView 79–86, Screen 93–112). Beibehalten.
+- C. TaskManagementComposeGoldenRobolectricTest 46, 94 siehe V11. GraphFlowRunWaitInstrumentationTest 68–79 öffnet die Vorschau tatsächlich. Zwei Läufe in TaskManagementComposeFixture 23–26 erreichen den Überhang ab drei (TaskManagementRunningFlows 56–76) nicht.
+
+### V7 · Karten, Auswahl und Aktionen
+
+- A. TaskManagementComposeControls 284–301 und TaskManagementComposeRows 345–360, 448–470 pflegen dieselben Slot- und Rhythmusressourcen doppelt. Eine Zuordnung verhindert abweichende Anzeige und Ansage.
+- B. 7e5e4882 benannte AllTasks in TaskManagement um. ADR-034 21–38 nennt die Verwaltung weiter Alles-Tab, produktziele.md 3 trennt beide. Das erschwert das Auffinden der zuständigen Karten.
+- C. TaskManagementComposePrimitives 109–124 übergibt Auswahl über Stil und Fettdruck. MobileComposePrimitives 135–145 meldet eine Taste ohne Auswahlzustand. TaskManagementComposeInstrumentationTest 28–64 prüft Filterwirkung, 224–245 Schrittaktionen, nicht die Auswahlansage. Bei Schritttreffern fehlt der Zuklappversuch (70–83). Rows 151–173, 437–445 bietet ihn an, Y2 TaskManagementUiState 79–80 erzwingt offen, V1 126–128 ändert den manuellen Kartenstand.
+
+### V8 · Gesten und Zielwahl
+
+- A. TaskManagementComposeDrag 83–95 nimmt außer der Quelle jeden Schlüssel, auch Slotköpfe. TaskManagementComposeScreen 74–76, 193 markiert Ziele, TaskManagementComposeDispatcher 36–65 verwirft ungeeignete. Gemeinsame Zielprüfung könnte wirkungslose Markierungen und temporäre Filterkopien je Bewegung vermeiden. Tatsächliche Anzeige am Gerät offen.
+- B. 856ecd54 erklärt geteilte Zeilenindizes (Dispatcher 68–87, 130–131). produktziele.md 34–35 nennt ausschließlich Drag, tatsächlich sind auch Bedienhilfen aktiv (TaskManagementComposeRows 315–352, ADR-034 45–47).
+- C. TaskManagementComposeDragTest 20–40 und DispatcherTest 13–39, 72–104 prüfen Geometrie, Schlüssel, Such- und Slotgrenzen getrennt. TaskManagementComposeInstrumentationTest 147–220 belegt Tausch und Randscrollen. Übereinstimmung von Markierung und Auftrag bei ungültigen Zielen bleibt offen.
+
+### V9 · Verwaltungsbefehle mit Room
+
+- A. TaskManagementFeatureRobolectricTest 236–244, 451–456, 778–781, 836–840 verwirft die von TaskDefinitions.create 43–48 gelieferte ID und liest pro Titel alle Aufgaben. Direkte IDs sparen Abfragen und die Annahme eindeutiger Titel.
+- B. Seit #645 ruft der Test die App-Befehle auf (63–75). architecture-map.md 159, 164 trifft Platzierung und Transfer, für Filter führt der Verweis ins Leere. TaskManagementUiStateTest 62–78, 175–198 prüft sie.
+- C. Trigger und RoomTrace belegen Rangkorrektur, Wiederholung und Rollback bis zur Buchung (148–215, 746–814), zusätzlich zu D5/D8. Beim Rangabbruch 199–205 genügt jede RuntimeException. Ein früher Fehler lässt den Rollback unbewiesen. Die Ursache wie in 759–760 prüfen.
+
+### V10 · Verwaltungsinteraktion
+
+- A. TaskManagementComposeHarnessActivity 22–41 baut den Katalog zweimal (TaskManagementComposeFixture 29–32) und ersetzt den ersten Zustand sofort. 63–90 führt Aktionen lokal nach, während TaskManagementViewModel 108–128 den gemeinsamen Listenbesitzer nutzt. Das kostet Aufbau und lässt Filterpfade auseinanderlaufen.
+- B. Fixture 20–35 speist DispatcherTest 15, Goldens 37–47 und Gerätefälle 96–122. Die Phasenkommentare (auch Harness 15) verdecken diese Mehrfachnutzung seit #466. all-tasks-characterization.md 3–16 nennt keinen Verwaltungsgestentest.
+- C. TaskManagementComposeInstrumentationTest 146–167, 169–220, 223–246 prüft echten Tauschauftrag, Randscrollen, Stopp und Bedienhilfen. Am Rand reicht „drop“, das TaskManagementComposeScreen 160–168 auch bei handled=false meldet. Der Auftrag kann dort ausbleiben. X13 1368–1460 prüft ViewModel und Room getrennt.
