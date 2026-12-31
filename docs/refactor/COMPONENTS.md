@@ -640,7 +640,7 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 
 - A. FlowChainUiModel 21–43 sammelt IDs in einem separaten Durchlauf und ermittelt verfügbare Schritte und früheste Frist erneut (FlowRunSummary 82–93). IDs im Hauptdurchlauf sammeln, run.available.isEmpty() und den ersten Schritt zur vorhandenen Mindestfrist nutzen (Wertgleichheit, erster Treffer bei Gleichstand). So entfällt die doppelte Auswahlregel bei korrektem Zeitpaar. XpVesselUiModel 37–51 formatiert den Faktor je Gefäß zweimal (RewardTextFormatter 17–23). Einmal für beide Beschriftungen erzeugen.
 - B. flow-sheet-chain-vessels.md 11–25, 30–34 und #373 erklären Modusvorrang, Zeitbasis und Warteauswahl passend zu FlowChainStripView 120–167 und XpVesselView 143–161, 263–287. Kein Änderungsbedarf.
-- C. FlowChainProjectionTest 10–70 schützt Beträge, Modi und Zeitgrenzen, bei READY aber nur vessel.ready. Den Kettenmodus deckt FlowChainStripViewTest 103–119 ab. FlowChainStripViewTest 71–85 prüft über Robolectric/Room die zweite Warte-ID, keine umgekehrte Fristfolge. Ein JVM-Fall mit früherem zweiten Ende und anderem Start erkennt falsche Zeitpaare ohne DB.
+- C. FlowChainProjectionTest 10–70 schützt Beträge, Modi und Zeitgrenzen, bei READY u. a. vessel.ready, aber nicht chain.mode. Den Kettenmodus deckt FlowChainStripViewTest 103–119 ab. FlowChainStripViewTest 71–85 prüft über Robolectric/Room die zweite Warte-ID, keine umgekehrte Fristfolge. Ein JVM-Fall mit früherem zweiten Ende und anderem Start erkennt falsche Zeitpaare ohne DB.
 
 ### Y7 · Aktionen und Ziele
 
@@ -682,7 +682,7 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 
 - A. inference.cpp 94–95, 143, 161–163 wirft bei Eingabe über 3.200 Tokens bzw. 896 Ausgabetokens ohne Ende denselben Typ IllegalArgumentException mit verschiedenen Meldungen. Nur generateSection wiederholt beide einmal mit mehr Text (FormInterpreter.kt 233–249, FormPrompt 76). Bei zu langer Eingabe erneut Tokenisierung. Kein Vorteil einer neuen Fehlerart bei unveränderter Wiederholung belegt. Verhalten erhalten.
 - B. docs/assistant.md 52 beschreibt den Zweck der Caches. Maßgeblich ist die abgerundete Präfixlänge (33–38, 98, 109–122), Hauptcache ab 1.025 rohen bzw. 1.024 gespeicherten Tokens. ce1f473e führte Fortschrittsmessung und Stillstandserkennung ein.
-- C. AssistantParityTest.kt 59–70 simuliert einmal Fehler → Erfolg. Mit beiden Originalmeldungen Aufrufzahl, Zusatz im zweiten Prompt und Rückfrage bei doppeltem Fehler ohne Modelllauf prüfen. BundledAssistantInstrumentationTest 14–40 prüft den Endwert 100. SignedAssistantProbe 42–66 wartet maximal 360 Sekunden auf den Vorschlag, 180 Sekunden ohne neuen sichtbaren Höchstwert unter 100 %.
+- C. AssistantParityTest.kt 59–70 simuliert einmal Fehler → Erfolg. Mit beiden Originalmeldungen Aufrufzahl, Zusatz im zweiten Prompt und Rückfrage bei doppeltem Fehler ohne Modelllauf prüfen (bei bestehender Vorschau als Ausnahme weitergegeben, FormInterpreter.kt 72–78). BundledAssistantInstrumentationTest 14–40 prüft den Endwert 100. SignedAssistantProbe 42–66 wartet maximal 360 Sekunden auf den Vorschlag, 180 Sekunden ohne neuen sichtbaren Höchstwert unter 100 %.
 
 ### B1 · Messaufbau
 
