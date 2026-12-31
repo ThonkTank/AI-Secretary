@@ -1655,3 +1655,33 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. TaskEditorConflictScreen 42–59 zeigt beide Fassungen über TaskEditorTextFormatter 83–110. „dd.MM.“ (strings.xml 310) macht bei gleichem Tag und Monat verschiedene Fristjahre ununterscheidbar, obwohl TaskDefinitionMerge 64–65 → TaskDefinition 115–120 das ganze Datum vergleicht. Eine Änderung der Anzeige bleibt ausgeklammert.
 - B. Seit bb8dc8e3 trennt TaskEditorConflict 30–49, 52–77 die neue Basis current von beiden zusammengeführten Varianten und der Teilwahl (EditorUiState 165–168). architecture-map.md 124–128 passt. stored enthält auch unstrittige eigene Änderungen (TaskDefinitionMerge 42–46).
 - C. TaskEditorWriteOwnershipTest 147–168 prüft unzulässige Kombinationen im Kern, PresentationStateRobolectricTest 832–870 Teilwahl und erneute Konkurrenz. TaskEditorComposeInstrumentationTest 45–62 zählt beim Titel nur den Speicherauftrag. Zwei sonst gleiche Fristen verschiedener Jahre im Formatter-Test 37–55 decken die Verwechslung ohne Gerät auf.
+
+### E11 · Editor-Texte
+
+- A. TaskEditorTextFormatter 58–64, 103–110 ordnet Einmal-Slots zweimal zu. time(draft) deckt im Zeitplankonflikt beide Fälle ab.
+- B. bb8dc8e3 ergänzte Konflikttexte für die Wahl laut architecture-map.md 126–128, 56740c3f die Kurzform fürs Blatt. SheetRows 112 und TaskEditorComposeSteps 115 verwenden verschiedene Metadaten (134–156).
+- C. TaskEditorTextFormatterRobolectricTest 37–67 prüft Zusammenfassung und Schritttexte, FlowProductEditorInstrumentationTest 117–121 Titel und Notiz. Ein vertauschter Slot in conflictValue bliebe dort unbemerkt. Kurzdatum der normalen Zusammenfassung bei E10 erhalten.
+
+### E12 · Aufgabenblatt
+
+- A. TaskWeek 53–60 zählt je Schritt und Tag die Auswahl, SheetWeek 87–93 berechnet sie für die Zellen erneut. Eine gemeinsame Tagesmaske je Zeile spart die zweite Kalenderprüfung.
+- B. 56740c3f bündelte Blatt und Rückblick. produktziele.md 40–49 trennt Vorschau und abgeschlossene Wochen. TaskEditorViewModel 119–131, 225–230, 251–260 lädt beim Öffnen und bei Wiederherstellung neu (E2).
+- C. TaskEditorSheetTest 103–139 prüft Termine, Phasen und Rückblickzahlen. Der Gerätetest prüft in 117 nur die Überschrift, TaskEditorComposeHarnessActivity 111 liefert keine Historie. Vertauschte Zeiträume in SheetHistory 22–25, 48–52 blieben grün.
+
+### E13 · Einzelner Schritt
+
+- A. StepEditorComposeHostView 60–61 und TodayStepDialogs 115–124 prüfen die Ziel-IDs nur bei Vollfeldern. Eine verspätete reine Notiz könnte den nächsten Notizentwurf treffen. Übergabe der vorhandenen ID ermöglicht dieselbe Prüfung. Statisches Risiko.
+- B. 91f4f83e vereinte Notiz und Bearbeitung, e4b137b9 ergänzte Anlage. ADR-040 24–30, 97–104 grenzt gemeinsamen Rahmen und Schreibumfang ab.
+- C. StepEditorHostRobolectricTest 104–185 schützt die Fensterfolge, StepNoteDialogInstrumentationTest 140–177 echte Eingabe und Wiederherstellung. StepQuickEditRobolectricTest 457–479 verwirft alte Feldereignisse nur für Vollentwürfe. Der entsprechende Notizwechsel ist am Besitzer prüfbar.
+
+### E14 · Zeilenumbruch
+
+- A. EditorFlowLayout 18–34, 37–50 wiederholt Umbruch und Zeilenhöhe beim Messen und Platzieren. Gemeinsame Berechnung hält beide Grenzen deckungsgleich.
+- B. f7f1b1c7 entfernte die früheren Editoraufrufe. Der Kommentar 8 verweist noch auf Editorchips, OptionsView 78, 145, 167 nutzt den Umbruch für drei Optionsgruppen.
+- C. OptionsViewTest 41–55 misst bei 320 dp, prüft Größe und performClick. Überlappungen oder abgeschnittene Zeilen erkennt erst ein Vergleich der Kindgrenzen im vorhandenen Aufbau.
+
+### E15 · Editorinteraktion
+
+- A. TaskEditorComposeInstrumentationTest 66–74, 217–222 wiederholt Speichern, Sperre und zweiten Druck. Gemeinsam prüfen spart Doppelpflege, der erste Fall durchläuft zusätzlich alle Seiten.
+- B. f7f1b1c7 schaltete auf Compose um. TaskEditorComposeHarnessActivity 36–38, 69–71, 87–112 nutzt Bundle und Effektzähler. Der Sitzungsadapter aus architecture-map.md 118–122 liegt außerhalb dieser Prüfung.
+- C. TaskEditorComposeTestFixtures 12–20 übernimmt DAILY aus EditorUiState 56–60. Beim Klick auf „täglich“ sendet TaskEditorComposePages 238–240 deshalb keine Aktion. InstrumentationTest 38–41 wäre selbst bei kaputtem Wechsel grün. Ein anderer Startwert macht denselben Gerätefall aussagekräftig.
