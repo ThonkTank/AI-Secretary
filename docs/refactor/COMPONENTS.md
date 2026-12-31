@@ -1070,7 +1070,7 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 
 ### A8 · Übergabe an Android
 
-- A. GitHubUpdateRepository 114–132 prüft vor der atomaren Freigabe und verwendet je Version denselben Dateinamen. Fehlt die Datei, überspringt SavedRequests 56–64 den Auftrag (OptionsRequestSavedStateAdapter 52–58). Sonst rekonstruiert der Adapter Metadaten und URL (75–81). VerifiedUpdate 18–23 prüft die Datei nur per isFile() vor READY (OptionsViewModel 100–112). UpdateInstaller 22–27 verlässt sich auf die Zuordnung zum Pfad. Bei Wiederverwendung des Pfads wäre die Identität des Inhalts offen. Keine Änderung der Freigaberegeln im Refactoring.
+- A. GitHubUpdateRepository 114–132 prüft vor der atomaren Freigabe und verwendet je Version denselben Dateinamen. OptionsRequestSavedStateAdapter 52–58, 75–81 rekonstruiert zuerst Metadaten und URL. VerifiedUpdate 18–23 prüft die Datei nur per isFile(). Fehlt sie, überspringt SavedRequests 56–64 den Auftrag, andernfalls folgt READY (OptionsViewModel 100–112). UpdateInstaller 22–27 verlässt sich auf die Zuordnung zum Pfad. Bei Wiederverwendung des Pfads wäre die Identität des Inhalts offen. Keine Änderung der Freigaberegeln im Refactoring.
 - B. Schon in ad5fba87 trennt UpdateInstaller die Intent-Erzeugung vom Start. 3494c6c1 verschiebt ihn nach infrastructure (heute AndroidUpdatePlatform 33–74, OptionsRequestHost 65–81). fc69e5d8 macht den Einstellungsstart quittierbar, die Freigabe prüft der Host erst bei Rückkehr (UpdatePlatform 9–10, Host 32–35). ADR-009 31–42 und ADR-023 30–36 benennen die Annahme unveränderter Cache-Inhalte beim Restore nicht ausdrücklich. #545 berührt UpdatePlatform.
 - C. VerifiedUpdateTest 21–35 und OptionsViewModelTest 170–189, 492–503 verwenden leere Dateien und belegen keine Inhaltsbindung. UpdateInstallerRobolectricTest 25–51 prüft auf API 26/35 Aktion, Schema, MIME, Leseflag und Einstellungen. Eine Datei außerhalb updates/ als negative Gegenprobe würde die Begrenzung aus update_file_paths.xml 3 schützen (Manifest 51–59).
 
@@ -1091,3 +1091,21 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. WidgetUpdateCoordinator 238–242 projiziert je Instanz. WidgetPresenter 77–85, 99 bildet immer Fortschritt und berechnet aus der Listenlänge die Anzahl ausgeblendeter Schritte einschließlich erledigter, WidgetUiModel 54–55 kopiert beide Listen erneut. WidgetRemoteViewsFactory 73–104 liest Fortschritt nur für SMALL und Rest nur für WIDE. Gemeinsame Dreiergrenze und nur benötigte Werte aus der unveränderlichen W2-Liste (WidgetTaskUiModel 30) sparen Doppelarbeit.
 - B. 70221ff6 erklärt die gemeinsame Startauswahl je Zyklus (Presenter 27–31, 119–130). produktziele.md 28 verspricht „später setzen“. TaskActionHandler 26–29, 48–55 verarbeitet LATER, WidgetUiModel 13 und Factory 149–196 bieten keinen Auslöser. Umfang offen, Änderungen daran ausklammern.
 - C. WidgetPresenterTest 39–132 schützt Größen, Leere, Bestätigung und Zeitumstellung. StepFlowRuntimeRobolectricTest 76–87 prüft nur W2-Flags. Ein Klicktest im WIDE-Layout in WidgetRemoteViewsFactoryTest analog 159–177 könnte OPEN_APP für Flow-Aktion und Schritt gegen versehentliche Schreibbroadcasts absichern (Presenter 90–94, Factory 141–142, 158).
+
+### Z1 · Sitzung und Uhr
+
+- A. TimerSession 45–62 hält Pausensperre und Frist für RoomSetRest 28–31 und TimerManager 55–76, 343–354 zentral. observed() 80–82 kopiert auch bei bereits bestätigtem Abschluss. Bei Wiederholung dieselbe Instanz zurückzugeben spart über Z2 einen Schreibzugriff und die Veröffentlichung.
+- B. Seit 7528b608 gilt im selben Boot die Laufzeit, nach Bootwechsel oder bei Altzeilen einmalig die Uhrzeit. Architekturkarte 62–69 könnte auf TimerSession 54–62 und TimerClock 4–15 verweisen, um fehlenden gespeicherten Bootzähler von unbekanntem aktuellem Boot zu unterscheiden. AndroidTimerClock 15–25 speichert nur erfolgreiche Abfragen.
+- C. TimerSessionTest 13–35 prüft Pause, Fortsetzen und erste Bestätigung. TaskWritePathTest 626–692, 839–869 schützt Uhrzeitsprünge und Aufschub, CurrentUpgradeSmokeRoomTest 812–859 Altzeilen. Ein zweites observed() mit assertSame erkennt die überflüssige Kopie im JVM-Test. Für die Auswirkung auf Room siehe Z2.
+
+### Z2 · Timerstart und Zustandswechsel
+
+- A. Beim erneuten Bestätigen führt die Kopie aus Z1 über TimerSessionTransitions 63–65, 103–105 zu erneutem Speichern und Veröffentlichen (TimerManager 304–314). FocusStepRowView 329–336 filtert schon lokal. Häufigkeit unbekannt.
+- B. 509d5d53 erklärt den gemeinsamen Starter 28–46 für RoomSetRest 34–41 und TimerSessionTransitions 35–37. ADR-041 19–39 und architecture-map.md 62–70 passen zur atomaren Wiederherstellung seit 1274834a. Die Transaktionsgrenzen erhalten.
+- C. TodayActionIntegrationRobolectricTest 345–420 schützt Ersatz und Rollback. TaskWritePathTest 342–346 wiederholt den Alarm, bestätigt aber nur einmal. Vor einer zweiten Bestätigung den vorhandenen no_rewrite-Trigger aus 650–652 einsetzen. So fällt ein unnötiges REPLACE (TimerSessionDao 13) ohne weiteren DB-Aufbau auf.
+
+### Z3 · Timerspeicher
+
+- A. RoomTimerSessionStore 28, 64, 70 und RoomTransactionRunner 95 wandeln denselben festen Marker (TaskResumption 9) bei jeder Abfrage in Text um. Eine gemeinsame Stringkonstante bei TimerSessionDao 18–24 spart die Wiederholung. Bindungsreserve im Runner 45–46 erhalten.
+- B. Seit 1274834a liefert Checked (TimerSessionStore 12–24) Sitzung und Gültigkeit zusammen. architecture-map.md 62–70 passt zu TimerSessionTransitions 39–45, 84–95. Ungültige Zeilen werden für den Alarmabgleich nach Commit benötigt. RoomSetRest 28–40 nutzt den Speicher innerhalb der Satztransaktion.
+- C. TaskWritePathTest 219–238 zählt beim Wiederanlauf eine Abfrage. 485–500 prüft beim Einzelalarm nur das Ergebnis. Dort ohne voriges reconcile den vorhandenen Trace um finishIfDue legen und eine gemeinsame Leseabfrage auf Sitzung und Schritt erwarten. So fiele eine getrennte Gültigkeitsabfrage ohne weiteren Room-Aufbau auf.
