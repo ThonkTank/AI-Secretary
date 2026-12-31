@@ -1787,3 +1787,21 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. TodayRequest 89–96 bündelt Menüs nach taskId. PendingRequests 30–34 verwirft so das zweite Menü einer anderen Ausführung derselben Aufgabe. TodayDialogHost 82–99 ermittelt Gesten jedoch je item.key(). Derselbe Zielschlüssel beim Einreihen würde diese Aktionen trennen. Gleichzeitige Menüeingaben über die Oberfläche nicht belegt.
 - B. Seit 75fdaf62 liest der Host Gesten über den Ausführungsschlüssel. TodayRequestSavedStateAdapter 50–70 erklärt den Ausschluss alter untypisierter Menüs. Der Rückfall auf Vorkommen für andere Anfragen bleibt davon getrennt.
 - C. TodayRequestSavedStateAdapterTest 75–93 speichert Listen direkt, PresentationStateRobolectricTest 1194–1207 öffnet zweimal dasselbe Ziel. Im JVM-Test zwei Menüs derselben Aufgabe für verschiedene Vorkommen und ein Duplikat über enqueue schicken. Derzeit bleibt nur das erste Ziel.
+
+### Q4 · Dashboard und Beobachter
+
+- A. DashboardRenderer 130–169 wählt mit if/else höchstens eine sichtbare Liste. Ein einzelnes Ziel spart ArrayList, Schleife, Staffelung und Restzähler. Die Sicherung gegen den zweiten Abschluss bei Abbruch und Ende bleibt nötig.
+- B. Seit 1ce8a8cf bleibt Compose für Heute auf DEBUG, Testpaket und Extra begrenzt (MainActivity 139–142, architecture-map.md 74–78). FlowRunsActivity 28–42 erklärt die zwei Brücken. LegacyStateFlowBinder 11–12 beobachtet Zustand über LiveData, LifecycleFlowBinder 18–22 sammelt Signale ab STARTED.
+- C. UiComponentRobolectricTest 207–244 prüft nach Abbruch und Ende denselben Editor und Entwurf. Die Zahl der finished-Aufrufe und die Rücksetzung von Alpha, Drehung und Verschiebung bleiben offen. DashboardCharacterizationTest 244–319 zählt bei 1.200 Zeilen und zehn Ticks die View-Projektionen.
+
+### Q5 · Compose-Listenvorschau
+
+- A. TodayComposeScreen 88–102, 131–195 pflegt Schlüssel und Reihenfolge für Leerstand, verborgene und erledigte Aufgaben zweimal. Ein reiner loading-Wechsel baut die Schlüsselliste neu auf, obwohl die Schlüssel gleich bleiben. Gemeinsame Schlüssel und stabile Eingaben sparen Kopien und verhindern abweichende Sprungziele.
+- B. 1ce8a8cf und c3438959 erklären Kalenderblatt und Positionsvergleich. Die Historie beginnt eingeklappt (produktziele.md 14). Die Vorschau speichert die Öffnung je Umfang (TodayComposeHostView 69–73, TodayComposeScreen 85–86), DashboardRenderer 314–318 klappt bei Wechsel zu. Gewünschtes Verhalten bei Rückkehr offen.
+- C. TodayComposeHostRobolectricTest 69–81, 166–198 prüft Terminduplikate und Undo-Typ. TaskListViewportTest 139–155 prüft Rückkehr zu einer Vorlage auf 3 px. Ein Hostfall mit geöffneter Historie, Umfangwechsel und eingefügtem Termin würde Anker und genaue Undo-ID zusammen prüfen.
+
+### Q6 · Ziehen in der Vorschau
+
+- A. TodayTaskDrag 369–379 ruft auch beim Loslassen move und sofort drop auf. Beide berechnen bei Bewegung das Ziel (184–216, 330–334) samt Gruppenfiltern (219–238). Ein Abgleich mit der letzten Zeigerhöhe spart den zweiten Durchlauf. Beim Randscrollen 107–110 bleibt er nötig.
+- B. c3438959 prüft beide Listen. Die Darstellung besitzt Gesten (architecture-map.md 77–78). Bei gleichem Umfang und Sortiermodus bricht die Vorschau bei geänderter Zeilenschlüsselfolge ab (TodayTaskDrag 61–67, 124–135), die View prüft beim Binden nur Quelle und Ziel (TaskRowDrag 49–68). Gewünschte Reaktion bei weiterhin gültigem Paar offen.
+- C. TaskDragGroupBoundsTest 39–87 prüft Einfügung, Gruppenmitte und Auftrag. TodayProductInteractionScenario 343–366 belegt Randscrollen und Speicherung nach Neuanlage. Eine Umsortierung gleich vieler Zeilen während des Haltens mit gültigem Paar und anschließendem Loslassen würde einen ungewollten Auftrag aufdecken.
