@@ -365,7 +365,7 @@ Hier M = main/J/presentation/management, C = main/K/presentation/management, T =
 - F3 (1) `main/J/MainActivity`. Lifecycle, Intents und Bildschirmzustände → Rendering, Dialoge, Berechtigungsrückgaben. F4/F5/F11, Heute, Verwaltung, Editor, Assistent.
 - F4 (6) `main/J/{FooterNavigationView,NavigationDestination} main/J/presentation/shell/ main/K/presentation/shell/`. Tab, gespeichertes Ziel, Zeit und Thema → Navigation, Palette, Editorziel. F3/F5/F7/F8.
 - F5 (3) `main/J/presentation/navigation/`. Ziel mit Aufgaben- oder Schritt-ID oder Neuanlage → Editoraktion bzw. Erstellungswahl. F3/F4, Editor, FlowSetupActivity.
-- F6 (3) `main/J/presentation/{HostRequest,PendingRequests,SavedRequests}`. Auftrag, Quittung oder Wiederherstellung → deduplizierte Warteschlange und gespeicherte IDs. F11, Editor, Verwaltung.
+- F6 (3) `main/J/presentation/{HostRequest,PendingRequests,SavedRequests}`. Auftrag, Quittung oder Wiederherstellung → Warteschlange mit Bündelung beim Einreihen und gespeicherte IDs. F11, Q3, Editor, Verwaltung.
 - F7 (5) `main/K/presentation/observable/{PresentationInvalidationSource,DashboardInvalidationRouting,OptionsInvalidationRouting}.kt test/K/presentation/observable/{PresentationInvalidationSourceTest,DashboardInvalidationRoutingTest}.kt`. Room, Kalender, Einstellungen, Uhr oder Widget-Host → zielabhängige Ereignisse. S14/S15, F4/F8/F10/F14, Katalog, Abläufe.
 - F8 (4) `main/K/presentation/observable/{DayRefresh,LatestReadPipeline}.kt test/K/presentation/observable/{DayRefreshTest,LatestReadPipelineTest}.kt`. Ereignisse → gebündelter Lesebedarf, abgeschlossene Vorbereitung, jüngstes Ergebnis oder Fehler. F2/F7, Heute, F14.
 - F9 (4) `main/J/OptionsView main/J/presentation/options/{OptionsAction,OptionsActionSink} test/J/OptionsViewTest`. Zustand und Eingaben → sichtbare Werte und Aktionen. DashboardRenderer, F10.
@@ -1541,3 +1541,15 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. DayRefresh 14–18 erzeugt bei jeder Zusammenfassung ein Objekt (LatestReadPipeline 46–51). Deckt next alle bisherigen Bedarfe, ist es bereits das Ergebnis einschließlich seiner Uhr. Bei 1.000 vor der Entnahme gebündelten gleichen DB-Signalen entfallen rechnerisch 999 Objekte.
 - B. 380212a5 bündelt je Leser bis zur Entnahme beim Vorbereiten (DayRefresh 41–53, LatestReadPipeline 41–50, 67–78). architecture-map.md 97–101 erklärt den Abbruch. Ein Verweis auf diese Grenze unterscheidet wartende von laufender Arbeit bei Heute und Widget (TodayViewModel 170–172, WidgetUpdateCoordinator 192–200).
 - C. DayRefreshTest 23–35, 51–56 gibt auch dem letzten DB-Signal eine Uhr. Reale DB-Meldungen haben keine (PresentationInvalidationSource 121–126). CLOCK → DATABASE für Heute mit Uhr null und beiden Bedarfen prüfen. Sonst bleibt der Rückgriff auf den alten Zeitpunkt statt currentDate unentdeckt (TodayContentReader 40–43).
+
+### F9 · Optionsansicht und Eingaben
+
+- A. OptionsView 212–233, 288–299 färbt Auswahl und Rand dreimal gleich. Eine gemeinsame Methode spart die Kopien. Nur die Fokusgrenze setzt zusätzlich setSelected (227).
+- B. 3718e38c führte OptionsActionSink 3–6 ein. DashboardRenderer 120–121, 226 und MainActivity 136 verbinden auch die Laufübersicht der Verwaltung mit demselben Eingang (ADR-023 17–20). Getrennte Eingänge würden den Vertrag doppeln.
+- C. OptionsViewTest 33–83 prüft Fokuswahl und zwei Klicks ab derselben Pause. Im selben Robolectric-Aufbau eine abweichende Komboregel binden und nach jedem Einzelklick auch die unveränderten Felder der Aktion prüfen. Das trennt vertauschte Regler vom fehlenden Rückweg in S15.
+
+### F10 · Optionszustand und Updateablauf
+
+- A. OptionsViewModel 99–116, 328–339 zerlegt DisplayPreferences 7–10 in vier Werte, die OptionsScreenState 60–88 bei jedem Wechsel weiterreicht. Das unveränderliche Objekt zusammenhalten spart wiederholte Feldübergaben. Die Palette braucht zusätzlich die Uhrzeit.
+- B. b3fa628a ergänzte die Kombo in allen Kopien. Seit e4166c02 behält OptionsScreenState 57 die Warteschlange über PendingRequests 16–18 bei. OptionsViewModel 392–395 speichert so nur geänderte Aufträge (ADR-023 30–33).
+- C. OptionsViewModelTest 384–395, 526–529 klickt erst nach synchronem Download erneut. Mit dem vorhandenen QueuedUpdateExecutor 531–546 während DOWNLOADING erneut klicken und anschließend genau einen Download und Installationsauftrag prüfen. 412–425 prüft die verspätete Rückgabe von check() nach onCleared().
