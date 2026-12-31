@@ -203,3 +203,36 @@ T/ steht für test, sonst main.
 - A8 (5) `application/VerifiedUpdate`, `infrastructure/UpdateInstaller`, `presentation/UpdatePlatform`, `T/application/VerifiedUpdateTest`, `T/infrastructure/UpdateInstallerRobolectricTest`. APK und Berechtigungsstatus → FileProvider-URI, Installer-, Einstellungs- oder Release-Intent. A3, A7, AndroidUpdatePlatform, OptionsRequestHost, OptionsRequestSavedStateAdapter, Manifest und xml/update_file_paths.xml.
 
 **K-A Update.** MainActivity 191 → automatische Prüfung A1/A2 oder OptionsView 192–193 → manuelle Aktion. OptionsViewModel 206–270 → A3 mit A4–A6 (GitHubUpdateRepository 78–171, auch forest-offline-) → A7. Verschieben → A2, Annehmen → A3 → A8. OptionsRequestHost 32–80 → ggf. Einstellungen → MainActivity 102–104 → Berechtigung erneut prüfen → bei Freigabe Installationsanfrage neu einreihen (OptionsViewModel 279–287). Installerstart quittiert die Übergabe. Automatische Prüffehler bleiben ohne Fehlerdialog (OptionsViewModel 319–325). Rückweg über OptionsScreenState und MainActivity 383–387, Wiederherstellung über OptionsRequestSavedStateAdapter 40–57. Persistenz über SharedPreferences und Cache, kein Room-Zugriff.
+
+### W · app/src/{main,test}/J/widget/ (9)
+
+T/ steht für test, sonst main.
+
+- W1 (3) `WidgetContentReader T/WidgetContentReaderTest T/WidgetCalendarRecoveryTest`. Datum, Aktualisierungssignal und Uhrzeit → bei Bedarf Tag vorbereiten, Fokus samt Frist neu lesen und über W2 zwischenspeichern, je Ladezyklus Kalender mit Palette und Zeitpunkt an W3 geben. DayRefresh, CurrentDayPreparation, LoadDashboard.focus und CalendarRepository.
+- W2 (4) `WidgetDashboardMapper Widget{Dashboard,Task,Step}UiModel`. TodayAgenda.Focus und Texte → Leerzustand oder Aufgabe mit IDs, Schritten, Aktionsbeschriftung, App-Pflicht für Flows und Folgetitel. W1, W3, StepTextFormatter und WidgetDashboardMapperTest im Stammpaket.
+- W3 (2) `WidgetPresenter WidgetUiModel`. DayRefresh, Modus, W1/W2 und Größe → gemeinsamer CycleData mit nächstem Termin, je Größe Leerzustand oder Fokus mit Fortschritt, Schritten, Termin, Folgetitel und Aktionsziel. WidgetUpdateCoordinator, WidgetSizeClassifier, DayPalette, WidgetRemoteViewsFactory und WidgetPresenterTest im Stammpaket.
+
+**K-W Aktualisieren und antippen.** TaskWidgetProvider bzw. PresentationInvalidationSource.widgetChanges → WidgetUpdateCoordinator → W3 prepare/load → W1 → ggf. CurrentDayPreparation.prepareDate mit Schreibvorgängen und Weckplanung → LoadDashboard.focus über U12 und Room → W2 → mit Kalender zurück an W3 present → WidgetRemoteViewsFactory → AppWidgetManager. Tippen öffnet MainActivity für App, Editor oder Abschlussbestätigung. Erledigen und Schrittwechsel → TaskActionReceiver → TaskActionHandler → TodayUseCases → Room und Tagesvorbereitung → relevante DB-Änderung zurück zur Widget-Beobachtung. LATER hat in der Factory keinen Auslöser.
+
+### Z · app/src/main/J/timer/ (14)
+
+- Z1 (3) `TimerSession TimerClock AndroidTimerClock`. Sitzung, Bootzähler, Laufzeit und Uhrzeit → Restzeit, Pausensperre und Neustartzustand für Z2–Z4 und RoomSetRest.
+- Z2 (2) `TimerSessionStarter TimerSessionTransitions`. Schritt, Art, Sekunden bzw. Befehl, ID und Zielzeit → Sitzung anlegen/ersetzen, ändern, löschen, veralteten Befehl ignorieren oder Wiederherstellung vertagen. Z1, Z3, Z4 und RoomSetRest.
+- Z3 (2) `TimerSessionStore RoomTimerSessionStore`. Schritt, Besitzer, ID oder Sitzung ↔ Room-Transaktion, timer_sessions und Schrittgültigkeit. Z2, AppDatabase, TimerSessionDao, TimerSessionEntity, RoomSetRest und RoomTransactionRunner.
+- Z4 (1) `TimerManager`. Bedienung, Sekundentakt, Commit, Alarm oder Wiederanlauf → Z2, Cache, Alarm-/Meldeaufträge und Snapshot mit Sperren und Berechtigungen. Z1, Z5, Z6, TodayViewModel, MainActivity, RoomTransactionRunner und AppContainer.
+- Z5 (4) `TimerScheduler AndroidTimerScheduler TimerAlarmReceiver TimerBootReceiver`. Sitzung → exakter oder ungenauer Weckalarm bzw. Storno. Alarm mit ID und Zielzeit → finishIfDue, Boot/App-Update → reconcile. Z4, Z6, Manifest, DiagnosticBootstrap und AutoSecretaryApplication.
+- Z6 (2) `TimerPlatform TimerNotificationPublisher`. Auftrag und Sitzung → Z5, Berechtigungsstatus, Meldung für Dauer/Satzpause oder Storno, Tipp → MainActivity. Z4, AppLogger und Ressourcen.
+
+**K-Z1 Dauer.** FocusStepRowView oder StepRowPrototype → TodayAction → TodayViewModel → Z4 → Z2/Z1 → Z3 → nach Commit Z4 → Alarmplanung der jeweiligen Umgebung und Snapshot → jeweilige Darstellung → bei Abschluss ObserveTimer → Z4/Z2/Z3. K-B nutzt für beide Renderer eine eigene Room-DB und PrototypeTimerScheduler (CardPrototypeSession 97–107, 153–156).
+
+**K-Z2 Satzpause.** RoomSetRest → Z2/Z3 in der Satztransaktion → RoomTransactionRunner prüft liveSessionIds und löscht ungültige Sitzungen → nach Commit Z4 executionCommitted → entfernte Alarme/Meldungen räumen, neue IDs erneut prüfen → Snapshot mit Pausensperre.
+
+**K-Z3 Wiederanlauf.** Z5 oder Z4-Takt → finishIfDue, Boot/Update oder MainActivity → reconcile → Z2/Z1/Z3 → Z4 → Alarm erneuern, Abschluss melden oder Wiederherstellung vertagen → Snapshot. MainActivity.onResume (183–192) ruft TimerManager.refreshCapabilities (272–289) auf, der ausstehende Wiederherstellungen und fehlgeschlagene Alarmplanungen erneut versucht.
+
+### C · app/src/main/J/ Kalender und Protokollierung (7)
+
+- C1 (3) `calendar/Calendar{DayWindow,Policy,PolicyProvider}`. Datum, Zone und Auswahl → lokaler Tagesbeginn bis zum nächsten exklusiv, ALL_VISIBLE oder GOOGLE_ONLY. UiPreferences.calendarPolicy → AppContainer → CalendarRepository.currentDay/query.
+- C2 (2) `calendar/Calendar{DataSource,Result}`. loadToday, veröffentlichtes Ergebnis oder Beobachter → unveränderliche CalendarEventSnapshot-Liste oder PermissionMissing, ProviderUnavailable bzw. Error, Gültigkeitsantwort oder kündbares Abo. CalendarRepository, CalendarInvalidationSource, TodayContentReader, OptionsViewModel und W1.
+- C3 (2) `infrastructure/{AppLogger,AndroidAppLogger}`. Tag, Text und ggf. Ausnahme → Android Log.i/e. AutoSecretaryApplication → AppContainer, CalendarRepository, UiPreferences, TodayViewModel und WidgetUpdateCoordinator.
+
+**K-C Kalenderzugriff.** OptionsView → OptionsViewModel → MainActivity (Berechtigung/App-Einstellungen) → geänderter Status → CalendarInvalidationSource.materializeExternalChange. Provideränderung → CalendarRepository.invalidate leert Cache und meldet über C2 an dieselbe Quelle. PresentationInvalidationSource bündelt auch Richtlinienänderungen → erneutes Lesen. CalendarRepository prüft Tag, Zone, Richtlinie und Recht → Cache oder lesender Zugriff auf CalendarContract.Instances mit C1 → C2 → Heute (withCalendar), Optionen (CalendarUiState), Widget (nextCalendar je Ladezyklus, Anzeige nur mit Fokus bei TALL/LARGE). Abgefangene Ausnahmen in CalendarRepository.query → C3 → Android-Log und C2-Status zurück. Ein null-Cursor ergibt ProviderUnavailable ohne Log. Kein Room-Schreibzugriff im Kalenderpfad.
