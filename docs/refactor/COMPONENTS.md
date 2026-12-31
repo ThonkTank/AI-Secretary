@@ -1733,3 +1733,27 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. FlowTileInteraction 52, 57 → 34–35 berechnet beim Kantenziehen dieselben Spannen zweimal. Vorhandene Spannen weiterzugeben spart je Bewegung einen Layoutlauf.
 - B. f65f04cd erklärt den Bezug zum Aufsetzpunkt (164–167). Seit 7a677c7e löst die Zweigmitte JOIN aus (98–103). Der Testname in FlowTileInteractionTest 44 behauptet einen expliziten Modus entgegen 45–47 und ADR-036 40–41.
 - C. Bei vier gleich breiten benachbarten Starts A–D und separater Quelle S haben B+C und A–D dieselbe Zielmitte. 76–86, 106–114 bevorzugt bei Gleichstand die zuerst erzeugten vier. Test 26–42 hat nur ein Ziel und erkennt diese Mehrdeutigkeit nicht.
+
+### I7 · Ablaufzustand
+
+- A. FlowTileEditorScreen 102 → FlowSetupActivity 50–51 → FlowEditorViewModel 253–257, 270–271 prüft bei „Fertig“ zweimal auf dem UI-Thread. I10 prüft im Worker erneut. Eine UI-Prüfung spart je Bindung einen Erreichbarkeitstest (FlowEditorDraft 159–184). Harness 52 zählt nur Speicheraufrufe.
+- B. 3edab9a8 und ADR-036 74–84 erklären den Wiederanlauf. architecture-map.md 172 verweist passend auf den Persistenztest.
+- C. FlowEditorViewModelTest 121–203 schützt Rohwerte und Undo. FlowEditorPersistenceViewModelTest 44–80 simuliert Abbruch vor der Bestätigung. Der Rückweg mit bereits gesicherter savedTaskId ohne erneutes Laden oder Speichern (ViewModel 87–91) bleibt dort ungeprüft.
+
+### I8 · Gespeicherte Ablaufsitzung
+
+- A. FlowEditorViewModel 370–374 und FlowEditorSessionStore 49–53 kopieren die Historie pro Eingabe zweimal, bevor EditorCheckpointWriter 22–29 Aufträge zusammenfasst. Die Kopie am Store genügt für bis zu 100 Einträge.
+- B. Seit 3edab9a8 trennt die Sitzung Kopf und Struktur. ADR-036 74–80 entspricht dem Dateiformat und grenzt die entfallene Inline-Übernahme ab.
+- C. FlowEditorHostRestorationTest 29–88 prüft 105 Änderungen und 100 Undo-Schritte unter API 26/35. FlowEditorSessionStoreTest 172–189, 239–269, 317–348 schützt Kopie, Schreibfehler und Besitzerwechsel. Abbruch nach Revisionsschreiben vor Kopfwechsel bleibt offen. Beim Wiederöffnen kennt stored nur referenzierte Dateien, verwaiste Revisionen bleiben bis zum Verwerfen (Store 64–86, 117–131).
+
+### I9 · Sitzungsformat
+
+- A. FlowSessionCodec 56–59 und TaskEditorSessionStore 75–78 lesen denselben Headeraufbau samt Versionszähler. Gemeinsames Lesen in EditorSessionCodec 42–44 spart doppelte Formatpflege. Die Fachformate unterscheiden sich.
+- B. 1c566d94 brachte sechs, 832ce235 sieben weitere v1-Köpfe. FlowEditorSessionStoreTest 211–216 beschreibt die Herkunft korrekt. Alle 13 Köpfe dekodiert, zusammen 169.346 Bytes, FLSH v1, CRC32 und Dateiende jeweils gültig.
+- C. StoreTest 75–170 prüft auch drei absichtlich unbekannte Werte sowie 81.001 UTF-16-Codeeinheiten mit offenem Surrogat. Die .draft-Dateien erzeugt der aktuelle Codec (218–227). Gleichzeitige inkompatible Änderungen an Strukturleser und -schreiber (FlowSessionCodec 143–149) fallen so nicht auf.
+
+### I10 · Anbindung an Fachbefehle
+
+- A. FlowEditorGateway 3–6 und UseCaseFlowEditorGateway 13–18 trennen blockierende Aufrufe, ID-Konvertierung und Testersatz ohne eigenen Zustand. Keine weitere Schicht erforderlich.
+- B. Beide Dateien seit 06cd96b8 unverändert. architecture-map.md 171–172 nennt die fachlichen Endpunkte, FlowSetupActivity 25–32 verbindet sie.
+- C. FlowProductEditorInstrumentationTest 140–191, 195–245 prüft Anlegen und Bearbeiten über Room. Wiederholung prüft der ViewModel-Test 52–79, 220–237 mit Ersatz, FlowGraphEditorPersistenceTest 410–420 direkt am Use Case. Ein im Adapter verlorener Schlüssel bliebe dabei unentdeckt.
