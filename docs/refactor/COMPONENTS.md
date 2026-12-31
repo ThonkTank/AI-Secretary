@@ -2001,8 +2001,8 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 ### X6 · Koordinaten aus Compose
 
 - A. ComposeGrainBridge 336–352 löst beim Layout sofort und nochmals per post auf. Der Gleichheitsvergleich folgt erst nach den Koordinaten- und Maskenberechnungen (234–273). Bei unverändertem Stand kostet die zweite Auflösung Arbeit, bei später Platzierung ist sie relevant.
-- B. f09d7645 und tagesliste-compose.md 21, 27 erklären den nativen Streifen. TaskCardPrototype 102–111 übergibt auch bei offenen Details false für expanded.
-- C. ComposeGrainBridgeRobolectricTest 74–179 prüft Clipping, Größenwechsel und Buildzahl, aber keinen verschobenen NativeGrainStrip 133–147. TodayComposeHostRobolectricTest 124–155 prüft dort Sammeln.
+- B. f09d7645 und tagesliste-compose.md 21 erklären den nativen Streifen. Zeile 27 nennt Ringpositionen nach Größenwechsel und Zuklappen. TaskCardPrototype 102–111 übergibt auch bei offenen Details false für expanded.
+- C. ComposeGrainBridgeRobolectricTest 74–179 prüft Clipping, Größenwechsel und Buildzahl. 104–130 prüft Maße, Sichtbarkeit und Ankerzahl. Ankerpositionen und ein verschobener NativeGrainStrip 133–147 bleiben dort offen. TodayComposeHostRobolectricTest 124–155 prüft dort Sammeln.
 
 ### X7 · Maserung berechnen
 
@@ -2019,7 +2019,7 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 ### X9 · Referenzbilder der Maserung
 
 - A. WoodGrainGoldenRobolectricTest 101–112 scannt alle Pixel vor dem exakten Vergleich in GoldenAssertions 129–157. Scheitert die Farbprobe, fehlt der Differenzbericht. Ein gemeinsamer Durchlauf spart die zweite Auswertung und erhält die Diagnose.
-- B. 14caa39d, 54de4527 und golden-risks.tsv 66–68 belegen drei unterschiedliche Zusammenläufe und die gemeinsame Bildprüfung.
+- B. 14caa39d führte die drei Fälle aus golden-risks.tsv 66–68 samt GoldenAssertions.compare ein, ae68a2a3 änderte alle drei PNGs, 54de4527 stellte die gemeinsame Diagnose um.
 - C. PNGs vollständig dekodiert, jeweils 720 px breit, Höhen 1470/680/820, Farbtreffer 87.753/34.551/79.592 in Registerreihenfolge. Der Test prüft SDK 35, xhdpi, hell, ohne Textmasken (31–65). Masken separat in FocusRenderingGoldenRobolectricTest 42–78.
 
 ### X10 · Startbildschirm und Vorschauen
