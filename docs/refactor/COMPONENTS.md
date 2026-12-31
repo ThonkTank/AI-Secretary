@@ -1895,3 +1895,27 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. AgentTaskIntegrationRobolectricTest 233–243, 311–313 lädt den gesamten Katalog zweimal für die beiden Fingerabdrücke. Beide vor der externen Änderung an Aufgabe zwei aus demselben Bestand nehmen. Das spart drei Mengenabfragen (LoadTaskCatalog 31–32) und bildet einen Vorschlag ab.
 - B. Der Testname staleOperationRollsBackEveryOperation (233) vermischt Vorprüfung und Rollback. 118797c5 ersetzte die Schreibschleife durch TaskDefinitions.apply. Die Prüfung auf STALE blieb davor (ApplyAgentTaskChangeSet 49–73). Erst 251–264 erzwingt einen Abbruch beim Schreiben des Belegs. Getrennte Bezeichnungen erleichtern die Fehlersuche (teststrategie.md 93–95).
 - C. 91–116 prüft IDs und Ränge in Reihenfolge, 181–201 nur das Vorkommen der Titel. In der bereits geladenen Liste zusätzlich „Bleibt, Erste, Zweite“ erwarten. So fällt ein Tausch der zwei sonst gleichen Neuanlagen trotz passender IDs und Ränge auf (TaskDefinitions 140–149).
+
+### X1 · Tagespalette und Gestaltung
+
+- A. DayPalette 67–77 wiederholt alle acht Minutenwerte aus DayPaletteAnchor 5–12, die DayPaletteInterpolator 7–23 nutzt. Gemeinsame Grenzen verhindern Drift zwischen Gruß und Farbe.
+- B. 0e22ce98 erklärt die Kompatibilitätsfelder (DayPalette 16–60), AppAppearance 31 liefert die Palette wie in architecture-map.md 199 beschrieben.
+- C. DesignSystemTest 19–45 prüft Ankerwerte direkt ohne Uhrzeit und vier Paare viertelstündlich, DayPaletteTest 21–31 die Grüße. Verschobene Farbgrenzen können grün bleiben. Kontrast siehe X4.
+
+### X2 · Waldhintergrund
+
+- A. ForestArtworkRenderer 32–34, 75–81, 137–139 parst selbst fürs Journal 23 Vektorpfade (ForestPathData 7–9, 10+8+5), obwohl der Bitmapzweig vorher zurückkehrt. Nur für Vektoren nötig.
+- B. 1c68bda4 ergänzte den Bitmapzweig. Kommentar 19 verwischt MainActivity 226 → forJournal und WidgetForestCache 38 → Vektoren.
+- C. ForestGoldenRobolectricTest 39–53 prüft acht statische Vektoranker 180 × 320, Journal separat (HomescreenGoldenRobolectricTest 54–61, HomescreenPreviewActivity 59–63). ForestBackdropLifecycleTest 25–48 deckt An- und Abhängen und deaktivierte Animationen, keinen Sichtbarkeitswechsel (ForestBackdropView 46–49).
+
+### X3 · Rollen und Layout
+
+- A. AccessibilityRoles 25–42 erweitert nur Knotengrenzen. RepStepperView 54–62, 95 setzt echte 44 dp selbst. Getrennte Begriffe vermeiden falsche Touch-Zusagen. Die Bedingung in UiStyle 33 ist bei minSdk 26 (app/build.gradle.kts 66) immer wahr.
+- B. 32af9e7c entfernte frühere Touch-Helfer. AccessibilityLayoutMatrixRobolectricTest 54–64 nennt Inline-Editor, rendert Dashboard und Fokus. FocusTaskView im Testbaum 14–46 ist nur Host der echten FocusCardView.
+- C. Matrix 74–125, 176–184, 313–322 prüft Rollen, Enter, Maße, leitet aber die TalkBack-Reihenfolge aus der View-Kindfolge ab. Abweichende tatsächliche Traversierung bleibt offen.
+
+### X4 · Gemeinsame Compose-Elemente
+
+- A. MobileComposePrimitives 114–127 nutzt ink2 auf leaf1 für sekundäre Aktionen (TaskManagementComposeControls 45–50 → TaskManagementComposePrimitives 128–145, Filter). AUTO 06:30 ergibt aus day-palette-anchors.txt 2 für #818b77 auf #9a9e8e rechnerisch 1,30 zu 1. Keine Änderung der Farben ableiten.
+- B. 80476639 bündelte die Restzeit für FlowRunCard 48 und TaskManagementRunningFlows 92. FlowRunsTimeTest 1, 10–17 liegt unter flowruns trotz Paket mobile (O4). Das erschwert das Auffinden.
+- C. CompactComposeContractsRobolectricTest 117–145, 204–215 prüft sichtbare Knoten und semantischen Klick bei 320 dp, ComposeThemeBoundaryTest 11–20 sucht Literale und Imports nur in editor und management. Keiner erfasst den Kontrast, DesignSystemTest 39–42 lässt ink2 aus.
