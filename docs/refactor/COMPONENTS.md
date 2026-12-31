@@ -860,21 +860,21 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 
 ### U13 · Tageskarten und Schritte verschieben
 
-- A. MoveTodayStep 26–31 liest den Zielbesitzer auch bei Zielen der bereits geladenen Schrittfolge (ExecutionStepDao 61–72). Nur bei fehlendem Ziel nachschlagen spart im Regelfall eine Abfrage. Fremdes Ziel, fehlendes Ziel und Anhängen weiter unterscheiden (TodayStepOrder 42–56).
+- A. MoveTodayStep 26–31 liest den Zielbesitzer vor der Schrittfolge, auch wenn sie das Ziel enthält (ExecutionStepDao 61–72). Zuerst die Folge samt erledigten Schritten laden. Nur bei darin fehlender, gesetzter Ziel-ID nachschlagen spart im Regelfall eine Abfrage. Fremdes Ziel, fehlendes Ziel und Anhängen weiter unterscheiden (TodayStepOrder 42–56).
 - B. adc50922 trennte Planung und Speicherung. TodayPlacementRepository 11 spricht nur von Ausführungen. Auch fortlaufende Aufgaben ohne Vorkommen erhalten Plätze (LoadTodayQueue 84–87, TodayPlacementDao 73–74). Kommentar präzisieren, damit diese Plätze erhalten bleiben. Direkte Wiedervorlage schließt TASK aus (MoveTodayItem 23–29).
 - C. StepExecutionReadTest 420–431 zählt Positions- und Detailabfragen, keine Besitzerabfragen. Den vorhandenen Room-Test um deren Anzahl sowie fehlendes und fremdes Ziel ohne Schreibzugriff ergänzen. TodayStepOrderTest 43–55 gibt die Zielzuordnung bereits vor.
 
 ### U14 · Schrittausführung
 
-- A. StepExecutionService 162–185 liest bei Abschluss oder Ablehnung die gesamte Schrittfolge (ExecutionStepDao 70–72). TodayViewModel 488–490 nutzt nur den Beleg. Für diesen Aufrufer ließe sich eine Abfrage sparen. Offene IDs im Ergebnisvertrag und Umsortieren beim Teilsatz (187–188, 217–220) bewahren.
+- A. StepExecutionService.advanceStepWithPlannedResult 156–188 liest bei vorhandenem Schritt für Abschluss oder Ablehnung Positionen und Status der Schrittfolge (ExecutionStepDao 70–72). TodayViewModel 488–490 nutzt nur den Beleg. Für diesen Aufrufer ließe sich eine Abfrage sparen. Offene IDs im Ergebnisvertrag und Umsortieren beim Teilsatz (187–188, 217–220) bewahren.
 - B. architecture-map.md 161 verweist für Erfassung und Undo nur auf OccurrenceCompletionService. StepExecutionService 64–71, 89–116, 206–214 als Schritteinstieg ergänzen, damit die seit 509d5d53 atomare Satzpause auffindbar ist.
-- C. TodayStepExecutionTest 136–142 prüft den einfachen Erfolgsfall. Bei offenem Schritt mit aktiver Originalbuchung lehnt StepCompletion 37–38 ab, StepExecutionService 169–172 meldet dennoch STEP_COMPLETED. Im bestehenden Room-Test Status, offene IDs und ausbleibende Doppelbuchung prüfen. Erreichbarkeit im Normalbetrieb ungeklärt.
+- C. TodayStepExecutionTest 136–142 prüft den einfachen Erfolgsfall. Bei offenem einfachem Schritt ohne repetitionProgress mit aktiver Originalbuchung lehnt StepCompletion 37–38 ab, StepExecutionService 169–172 meldet dennoch STEP_COMPLETED. Im bestehenden Room-Test Status, offene IDs und ausbleibende Doppelbuchung prüfen. Erreichbarkeit im Normalbetrieb ungeklärt.
 
 ### U15 · Abschluss und Rücknahme
 
-- A. OccurrenceCompletionService 150–175 prüft dieselbe Zulässigkeit zweimal. Beim Tagesende zuerst das Datum innerhalb von DatedCommands 26–27 prüfen, dann wie beim Einsammeln nur für offene SCHEDULED die Aufgabe laden. Spart bei veralteter Bestätigung bis zu zwei Abfragen. Schritt- und Aufschubregeln getrennt lassen.
-- B. 7e600728 trennte Einsammeln und Tagesende. ADR-003 59–61 nennt noch CompletionService und erlaubt pauschal offene Schritte. Verweis auf produktziele.md 13 und OccurrenceCompletionService 244–269 klärt READY_ONLY. Die seit bac9bd70 gemeinsame Konfliktwahl entspricht ADR-003 34–42 (UndoQueueConflict 13–20, DashboardSelection 87–94, Dienst 273–283).
-- C. CompletionRoomTest 446–487 prüft Wiederholung, Undo und Übertrag am gültigen Tag. Eine veraltete Bestätigung bei noch offener Routine mit Guthaben ergänzen. Unveränderten Zustand und Buchungen prüfen. RoomTrace kann die gezielten Lesezugriffe zählen. Transaktion und Timerabgleich erhalten.
+- A. OccurrenceCompletionService 150–175 wiederholt in zwei Befehlen dieselben Basisbedingungen. Beim Tagesende zuerst das Datum innerhalb von DatedCommands 26–27 prüfen, dann wie beim Einsammeln nur für offene SCHEDULED die Aufgabe laden. Spart bei veralteter Bestätigung bis zu zwei Abfragen. Schritt- und Aufschubregeln getrennt lassen.
+- B. 7e600728 trennte Einsammeln und Tagesende. ADR-003 59–61 nennt noch CompletionService und lässt die Modi offen. Verweis auf produktziele.md 13 und OccurrenceCompletionService 244–269 klärt die Grenze. STANDARD erlaubt offene Schritte bei positiver Basis, READY_ONLY nur übersprungene Restschritte, Aufschub sperrt beide. Die seit bac9bd70 gemeinsame Konfliktwahl entspricht ADR-003 34–42 (UndoQueueConflict 13–20, DashboardSelection 87–94, Dienst 273–283).
+- C. CompletionRoomTest 446–487 prüft Wiederholung, Undo und Übertrag am gültigen Tag. Eine veraltete Bestätigung bei noch offener Routine mit Guthaben ergänzen. Unveränderten Zustand und Buchungen prüfen. Gezielte DAO-Lesezugriffe mit RoomTrace im UseCaseRobolectricTest 70–82, 1070–1104 zählen. CompletionRoomTest 54 hat keinen QueryCallback. Transaktion und Timerabgleich erhalten.
 
 ### U16 · Gebündelter Abschluss
 
@@ -884,12 +884,30 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 
 ### U17 · Abrechnung und Terminbindung
 
-- A. RewardAccounting 168–180 berechnet bei eingefrorenem Mengenplan frische XP und liest die aktuelle Gewinnregel, obwohl beide Werte entfallen (RewardCalculator 22–24, RewardPolicy 19–23). Erst bei fehlendem Plan berechnen. Korrektur auf null und gebuchtes Kombodelta erhalten.
-- B. Seit 477c5f4bc und 2f4ca872c bindet ComboObligationResolver 34–55 Fortsetzungen an den Ursprung. Nur COLLAPSE löst zusätzlich die Slotgruppe, Undo öffnet nur direkte Bindungen des Buchungstags (RewardRepository 18–24). Ein Verweis in ADR-024 20–22, 70–71, 79–82 schützt vor fälschlich symmetrischem Undo.
-- C. XpComboRobolectricTest 196–247 prüft lange Ketten durch die Aktion, defekte nur am Repository. Im vorhandenen Room-Fall eine defekte Fortsetzung bestätigen und auf null korrigieren. Unveränderte Pflichten und korrekte XP-Differenzen würden einen falschen Ersatztermin oder ausgelassene Buchungen aufdecken.
+- A. RewardAccounting 168–180 berechnet bei eingefrorenem Mengenplan frische XP und liest die aktuelle Gewinnregel, obwohl beide Werte entfallen (RewardCalculator 22–24, RewardPolicy 19–23). Berechnung nur bei fehlendem Plan spart Arbeit. Der Wegfall von policies.current() würde aber die Fehlerprotokollierung bei ungültigem Trigger ändern (UiPreferences 84–98). Diesen Zugriff deshalb erhalten. Korrektur auf null und gebuchtes Kombodelta erhalten.
+- B. Seit 477c5f4bc und 2f4ca872c bindet ComboObligationResolver 34–55 Fortsetzungen an den Ursprung. Nur COLLAPSE löst zusätzlich die Slotgruppe, Undo öffnet nur direkt an Ursprung und Besitzer gebundene Pflichten mit resolvedOn am Tag der Gegenbuchung (RewardRepository 18–24, RewardDao 239–241, RewardAccounting 88–95). Ein Verweis in ADR-024 20–22, 70–71, 79–82 schützt vor fälschlich symmetrischem Undo.
+- C. XpComboRobolectricTest 196–247 prüft lange Ketten durch die Aktion, defekte nur am Repository. Im vorhandenen Room-Fall eine defekte Fortsetzung bestätigen und auf null korrigieren. Nach beiden Aktionen jeweils getrennt prüfen. Unveränderte Pflichten und korrekte XP-Differenzen würden einen falschen Ersatztermin oder ausgelassene Buchungen aufdecken.
 
 ### U18 · Combo-Verfall
 
 - A. ApplyComboDecay 48–55 liest die Richtlinie auch ohne überfällige Pflicht. Nach dem Leerabbruch entfielen drei Einstellungszugriffe (UiPreferences 84–98). Lesezeitpunkt und Fehlerprotokollierung ändern sich dabei, kein gemessener Engpass.
-- B. ADR-024 34–35, 54–56 nennt die Auslöser, lässt deren Zeitgrenzen offen. Verweis auf ApplyComboDecay 94–117 verhindert Missverständnisse beim Übertrag. Seit 78f5491e lädt der tägliche Pfad nur die ersten offenen Slots und Belegzeiträume.
+- B. ADR-024 34–35, 54–56 nennt die Auslöser, lässt deren Zeitgrenzen offen. Verweis auf ApplyComboDecay 94–117 verhindert Missverständnisse beim Übertrag. Seit 78f5491e genügen für die Terminabfrage die ersten offenen Slots und Belegzeiträume. Bei Lücken kommen Einzeltage hinzu (RoomDecayPeriods 52–62), bei positivem Abzug betroffene Konten (ApplyComboDecay 61–66).
 - C. ComboDecayRoomTest 104–194 schützt Regelwechsel, Nullbelege, Wiederholung und Rollback mit Abzug 0/1. Ein Fall mit 2 Punkten und Abzug 3 würde einen fest verdrahteten Einpunktabzug und ein falsches Buchungsdelta erkennen (ApplyComboDecay 76–87, erwartet −2).
+
+### U19 · Ablauf und Kapazitäten speichern
+
+- A. SaveFlowGraph 44–56, 65–77 und TaskTemplates 24–46 indexieren dieselben Vorlagen zweimal. Ein gemeinsamer geordneter Index spart je Bearbeitung einen Durchlauf und eine Map. Live-Notizen, Vorgaben, Fehler mit Schritt-ID und Löschreihenfolge erhalten. Überschneidung mit #663.
+- B. architecture-map.md 55, 171 und CapacityCatalog 8–13 passen zu 9641ab1db. LoadFlowGraph 22–29 liest den ganzen Katalog, FlowCapacityEdit 13–45 beim Speichern nur benötigte IDs und neu beanspruchte Namen. RoomCapacityCatalog 48–67 ermöglicht atomaren Namenstausch. Keine Änderung erforderlich.
+- C. FlowGraphEditorPersistenceTest 362–377 prüft geänderte Live-Kapazität bei weiterhin ausreichendem Platz. Bei zwei benötigten Einheiten das Limit nach Öffnen von drei auf eins senken. Derselbe Room-Test könnte Fehler samt Zuordnungsschlüssel und Rollback von Titel und Beleg prüfen (SaveFlowGraph 31–36, 104–109).
+
+### U20 · Laufübergänge und Kapazität
+
+- A. FlowCapacity 53–63 zählt bei Änderungen sämtliche Bindungen zweimal. GraphFlowRuntime 184–190 hat die geprüften Änderungen bereits (FlowRunTransition 57–71). Nur Belegungswechsel nachzuführen spart beide Durchläufe. Freigaben vor Zugängen verrechnen, Überlaufprüfung und erneute Runde erhalten.
+- B. CapacityReader 7–9 liefert aktuelle Grenzen. Seit f61f668a und 29105e60 unterscheiden sich Vorschau und Ausführung (FlowCapacity 24–38, FlowRunDao 101–107). Die Vorschau zählt auch unsichtbare aktive Läufe, die Ausführung zusätzlich verbliebene Belegungen beendeter Läufe. Ein Verweis auf GraphPersistenceContractTest 392–415 schützt vor falscher Vereinheitlichung.
+- C. GraphFlowRuntimePersistenceTest 750–807 prüft Wiederbelegung und spätere Freigabe. Ein JVM-Fall mit zwei Einheiten, einer unveränderten Bindung und gleichzeitigem Freigeben und Reservieren der anderen würde Doppelzählung und verlorene Belegung in FlowCapacity 41–63 erkennen.
+
+### U21 · Ablauf starten und fortsetzen
+
+- A. ActivateReadyFlows 4–12 bindet zwei Methoden desselben GraphFlowRuntime. Eine Laufzeitreferenz spart beide Supplier. Aktivierung und Fristabfrage getrennt lassen (GraphFlowRuntime 160–161), auch ohne Änderung neu planen (CurrentDayPreparation 79–82).
+- B. architecture-map.md 105–108, 173 und e07a03b5 erklären, warum GraphFlowRuntime 47–71, 76–99 den frisch angelegten bzw. geladenen Lauf bis zur Quittung weiterverwendet. Das spart erneute Graphabfragen. Keine weitere Dokumentation nötig.
+- C. GraphFlowRuntimePersistenceTest 954–969 prüft die Sofortzahlung direkt, 1248–1260 die Startstatus. Ein Durchlauf des ersten Falls über StartFlowCandidate 8–15 würde auch einen verlorenen Beleg für TodayViewModel 423–426 erkennen, falls versehentlich started(runId) statt started(runId, reward) verwendet wird (StartFlowCandidateResult 25–30).
