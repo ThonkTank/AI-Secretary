@@ -503,7 +503,7 @@ Q, L, X relativ zu app/src mit J und K wie oben.
 
 - X1 (10) `main/J/{DayPalette,DayPaletteAnchor,DayPaletteInterpolator,ForestTokens,MotionTokens,SurfaceTokens,TypographyTokens} test/J/{DayPaletteTest,DesignSystemTest} test/resources/golden/day-palette-anchors.txt`. Uhrzeit und Modus → Farben, Sonnenstand, Bewegung, Gruß. F4, L1, X2–X6.
 - X2 (6) `main/J/{ForestArtworkRenderer,ForestBackdropView,ForestPathData} test/J/{ForestBackdropLifecycleTest,ForestGoldenRobolectricTest} test/resources/golden/forest-anchors.sha256`. Palette, Größe und Sichtbarkeit → Wald und animierte Sonne. F3/F15.
-- X3 (5) `main/J/{AccessibilityRoles,LeafShapeDrawable,UiStyle} test/J/{AccessibilityLayoutMatrixRobolectricTest,ViewTestQueries}`. Maße, Auswahl und Text → View-Stile, Fokus und Bedienrollen. F4, L4, Inline-Editor.
+- X3 (5) `main/J/{AccessibilityRoles,LeafShapeDrawable,UiStyle} test/J/{AccessibilityLayoutMatrixRobolectricTest,ViewTestQueries}`. Maße, Auswahl und Text → View-Stile, Fokus und Bedienrollen. F4, L4, L5 Wiederholungssteuerung.
 - X4 (4) `main/K/presentation/mobile/ test/K/{CompactComposeContractsRobolectricTest,ComposeThemeBoundaryTest}.kt`. Palette, Restzeit und Klick → Beschriftung und Callback. O4, Verwaltung, Editorprüfungen.
 - X5 (7) `main/J/ui/leaf/{GrainCoordinates,GrainOcclusion,GrainSpec,LeafShape,LeafSurface} test/J/ui/leaf/`. View-Layout → Blattumriss, lokale Anker und Masken. L1/L4, X8.
 - X6 (2) `main/K/ui/leaf/ test/K/ui/leaf/`. Compose-Positionen und Textzeilen → sichtbare Anker und Masken. Q5, L10, X8.
@@ -1976,7 +1976,7 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 
 ### X2 · Waldhintergrund
 
-- A. ForestArtworkRenderer 32–34, 75–81, 137–139 parst selbst fürs Journal 23 Vektorpfade (ForestPathData 7–9, 10+8+5), obwohl der Bitmapzweig vorher zurückkehrt. Nur für Vektoren nötig.
+- A. ForestArtworkRenderer 32–34, 75–81, 137–139 parst je Renderer-Erzeugung selbst fürs Journal 23 Vektorpfade (ForestPathData 7–9, 10+8+5), obwohl der Bitmapzweig vorher zurückkehrt. Nur für Vektoren nötig.
 - B. 1c68bda4 ergänzte den Bitmapzweig. Kommentar 19 verwischt MainActivity 226 → forJournal und WidgetForestCache 38 → Vektoren.
 - C. ForestGoldenRobolectricTest 39–53 prüft acht statische Vektoranker 180 × 320, Journal separat (HomescreenGoldenRobolectricTest 54–61, HomescreenPreviewActivity 59–63). ForestBackdropLifecycleTest 25–48 deckt An- und Abhängen und deaktivierte Animationen, keinen Sichtbarkeitswechsel (ForestBackdropView 46–49).
 
@@ -1988,9 +1988,9 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 
 ### X4 · Gemeinsame Compose-Elemente
 
-- A. MobileComposePrimitives 114–127 nutzt ink2 auf leaf1 für sekundäre Aktionen (TaskManagementComposeControls 45–50 → TaskManagementComposePrimitives 128–145, Filter). AUTO 06:30 ergibt aus day-palette-anchors.txt 2 für #818b77 auf #9a9e8e rechnerisch 1,30 zu 1. Keine Änderung der Farben ableiten.
-- B. 80476639 bündelte die Restzeit für FlowRunCard 48 und TaskManagementRunningFlows 92. FlowRunsTimeTest 1, 10–17 liegt unter flowruns trotz Paket mobile (O4). Das erschwert das Auffinden.
-- C. CompactComposeContractsRobolectricTest 117–145, 204–215 prüft sichtbare Knoten und semantischen Klick bei 320 dp, ComposeThemeBoundaryTest 11–20 sucht Literale und Imports nur in editor und management. Keiner erfasst den Kontrast, DesignSystemTest 39–42 lässt ink2 aus.
+- A. MobileComposePrimitives 114–150 nutzt ink2 auf leaf1 für sekundäre Aktionen (TaskManagementComposeControls 45–50 → TaskManagementComposePrimitives 128–145, Filter). AUTO 06:30 ergibt aus day-palette-anchors.txt 2 für #818b77 auf #9a9e8e rechnerisch 1,30 zu 1. DayPaletteInterpolator 39, 69–71 prüft ink, mischt ink2 direkt. Keine Änderung der Farben ableiten.
+- B. 80476639 bündelte die Restzeit für FlowRunsComposeScreen und AllTasksRunningFlows. Heute nutzen FlowRunCard 48 und TaskManagementRunningFlows 92 den RemainingDurationFormatter 3–15. FlowRunsTimeTest 1, 10–17 liegt unter flowruns trotz Paket mobile (O4). Das erschwert das Auffinden.
+- C. CompactComposeContractsRobolectricTest 117–145, 204–215 prüft sichtbare Knoten und semantischen Klick bei 320 dp, ComposeThemeBoundaryTest 11–20 sucht Literale und Imports nur in editor und management. Keiner erfasst den Kontrast, DesignSystemTest 110–116 fixiert beide Werte, 39–42 lässt ink2 bei der Verhältnisprüfung aus.
 
 ### X5 · Blatt und Textmasken
 
