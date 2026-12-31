@@ -1613,3 +1613,21 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. FlowStepArrangement 25, 39–47 prüft bei f Vorgängern bis zu f(f+1)/2 Teilfolgen über tileWidthProposal (FlowTileInteraction 43–46), jeweils mit Graphaufbau. Gültige Folgen wie die Zieloptionen 50–54 je Graph und Quelle zu merken spart Wiederholung.
 - B. 832ce235 erklärt typisierte Positionen. Kommentar 16 verspricht gleiche Platzierungen wie Ziehen. FlowTileInteraction 105–115 kombiniert place und after, FlowEditorForm 69–73 führt je eine Operation aus.
 - C. FlowEditorFormTest 9–40 schützt Kopie und alle drei Varianten, FlowTileEditorInstrumentationTest 108–135 zwei Spuren. Keine Gegenprobe für kombinierte Landung gegenüber Dialog in diesen Tests.
+
+### I4 · Kachelansicht
+
+- A. FlowTileBoard 53–61, 194, 300 berechnet für jeden Schritt sämtliche möglichen Vorgänger. Nur die Auswahl braucht deren Anzahl. Für diese allein zu prüfen spart bei unberührter Kette n Durchläufe über die Spannen (FlowTileInteraction 34–40).
+- B. Seit 7a677c7e stehen Rhythmus und Anordnung im Schrittdialog (FlowTileEditorScreen 189–195). ADR-036 36–37, 44–50 beschreibt noch die frühere Trennung.
+- C. FlowTileEditorInstrumentationTest 148–181, 182–243 deckt Dialog, Touch, Maus, Undo und zugängliche Auswahl ab. Leertaste → Pfeil → Escape bzw. Enter (Board 130–142, 159–165) bleibt dort ungeprüft.
+
+### I5 · Anordnung und Kanten
+
+- A. FlowTileLayout 25, 74, 119 sucht je Schritt über alle IDs und holt pro ID eine neue unveränderliche Nachfolgeransicht (FlowTileGraph 57–60). Einmal je Suche die Nachfolger zu lesen spart Hüllen und bewahrt die Kachelreihenfolge.
+- B. f65f04cd erklärt Teilvereinigungen (Layout 40–57, ADR-036 64–70). Seit 7a677c7e zeichnet Board 212 mit FlowTileArrows 18–49 Kanten entgegen ADR-036 29 und docs/reference/flow-editor/README.md 17–20.
+- C. FlowTileLayoutTest 8–20 vergleicht nur gleiche Startzeilen und prüft explicitParents nicht. Der JVM-Fall könnte belegte Zeilenintervalle und Altgraph-Markierung absichern. I11 RenderTest 58–78 enthält keine übersprungene Zeile mit Außenpfeil (Arrows 28–37).
+
+### I6 · Kachelgesten
+
+- A. FlowTileInteraction 52, 57 → 34–35 berechnet beim Kantenziehen dieselben Spannen zweimal. Vorhandene Spannen weiterzugeben spart je Bewegung einen Layoutlauf.
+- B. f65f04cd erklärt den Bezug zum Aufsetzpunkt (164–167). Seit 7a677c7e löst die Zweigmitte JOIN aus (98–103). Der Testname in FlowTileInteractionTest 44 behauptet einen expliziten Modus entgegen 45–47 und ADR-036 40–41.
+- C. Bei vier gleich breiten benachbarten Starts A–D und separater Quelle S haben B+C und A–D dieselbe Zielmitte. 76–86, 106–114 bevorzugt bei Gleichstand die zuerst erzeugten vier. Test 26–42 hat nur ein Ziel und erkennt diese Mehrdeutigkeit nicht.
