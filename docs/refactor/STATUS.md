@@ -9,7 +9,7 @@ Basis c3438959e659647c208fe7643bc40a7109910bb1. Vor Einstieg [Ablauf](README.md)
 | 0 | DONE | Messwerte und vier Änderungspfade unabhängig geprüft. #669 auf main integriert (347eb19f). |
 | 1 | DONE | [Inventur](COMPONENTS.md) am d7a467df. Beide Differenzen leer, Sonderbestände und korrigierter Basisvergleich unabhängig bestätigt. #671 auf ef146914 integriert. |
 | 2 | DONE | [Blätter und Ketten](COMPONENTS.md) · 2a #672 b8febbca, 2b #673 ebff7f4b, 2c/2d #674 005038eb, 2e/2f #675 3a1df3e3 integriert. 2g #676 auf 9cb64bee integriert und geprüft. |
-| 3 | OPEN | [A/B/C](COMPONENTS.md#3--blattprüfungen) · T1/T2 siehe Pilot. 3a Y1–Y10, N1–N3 und B1/B2 mit Gegenproben integriert (#678, 3f050f7b). 3b M1–M15 mit Gegenproben aller 78 Pfade integriert (#677, 235adace). 3c U1–U23 #679 auf 10c0aae8 integriert. 3d D1–D17 REVIEW · refactor/auto-review-d · Basis 10c0aae85a82e4377231ff813d986b13f11ae277. Danach A1–A8 auf refactor/auto-review-a. |
+| 3 | OPEN | [A/B/C](COMPONENTS.md#3--blattprüfungen) · T1/T2 siehe Pilot. 3a Y1–Y10, N1–N3 und B1/B2 mit Gegenproben integriert (#678, 3f050f7b). 3b M1–M15 mit Gegenproben aller 78 Pfade integriert (#677, 235adace). 3c U1–U23 #679 auf 10c0aae8 integriert. 3d D1–D17 #680 auf ca310fba integriert. 3e A1–A8, W1–W3, Z1–Z6 und C1–C3 REVIEW · refactor/auto-review-a · Basis A/W 10c0aae8, Z/C ca310fba5925043458c93934600216450b10d3f9 · Danach R1–R12 auf refactor/auto-review-r. |
 
 ## Kontrolle zu Phase 2
 
@@ -22,6 +22,8 @@ Unabhängige Kontrollen der unveränderten Bereiche auf 3a1df3e3 (vier Module, 7
 Statische Befunde. Testlücken beziehen sich auf die genannten Prüfungen. Gegenproben U1–U23 in Listenreihenfolge in Dreiergruppen, zuletzt U22/U23, an 6c286b22, bf794639, da97381c, 3cfbaca9, 0215ffb9, 25556e26, 4b4b972d und e335705a. Unabhängiger Abgleich am ungekürzten Git-Baum 4b4b972d und Nachkontrolle an e335705a. Alle 220 Dateien von core-domain genau einmal zugeordnet (M 78, U 87, D 55), beide Differenzen leer. Seit 9cb64bee nur COMPONENTS und STATUS geändert.
 
 D1–D17 an 4d0fb70b, 7536c594, f59f182e, b14be5fc, e283409f und 8ba4e236 in Dreiergruppen, zuletzt D16/D17, unabhängig geprüft. D9-A an b14be5fc, Präzisierungen D14/D15/D17 an 1ee61fbe nachgeprüft. 17 vollständige A/B/C, alle 55 Pfade eindeutig. #502 berührt D11. Keine Laufzeitaussagen aus den statischen Befunden ableiten.
+
+A1–A8 in drei Gruppen an 437cf019, W1–W3 an 8438c0b1, Z1–Z3 an 65d116a3, Z4–Z6 an c3e46382 und C1–C3 an 136046aa unabhängig geprüft. Nachproben zu A/W an 89519926 und 65d116a3, zu Z6 an 136046aa. Pfadabgleich am ungekürzten Git-Baum ca310fba (1.212 Dateien) für diese 20 Blätter, 38 + 9 + 14 + 7 = 68 eindeutige Primärpfade, beide Differenzen leer. #545 berührt A1/A3/A4/A8, #502 W2. W3 „später setzen“ bleibt ungeklärt, Ist-Verhalten erhalten. Keine Änderung an Update-Freigaben oder Fehlerverhalten ableiten.
 
 ## Fortsetzung
 

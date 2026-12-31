@@ -1025,3 +1025,123 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. FlowGraphExecutionTest 311–319 baut edited nur für den Vergleich zweier Testwerte. Der Lauf erhält diese Definition nie (FlowGraphExecution 31–42, 103–113). Zweiten Graphen streichen, ursprüngliche Regel und gewählte Dauer prüfen. GraphFlowRuntimePersistenceTest 1004–1026 ändert die Wartevorlage per SQL und prüft, dass der zweite Lauf die neuen Vorlagenwerte nicht überschreibt. Die gewählte Laufdauer prüft er danach nicht direkt.
 - B. architecture-map.md 105–108 und f123be9c passen zu FlowGraphExecutionTest 114–137 und FlowGraphRun 124–132. Nach Fristablauf kann eine Verlängerung Angebote bis zur Aktion eines direkten Nachfolgers zurückziehen. Room prüft erhaltene IDs in GraphFlowRuntimePersistenceTest 1307–1331.
 - C. FlowOccurrenceIdentityTest 37–40, 52–55 prüft nur BLOCKED und WAITING_RESOURCE als Ablehnungen. Ließe StepSnapshotFactory 36–42 bereits ausgeführte Schritte zu, bliebe der Test grün. Gültige WAITING_TIME- und DONE-Schritte mit Aktionszeit, Dauer und ggf. Frist vor dem assertThrows bauen (FlowGraphRun 160–169), damit der Konstruktor die Prüfung nicht versehentlich erfüllt.
+
+### A1 · Updatekonfiguration und Ausführung
+
+- A. UpdateConfiguration 16–50 übergibt zusätzlich zur Umgebung zwei stets gleiche Schalter. Beide aus Environment.PRODUCTION abzuleiten spart zwei Parameter und die unerreichbare Fehlerprüfung. Koordinatenprüfung und getrennte Verbraucher in AppContainer 126–142 und OptionsViewModel 155–158, 458 erhalten.
+- B. c5db0cf3 trennte Netzfreigabe und Ausführung von der UI. 3718e38c ersetzte shutdownNow() durch shutdown(). ADR-008 21–32, 44–49 erklärt den Lebenszyklus. Die Deduplizierung in ADR-023 45–49 gilt je OptionsViewModel (411–419, 451–461). SerialUpdateExecutor 9–23 koordiniert keine Zugriffe verschiedener Instanzen auf dasselbe Cacheverzeichnis (GitHubUpdateRepository 112–116).
+- C. UpdateConfigurationTest 9–23 prüft Schalter, DependencyBoundaryRobolectricTest 69–76 die Debug-Verdrahtung. OptionsViewModelTest 412–424, 531–546 simuliert den Executor. Ein JVM-Test mit blockiertem ersten und eingereihtem zweiten Auftrag, close() und anschließender Freigabe würde Unterbrechung oder Auftragsverlust beim echten Executor erkennen. #545 berührt DisabledUpdateRepository.
+
+### A2 · Prüffrist und Aufschub
+
+- A. AppContainer 133–134 liefert Uhr und Speicher. SharedUpdatePreferences 10–41 hält beide 24-h-Fristen. OptionsViewModelTest 507–523 dupliziert die Regeln im Fake. Steuerbare Antworten würden Doppelpflege vermeiden. OptionsViewModel 206–225 markiert die Prüfung vor der Belegtprüfung. Bei laufendem Download kann so ein Prüfintervall ohne Abfrage verstreichen.
+- B. c5db0cf trennte Uhr und forest_updates von UI-Einstellungen. releasing.md 258–259 verkürzt auf täglich. Tatsächlich gelten rollende 24 h mit Freigabe bei Uhrenrückstellung. Aufschub betrifft nur den automatischen Dialog derselben Version (UpdateDialogs 7, OptionsRequestHost 60, OptionsViewModel 163–167, 237–240).
+- C. SharedUpdatePreferencesRobolectricTest 17–38 prüft auf SDK 26/35 erneute Instanziierung, kurze Sperre und Versionswechsel. OptionsViewModelTest 143–151 schützt automatische Drosselung und manuellen Zugriff per Fake. Am echten Speicher fehlen Fälle knapp vor und genau bei 24 h sowie bei Uhrenrückstellung. Dauerhafte Sperren könnten unentdeckt bleiben.
+
+### A3 · Releaseauswahl und Download
+
+- A. GitHubUpdateRepository 31, 84–86, 140–170 prüft das Präfix mehrfach und liest die ausgewählte Versionsnummer erneut. Auswahl und Versionsauswertung bündeln. A1 liefert produktiv bereits forest-offline-. Die getrennten URL-Prüfungen in A3/A5 und die Freigabe über A4/A6 vor Übergabe an A8 erhalten. F10 verarbeitet Fortschritt und Fehler über A7. Alle drei Dateien auch in #545.
+- B. #434 ergänzte das feste Offline-Präfix für den alten Kanal. Heute stimmen release.properties 6/11, app/build.gradle.kts 90–91, AppContainer 126–142 und releasing.md 293–301 überein. ADR-009 20–22, 31–38 erklärt die doppelte Hostprüfung und atomare Freigabe.
+- C. GitHubUpdateRepositoryTest 34–35, 46–74, 180–193 nutzt auf SDK 26/35 immer das alte Präfix. Mit Produktionspräfix forest-offline- trotz höherer Altkanal-, Entwurfs- und Vorabversionen die höchste stabile Offline-Version erwarten. Z. 119–150 prüft Erfolg und Hashfehler. Ein korrekter Hash bei falschem Archivsignierer würde zusätzlich Aufruf von A6 und Bereinigung vor A8 absichern. UpdateDomainTest 46–60 prüft das falsche Archivpaket isoliert.
+
+### A4 · Release-Metadaten und Angebot
+
+- A. ReleaseMetadataJsonParser 12–26 fängt UpdateFailure nur zum Weiterwerfen. Als geprüfte Exception (UpdateFailure 4) passiert sie den JSON-/Runtime-Catch ohnehin. ReleaseMetadata 31–45 schützt auch die Wiederherstellung (OptionsRequestSavedStateAdapter 75–81). UpdateInfo 21–33 prüft die URL-Form, A3 91–97 und A5 36–52 zusätzlich das Vertrauen, A6 9–26 die Kompatibilität. UpdateInfo auch in #545.
+- B. 3494c6c1 trennte Parser und Domäne. Seit 46ca3170 gilt für die Offline-APK das Limit von 768 MiB (releasing.md 293–295). ReleaseMetadata 7 und release_tool.py 31, 268–277 pflegen es separat. Ein Verweis auf beide Stellen beim Limit erleichtert den Abgleich.
+- C. UpdateDomainTest 18–44 prüft Angebot und Ergebnis, GitHubUpdateRepositoryTest 34–35, 152–160 unter Robolectric Schema, Zusatzfeld und Limit + 1. Genau 805306368 Bytes als Größenwert im JVM-Test akzeptieren, 0 und 805306369 als INVALID_RELEASE abweisen. Das erkennt eine versehentlich exklusive Grenze ohne große APK oder Android-Lauf.
+
+### A5 · Transport und Weiterleitungen
+
+- A. UrlConnectionHttpTransport 22, 72–89, 144–164, 185–189 behandelt auch lokale Fehler beim Öffnen, Schreiben oder Synchronisieren der .partial als NETWORK. Dadurch sind bis zu drei APK-Abrufe möglich. Eine Trennung als STORAGE wie in GitHubUpdateRepository 126–136, 203–204 könnte Übertragungen sparen, würde aber die Wiederholungen und die gemeldete Fehlerart ändern. Der sichtbare Text bleibt gleich (OptionsViewModel 267–268, 319–325, OptionsView 322–323, OptionsRequestHost 77–78, strings.xml 228). Unter Verhaltenserhalt ausklammern.
+- B. b4052f93, ADR-009 16–37 und releasing.md 263–269 erklären die doppelte URL-Prüfung. AppContainer 136–141 übergibt A3 und A5 dieselbe UpdateTrustPolicy. A3 prüft vorab, A5 zusätzlich jeden Redirect. Beibehalten.
+- C. UrlConnectionHttpTransportTest 32–124 prüft mit simulierten Verbindungen und Wartezeiten einen Redirect, 404, Ratenlimits, Timeout, GET-Größenlimits, APK-Erfolg bis 99 % und Abbruch vor Netzstart. UpdateDomainTest 62–77 ergänzt Hostregeln. Lokale Schreibfehler samt Versuchszahl, APK-Längenabweichungen und Redirect-Grenze bleiben offen. GitHubUpdateRepositoryTest 223–240 ersetzt den Transport und meldet Schreibfehler selbst als STORAGE.
+
+### A6 · Paket- und Signaturnachweise
+
+- A. AndroidPackageEvidenceReader 29–33, 41–44 wählt das Signaturflag für Installation und Archiv doppelt. Eine gemeinsame Methode bündelt die Flagwahl. Beide Zweige bleiben nötig (minSdk 26, app/build.gradle.kts 66). Installation nach dem Download erneut lesen (GitHubUpdateRepository 80, 123–125).
+- B. 3494c6c1 trennte Paketabfrage und Kompatibilitätsregeln. releasing.md 259–261 spricht von derselben Signatur. UpdateRules 19–21, 39–42 verlangt den Fingerabdruck aus ReleaseMetadata in beiden Signaturmengen. Ein Verweis klärt die genaue Bedingung bei mehreren Signierern.
+- C. GitHubUpdateRepositoryTest 34–35, 246–259 ersetzt den Leser auf beiden SDKs. UpdateDomainTest 46–60 prüft einen falschen Signierer nur beim Angebot. Im JVM-Test bei passendem Paket und gültiger Version jeweils nur den Archiv- oder Installationssignierer austauschen und SIGNATURE_MISMATCH erwarten. So fällt jede fehlende Einzelprüfung auf.
+
+### A7 · Updateanzeige und Fehler
+
+- A. OptionsView 326–331 und OptionsViewModel 213–219, 402–405 bestimmen dreimal, dass CHECKING und DOWNLOADING weitere Aktionen sperren. Ein gemeinsames isBusy() bei UpdateUiState 6–13 hält Schaltfläche und Ausführung synchron.
+- B. Seit 3494c6c1 trennen UpdateFailure 5–38 und UpdateErrorReporter 5–8 Fehlerart und Protokollierung. Seit 3718e38c quittiert der Host Dialogantworten per Anfrage-ID (UpdateDialogs 5–9, OptionsRequestHost 57–81). ADR-006 46–47 und ADR-023 30–41 decken das ab.
+- C. OptionsViewModelTest 170–188, 492–503 prüft READY, simuliert nur 50 %. GitHubUpdateRepository 131–132 meldet 100 vor Rückgabe. Ein JVM-Test für UpdateUiState 40–47 mit −1, 50, 100 → 0, 50, 99 und erst READY → 100 deckt vorzeitige Vollanzeige auf.
+
+### A8 · Übergabe an Android
+
+- A. GitHubUpdateRepository 114–132 prüft vor der atomaren Freigabe und verwendet je Version denselben Dateinamen. OptionsRequestSavedStateAdapter 52–58, 75–81 rekonstruiert zuerst Metadaten und URL. VerifiedUpdate 18–23 prüft die Datei nur per isFile(). Fehlt sie, überspringt SavedRequests 56–64 den Auftrag, andernfalls folgt READY (OptionsViewModel 100–112). UpdateInstaller 22–27 verlässt sich auf die Zuordnung zum Pfad. Bei Wiederverwendung des Pfads wäre die Identität des Inhalts offen. Keine Änderung der Freigaberegeln im Refactoring.
+- B. Schon in ad5fba87 trennt UpdateInstaller die Intent-Erzeugung vom Start. 3494c6c1 verschiebt ihn nach infrastructure (heute AndroidUpdatePlatform 33–74, OptionsRequestHost 65–81). fc69e5d8 macht den Einstellungsstart quittierbar, die Freigabe prüft der Host erst bei Rückkehr (UpdatePlatform 9–10, Host 32–35). ADR-009 31–42 und ADR-023 30–36 benennen die Annahme unveränderter Cache-Inhalte beim Restore nicht ausdrücklich. #545 berührt UpdatePlatform.
+- C. VerifiedUpdateTest 21–35 und OptionsViewModelTest 170–189, 492–503 verwenden leere Dateien und belegen keine Inhaltsbindung. UpdateInstallerRobolectricTest 25–51 prüft auf API 26/35 Aktion, Schema, MIME, Leseflag und Einstellungen. Eine Datei außerhalb updates/ als negative Gegenprobe würde die Begrenzung aus update_file_paths.xml 3 schützen (Manifest 51–59).
+
+### W1 · Widget-Inhalt und Kalender
+
+- A. WidgetContentReader 30–47 verwirft den Fokus, behält dessen Frist bis zum nächsten Lesen. Ersetzt ein Hostsignal nach Fälligkeit den Lesevorgang (LatestReadPipeline 68–76), kann dieselbe Frist erneut Tagesvorbereitung samt Weckplanung auslösen (CurrentDayPreparation 64–82). Die Frist an den gültigen Fokusstand zu binden könnte Wiederholungen sparen. Neue Fälligkeiten und fehlgeschlagene Vorbereitung berücksichtigen.
+- B. 7ad28325 erklärt den gezielten Fokus (LoadDashboard 66–68 → W2), 70221ff6 den gemeinsamen Zeitpunkt (W3 59–67). architecture-map.md 97–103, 176–178 trennt Kalendergültigkeit und Lesepipeline korrekt. Ein Verweis auf WidgetCalendarRecoveryTest verbindet beide Einstiege.
+- C. WidgetContentReaderTest 21–36, 53–83 prüft Tageswechsel, Frist und Verdrängung getrennt. Nach prepare(CLOCK, 20) vor dem Laden WIDGET_HOST einschieben und Vorbereitungen sowie Fokuszugriffe zählen. WidgetObservableUpdateTest 299–308 ersetzt die Vorbereitung. Der JVM-Fall braucht kein Robolectric. WidgetCalendarRecoveryTest 47–88 schützt Provider-Wiederanlauf, Größen und Zonenwechsel.
+
+### W2 · Widget-Fokus
+
+- A. WidgetDashboardMapper 26–40 formatiert alle Schritte, WidgetTaskUiModel 30 kopiert sie für den Cache (WidgetContentReader 42–46). WidgetPresenter 77–85, 99 braucht drei Details, Gesamtzahl und Abschlussstatus. Nur drei Untertitel und Schrittmodelle aufzubereiten spart Arbeit bei langen Listen. Validierung weiterer Schritte (WidgetStepUiModel 13–15) und unveränderliche Übergabe erhalten.
+- B. Seit ebdfed8b liest der Mapper direkt TodayAgenda.Focus (architecture-map.md 99–101). WidgetTaskUiModel 7 verspricht genau den Layoutbedarf, erklärt die vollständige Liste aber nicht. Die Listenlänge liefert die Zusatzanzahl. Den Aktionstext bestimmt der Mapper schon vor dem Kopieren anhand aller Schritte.
+- C. WidgetDashboardMapperTest 65–87 prüft einen Schritt, WidgetPresenterTest 39–59 zwei vorgefertigte, StepFlowRuntimeRobolectricTest 76–87 die App-Pflicht. Drei erledigte und ein vierter offener Schritt im vorhandenen Mapper-Test mit WIDE würden vorzeitiges Abschneiden erkennen. Drei sichtbare Schritte, Zusatzanzahl 1 und „Rest erledigen“ erwarten, bei weiterhin offener Ausführung nach Setzen des vierten done-Flags erneut abbilden und „Alle erledigen“ erwarten (strings.xml 61–62).
+
+### W3 · Darstellung und Aktionen
+
+- A. WidgetUpdateCoordinator 238–242 projiziert je Instanz. WidgetPresenter 77–85, 99 bildet immer Fortschritt und berechnet aus der Listenlänge die Anzahl ausgeblendeter Schritte einschließlich erledigter, WidgetUiModel 54–55 kopiert beide Listen erneut. WidgetRemoteViewsFactory 73–104 liest Fortschritt nur für SMALL und Rest nur für WIDE. Gemeinsame Dreiergrenze und nur benötigte Werte aus der unveränderlichen W2-Liste (WidgetTaskUiModel 30) sparen Doppelarbeit.
+- B. 70221ff6 erklärt die gemeinsame Startauswahl je Zyklus (Presenter 27–31, 119–130). produktziele.md 28 verspricht „später setzen“. TaskActionHandler 26–29, 48–55 verarbeitet LATER, WidgetUiModel 13 und Factory 149–196 bieten keinen Auslöser. Umfang offen, Änderungen daran ausklammern.
+- C. WidgetPresenterTest 39–132 schützt Größen, Leere, Bestätigung und Zeitumstellung. StepFlowRuntimeRobolectricTest 76–87 prüft nur W2-Flags. Ein Klicktest im WIDE-Layout in WidgetRemoteViewsFactoryTest analog 159–177 könnte OPEN_APP für Flow-Aktion und Schritt gegen versehentliche Schreibbroadcasts absichern (Presenter 90–94, Factory 141–142, 158).
+
+### Z1 · Sitzung und Uhr
+
+- A. TimerSession 45–62 hält Pausensperre und Frist für RoomSetRest 28–31 und TimerManager 55–76, 343–354 zentral. observed() 80–82 kopiert auch bei bereits bestätigtem Abschluss. Bei Wiederholung dieselbe Instanz zurückzugeben spart über Z2 einen Schreibzugriff und die Veröffentlichung.
+- B. Seit 7528b608 gilt im selben Boot die Laufzeit, nach Bootwechsel oder bei Altzeilen einmalig die Uhrzeit. Architekturkarte 62–69 könnte auf TimerSession 54–62 und TimerClock 4–15 verweisen, um fehlenden gespeicherten Bootzähler von unbekanntem aktuellem Boot zu unterscheiden. AndroidTimerClock 15–25 speichert nur erfolgreiche Abfragen.
+- C. TimerSessionTest 13–35 prüft Pause, Fortsetzen und erste Bestätigung. TaskWritePathTest 626–692, 839–869 schützt Uhrzeitsprünge und Aufschub, CurrentUpgradeSmokeRoomTest 812–859 Altzeilen. Ein zweites observed() mit assertSame erkennt die überflüssige Kopie im JVM-Test. Für die Auswirkung auf Room siehe Z2.
+
+### Z2 · Timerstart und Zustandswechsel
+
+- A. Beim erneuten Bestätigen führt die Kopie aus Z1 über TimerSessionTransitions 63–65, 103–105 zu erneutem Speichern und Veröffentlichen (TimerManager 304–314). FocusStepRowView 329–336 filtert schon lokal. Häufigkeit unbekannt.
+- B. 509d5d53 erklärt den gemeinsamen Starter 28–46 für RoomSetRest 34–41 und TimerSessionTransitions 35–37. ADR-041 19–39 und architecture-map.md 62–70 passen zur atomaren Wiederherstellung seit 1274834a. Die Transaktionsgrenzen erhalten.
+- C. TodayActionIntegrationRobolectricTest 345–420 schützt Ersatz und Rollback. TaskWritePathTest 342–346 wiederholt den Alarm, bestätigt aber nur einmal. Vor einer zweiten Bestätigung den vorhandenen no_rewrite-Trigger aus 650–652 einsetzen. So fällt ein unnötiges REPLACE (TimerSessionDao 13) ohne weiteren DB-Aufbau auf.
+
+### Z3 · Timerspeicher
+
+- A. RoomTimerSessionStore 28, 64, 70 und RoomTransactionRunner 95 wandeln denselben festen Marker (TaskResumption 9) bei jeder Abfrage in Text um. Eine gemeinsame Stringkonstante bei TimerSessionDao 18–24 spart die Wiederholung. Bindungsreserve im Runner 45–46 erhalten.
+- B. Seit 1274834a liefert Checked (TimerSessionStore 12–24) Sitzung und Gültigkeit zusammen. architecture-map.md 62–70 passt zu TimerSessionTransitions 39–45, 84–95. Ungültige Zeilen werden für den Alarmabgleich nach Commit benötigt. RoomSetRest 28–40 nutzt den Speicher innerhalb der Satztransaktion.
+- C. TaskWritePathTest 219–238 zählt beim Wiederanlauf eine Abfrage. 485–500 prüft beim Einzelalarm nur das Ergebnis. Dort ohne voriges reconcile den vorhandenen Trace um finishIfDue legen und eine gemeinsame Leseabfrage auf Sitzung und Schritt erwarten. So fiele eine getrennte Gültigkeitsabfrage ohne weiteren Room-Aufbau auf.
+
+### Z4 · Timerverwaltung
+
+- A. TimerManager 292–301 kopiert die Sitzungen unter Sperre und sortiert sie, Snapshot 34–37 kopiert sie erneut, auch beim Sekundentakt 343–355. Die private sortierte Liste unveränderlich verpacken spart eine Kopie pro Takt. Bei Snapshot.of 48–53 die fremde Liste weiter defensiv kopieren.
+- B. architecture-map.md 62–70 beschreibt den Abgleich nach Commit (1274834a) und den weiterlaufenden Countdown bei Alarmfehler (f1a0960b). In der Einstiegstabelle 180 zusätzlich TaskWritePathTest verlinken. TimerSessionTest 13–36 prüft nur Z1. RoomTransactionRunner 108–110 meldet Änderungen nach Commit, MainActivity 113, 192 stößt Abgleich und Wiederholung an.
+- C. TaskWritePathTest 185–216 trennt ungenaue von abgewiesenen Alarmen, löst den Ablauf aber selbst über finishIfDue aus. Mit vorhandener Testuhr und synchronem Executor 893–915 bei abgewiesenem Alarm den Robolectric-Hauptlooper bis zum nächsten Takt vorziehen. FINISHED in Room und Listener bei offenem Schritt prüfen. So fällt ein ausgefallener Vordergrundtakt auf.
+
+### Z5 · Weckalarme und Wiederanlauf
+
+- A. TimerScheduler 4–5 meldet Genauigkeit, TimerPlatform 19–22 verwirft den Wert und meldet Erfolg bei ausbleibender Ausnahme an TimerManager 179–181. Nach Verwendungsprüfung void schedule erwägen. Das spart zwei Bedeutungen desselben Rückgabetyps, auch im Kartenvergleich (CardPrototypeSession 303–313). Exaktversuch und Rückfall bei entzogener Freigabe erhalten (AndroidTimerScheduler 19–32).
+- B. In 0a45f45d gab es Alarme nur mit ID. In architecture-map.md 67 „bei mitgelieferter Zielzeit“ präzisieren (TimerAlarmReceiver 18–23, TimerSessionTransitions 48–50). Manifest 37–43 und beide Receiver 17 bzw. 12–14 passen zu ADR-038 30–31. ADR-041 50–54 erklärt seit f1a0960b den Unterschied zwischen ungenauem und fehlgeschlagenem Auftrag.
+- C. TaskWritePathTest 185–190, 320–346, 893–915 nutzt einen Ersatzplaner und direkte Manageraufrufe. run-diagnostic-lifecycle.py 104–107 prüft die Receiver im Diagnosemodus. In Robolectric ohne Room dieselbe Sitzung mit neuer Frist erneut planen, genau einen Weckalarm mit neuer monotoner Frist und aktualisiertem Epoch-Extra prüfen, danach stornieren (AndroidTimerScheduler 35–50). Das erkennt veraltete Extras oder falsche Alarmidentität.
+
+### Z6 · Timermeldungen
+
+- A. TimerNotificationPublisher 32–39 und MainActivity 390–397 prüfen dieselbe Android-Version und Freigabe mit umgekehrtem Vorzeichen. Eine gemeinsame Abfrage spart die doppelte Regel. Vor Versand und Freigabeanfrage jeweils frisch prüfen. TimerPlatform 36–58 hält Abfragefehler von einer Ablehnung getrennt.
+- B. Seit 0a45f45d registriert der Publisher den Kanal bereits im Konstruktor (21–29, AppContainer 103–105). Die Fehlerisolation seit f1a0960b gilt für Einzelaufträge nach Commit (TimerManager 171–181, 242–245), wie ADR-041 50–54 beschreibt. Den Kommentar in TimerPlatform 7 darauf eingrenzen.
+- C. TaskWritePathTest 286–303, 800–836 prüft einmaligen Versand für Dauer und Pause, entfernt beide Meldungen aber selbst. In einem separaten Durchlauf bei noch sichtbarer Meldung reset auslösen und ihr Verschwinden prüfen. Die bisherige Wiederholungsprüfung mit manuellem Storno erhalten. So fällt ein unterlassenes dismiss auf (TimerManager 167–176, TimerNotificationPublisher 62–64).
+
+### C1 · Kalendertag und Auswahl
+
+- A. CalendarDayWindow 8–22 speichert Datum und Zone nach Berechnung der Grenzen erneut. CalendarRepository 55–68, 186–192 hält beide bereits und liest nur begin und endExclusive. Nach Verwendungsprüfung können zwei Felder und Konstruktorparameter entfallen. Den nächsten lokalen Tagesbeginn für Zeitumstellungen erhalten.
+- B. Seit a3c96a7b liefert CalendarPolicyProvider 3–4 die aktuelle Auswahl aus UiPreferences 136–147 über AppContainer 112–113. Die Enum-Namen sind gespeicherte Werte. architecture-map.md 101–103 beschreibt die erneute Prüfung im Cache korrekt (CalendarRepository 135–153).
+- C. CalendarIntegrationRobolectricTest 88–104, 137–144, 347–378 schützt Auswahl, Richtlinienwechsel und Tageslängen. RecordingCalendarProvider 45–54 ignoriert die URI. Im bestehenden Test beide Millisekundengrenzen für den Berliner Frühjahrswechsel fest prüfen. So fällt ein vertauschter oder um eine Stunde versetzter Abfragezeitraum auf.
+
+### C2 · Kalenderergebnis und Gültigkeit
+
+- A. CalendarResult.Success 23–27 kopiert die Eingabe und schützt die Liste. CalendarEventSnapshot 6–18 ist unveränderlich. CalendarUiState 25–30, 33–50 erhält über private Konstruktion nur diesen Stand, leere Listen oder den Vorgänger. Direkt übernehmen spart die zweite Kopie in F13 bei Veröffentlichung über OptionsViewModel 343–346.
+- B. a3c96a7b führte Ergebnisarten und Abo ein (Abmeldung über S15, CalendarInvalidationSource 19–22). CalendarDataSource 6–9 hält jeden Erfolg für gültig. Auf die abweichende Prüfung nach Identität, Schlüssel und ggf. Minute in CalendarRepository 94–99, 135–143, 157–159 und architecture-map.md 101–103 verweisen. Q1 prüft vor Wiederverwendung (TodayContentReader 35–37, 53–57), W1 liest je Zyklus (WidgetContentReader 47).
+- C. CalendarIntegrationRobolectricTest 88–115 prüft Terminwerte, 289–294 die Identität des Ergebnisses. Ein JVM-Fall mit einem Termin, anschließend geleerter Eingabeliste und abgewiesenem events().clear() erkennt fehlende Kopie und fehlenden Schreibschutz getrennt. Damit wäre auch die direkte Übernahme abgesichert.
+
+### C3 · Android-Protokollierung
+
+- A. AppLogger 3–6 und AndroidAppLogger 5–12 trennen Android-Log und prüfbare Fehlerübergabe ohne eigenen Zustand. Beibehalten. In FocusStepLimitPreferencesTest 35–38, 57–60, 83–86 genügt ein gemeinsamer Logger für drei identische leere Implementierungen.
+- B. architecture-map.md 46 und #574 erklären Verdrahtung und Fehlerisolation nach dem Timer-Commit. Weitere Nachbarn von C3 sind Z4 → Z2/Z6, O7, H2 und Q2 → Q7 (AppContainer 103–105, 121, 149–153, TimerManager 102–103, TodayViewModel 159).
+- C. TodayActionIntegrationRobolectricTest 57–72, 456–461 schützt Tag, Meldung, Ausnahmeidentität und Fortbestand des Timers. WidgetObservableUpdateTest 139–163, 386–391 zählt nur Fehler. Im bestehenden Ladefehlerfall dieselbe Ausnahme werfen und im Logger auf Identität prüfen. Das erkennt den Verlust der Ursache in WidgetUpdateCoordinator 216–218 ohne weiteren Testaufbau.
