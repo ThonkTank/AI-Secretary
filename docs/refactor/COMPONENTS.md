@@ -569,7 +569,7 @@ Relativ zu app/src mit J und K wie oben, außer AA1. Sterne ersetzen Zeichen im 
 - CI16 (7) `release/{current-smoke/scenario,upgrade-baseline}.json scripts/release/{current_upgrade_smoke,room_schema,test_current_upgrade_smoke,upgrade_fixture_tool,upgrade_scenario}.py`. Baseline, aktuelle Veröffentlichung und Room-Schemata → gebundene Quell-APKs, Seed- und Erwartungsdaten. CI14/CI17, AA1.
 - CI17 (6) `scripts/ci/run-upgrade-test.sh scripts/ci/{current_upgrade_clock,test_current_upgrade_clock,test_upgrade_runner}.py scripts/release/{diagnostic_probe,test_diagnostic_probe}.py`. Signierte APKs und Fixture → Neuinstallations-, Diagnose- und Upgrade-Ergebnis. CI3/CI10/CI16, AA14.
 
-**K-CI1 Prüfung.** PR → CI4 → CI6 und profilabhängig CI10 → CI11 → Android-Ergebnisse gegen Inventar → CI5 → PR-Status.
+**K-CI1 Prüfung.** PR → CI4 → CI6 je Profil. Android-Prüfung und optionaler Gesten-Soak hängen unabhängig an release_scope und nutzen CI10/CI11 → Ergebnisse gegen Inventar → CI5 → PR-Status.
 
 **K-CI2 Release.** Main → CI14 → CI16 → signierter Build → CI7/CI9/CI15 → CI17 → AA14 seed schreibt SQLite und Preferences → Nur-Lese-Diagnose → adb install -r → Diagnose → verify prüft migrierte Zeilen und Preferences nach App-Start → CI5 → CI3 lädt APK und Metadaten hoch, lädt sie zur Prüfung erneut herunter und veröffentlicht.
 
@@ -596,7 +596,7 @@ Historische Entwürfe und abgelöste Entscheidungen sind Prüfbestand ohne Vorga
 - DO17 (4) `docs/refactor/{README,STATUS,ANALYSIS,COMPONENTS}.md`. Basisbaum und Befunde → Blattregister und Wiederaufnahme. DO1/DO18.
 - DO18 (4) `docs/refactor/{PLANNING,TARGET,PACKAGES,IMPLEMENTATION}.md`. Spätere Arbeitsphasen → Ziel- und Paketunterlagen. DO17.
 
-**K-DO1 Chat.** DO10 → H7/H8 → erst nach Bestätigung K-H3/K-R1 → Room → StateFlow.
+**K-DO1 Chat.** DO10 → H7/H8 → Vorschau bereits über K-H2 in Room. Erst nach Bestätigung Aufgabenänderung über K-H3/K-R1 → Room → StateFlow.
 
 **K-DO2 Referenzen.** DO16 → E16 → Android-Goldens und Diffs. Designreferenzen getrennt, keine Baseline-Aktualisierung durch CI.
 
