@@ -1,0 +1,10 @@
+# Zielbild entwickeln
+
+Jede Nummer separat von einem frischen Agenten am angegebenen Ergebnis prüfen lassen. [Zielbild](TARGET.md) und [Pakete](PACKAGES.md) kompakt fortschreiben.
+
+4. Lokale Symptome zu gemeinsamen Ursachen gruppieren. An vollständigen Ketten prüfen, ob lokale Vereinfachung Last verlagert. Jede wesentliche Ursache auf betroffene Komponenten und Belege zurückführen.
+5. Alle bestehenden Funktionen, Randfälle, Fehlerverhalten und Datenverträge implementierungsneutral beschreiben. Abdeckung gegen Einstiegspunkte, Tests und Produktziele prüfen. Ungeklärte Abweichungen erhalten und kennzeichnen.
+6. Drei voneinander unabhängige Entwürfe. Minimalarchitektur, Greenfield nur aus Anforderungen ohne Kenntnis der Implementierung, gezielte Bestandsoptimierung. Jeweils dieselben Änderungsszenarien durchspielen. Bei getrennten Läufen je Entwurf einen eigenen Arbeitsbranch verwenden und im gemeinsamen Status nur den Fortschritt ausweisen. Ergebnisse erst nach allen drei Entwürfen offenlegen.
+7. Vierter Agent vergleicht alle drei und Beibehalten nach Verhalten, Einfachheit, Änderungsaufwand, Laufzeit, Absicherung und Migrationsrisiko. Bei Konflikten Funktionserhalt zuerst, dann einfachstes Gesamtsystem. Duplizierte Zeilen allein rechtfertigen keine gemeinsame Abstraktion.
+8. Ziel iterativ bis zu eindeutigen Zuständigkeiten, Flüssen, Tests, Infrastruktur, Doku und Migration ausarbeiten. Bestehende technische Entscheidungen aus [Architekturkarte](../architecture/architecture-map.md) und #485 begründet hinterfragen. Jeden Widerspruch explizit auflösen, gültige Verträge erhalten. Im Umsetzungs-PR die Karte konsistent aktualisieren und überholte technische Vorgaben ablösen. Keine zweite dauerhafte Sollarchitektur. Unabhängige Kritik prüft insbesondere entbehrliche Teile, offene wesentliche Einwände und jede Anforderung gegen das Ziel.
+9. Ursachen vor Symptomen. Für jedes Paket Ziel, berührte Komponenten, Abhängigkeiten, Verhaltenstest, Abnahme und Rückfallweg festlegen. Vollständige Zuordnung aller Entscheidungen prüfen. Keine Zyklen, Doppelarbeit oder dauerhaften Übergangspfade. Jedes Paket muss in einem Agentenkontext bearbeitbar sein.
