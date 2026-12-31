@@ -1817,3 +1817,81 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. StepFlowMaterializationRobolectricTest 100–117 und StepFlowRuntimeRobolectricTest 377–397 wiederholen sieben Vorlagen neben LaundryFlowFixture 17–31. Eine gemeinsame Liste spart ID- und Reihenfolgepflege. Dauer und Notizen unterscheiden sich.
 - B. 06cd96b8 ersetzte die frühere Belegungsprüfung durch dieselbe Abfrage aktiver Läufe wie zwei Zeilen davor (Materialization 72–74). Eine Room-Transaktion ist redundant. Runtime 64–68, 359–365 leitet Belegungen ebenfalls aus aktiven Läufen ab.
 - C. Materialization 81–98 zählt bei Rückstand nur vier Kandidaten. Die vier erwarteten seedStepId und je eine stabile Kandidaten-ID pro Wäscheart vor und nach Wiederholung prüfen. Das erkennt falsche Wurzeln oder ausgetauschte IDs bei gleicher Zahl. Runtime 121–145 greift auf alle Wäschearten nur im normalen Tagesfall zu.
+
+### Q1 · Tagesdaten lesen
+
+- A. TodayContentReader 40–57 bindet das Datum vor dem Lesen. DashboardPresenter 22–26 liest dafür, CalendarRepository 102–113, 135–153 für den aktuellen Tag. Wechselt der Tag dazwischen, kann TodayViewModel 581–586 alte Aufgaben und neue Termine verbinden. Eine gemeinsame Tagesprüfung wie in CurrentDayPreparation 55–60 könnte das erkennen.
+- B. 380212a5 bündelte Signale vor der Vorbereitung. architecture-map.md 91–103 beschreibt die getrennten Prüfungen zutreffend. „latest“ in TodayContentReader 11–14 bezieht sich auf eingetroffene Signale (LatestReadPipeline 68–78), keine Garantie über Mitternacht.
+- C. TodayContentReaderTest 34–67, 134–175 wechselt den Tag während der Vorbereitung oder vor dem Signal. Ohne Threads im Dashboard-Lambda den Tag wechseln und Termin mit neuem Datum liefern. Dann Termin und Content.date abgleichen.
+
+### Q2 · Tageszustand veröffentlichen
+
+- A. TodayViewModel 193–194, 505–511, 553–559 übernimmt Snapshots erst nach Freigabe der Sperre von RewardEffectQueue 12–23. Quittiert die UI A, nachdem der Worker [A,B] erzeugt hat, kann [A,B] nach [B] erscheinen. Ein gemeinsamer kritischer Abschnitt für Änderung und Veröffentlichung könnte erneute Anzeige verhindern (MainActivity 408–419). Die Buchung bleibt unberührt.
+- B. e22b01cd bündelte Schreibbefehle, 44f866fc typisierte Eingaben. today-placement-actions.md 20–23 begrenzt die Serialisierung auf Aktionen. TodayViewModel 181 verspricht mehr, als actionLock 184 für Worker 507 und direkte Dialogaufrufe 310–316 leistet. Präzisierung macht die Sperrgrenze sichtbar.
+- C. TodayActionIntegrationRobolectricTest 125–180, 1446–1448, 1547–1554 nutzt einen direkten Worker. PresentationStateRobolectricTest 1070–1099 prüft Reihenfolge schrittweise. Bei überlappender Quittung A und Einreihung B im StateFlow ausschließlich B als Endstand prüfen.
+
+### Q3 · Aufträge an die Tagesansicht
+
+- A. TodayRequest 89–96 bündelt Menüs nach taskId. PendingRequests 30–34 verwirft so das zweite Menü einer anderen Ausführung derselben Aufgabe. TodayDialogHost 82–99 ermittelt Gesten jedoch je item.key(). Derselbe Zielschlüssel beim Einreihen würde diese Aktionen trennen. Gleichzeitige Menüeingaben über die Oberfläche nicht belegt.
+- B. 75fdaf62 ersetzte beim Menü SwipeHeader durch TaskHeaderActions. Der Ausführungsschlüssel blieb gleich. c3438959 schloss alte untypisierte Menüs aus (TodayRequestSavedStateAdapter 50–70). Der Rückfall auf Vorkommen für andere Anfragen bleibt davon getrennt.
+- C. TodayRequestSavedStateAdapterTest 75–93 speichert Listen direkt, PresentationStateRobolectricTest 1194–1207 öffnet zweimal dasselbe Ziel. Im JVM-Test zwei Menüs derselben Aufgabe für verschiedene Vorkommen und ein Duplikat über enqueue schicken. Derzeit bleibt nur das erste Ziel.
+
+### Q4 · Dashboard und Beobachter
+
+- A. DashboardRenderer 130–169 wählt mit if/else höchstens eine sichtbare Liste. Ein einzelnes Ziel spart ArrayList, Schleife, Staffelung und Restzähler. Die Sicherung gegen den zweiten Abschluss bei Abbruch und Ende bleibt nötig.
+- B. Seit 1ce8a8cf bleibt Compose für Heute auf DEBUG, Testpaket und Extra begrenzt (MainActivity 139–142, architecture-map.md 74–78). FlowRunsActivity 28–42 erklärt die zwei Brücken. LegacyStateFlowBinder 11–12 beobachtet Zustand über LiveData, LifecycleFlowBinder 18–22 sammelt Signale ab STARTED.
+- C. UiComponentRobolectricTest 207–244 prüft nach Abbruch und Ende denselben Editor und Entwurf. Die Zahl der finished-Aufrufe und die Rücksetzung von Alpha, Drehung und Verschiebung bleiben offen. DashboardCharacterizationTest 244–319 zählt bei 1.200 Zeilen und zehn Ticks die View-Projektionen.
+
+### Q5 · Compose-Listenvorschau
+
+- A. TodayComposeScreen 88–102, 131–195 pflegt Schlüssel und Reihenfolge für Leerstand, verborgene und erledigte Aufgaben zweimal. Ein reiner loading-Wechsel baut die Schlüsselliste neu auf, obwohl die Schlüssel gleich bleiben. Gemeinsame Schlüssel und stabile Eingaben sparen Kopien und verhindern abweichende Sprungziele.
+- B. 1ce8a8cf und c3438959 erklären Kalenderblatt und Positionsvergleich. Die Historie beginnt eingeklappt (produktziele.md 14). Die Vorschau speichert die Öffnung je Umfang (TodayComposeHostView 69–73, TodayComposeScreen 85–86), DashboardRenderer 314–318 klappt bei Wechsel zu. Gewünschtes Verhalten bei Rückkehr offen.
+- C. TodayComposeHostRobolectricTest 69–81, 166–198 prüft Terminduplikate und Undo-Typ. TaskListViewportTest 139–155 prüft Rückkehr zu einer Vorlage auf 3 px. Ein Hostfall mit geöffneter Historie, Umfangwechsel und eingefügtem Termin würde Anker und genaue Undo-ID zusammen prüfen.
+
+### Q6 · Ziehen in der Vorschau
+
+- A. TodayTaskDrag 369–379 ruft auch beim Loslassen move und sofort drop auf. Beide berechnen bei Bewegung das Ziel (184–216, 330–334) samt Gruppenfiltern (219–238). Beim Loslassen reicht die Zielberechnung in move mit der letzten Zeigerposition, da drop unmittelbar folgt (374–376). Beim Randscrollen 107–110 bleibt die Neuberechnung nötig.
+- B. c3438959 prüft beide Listen. Die Darstellung besitzt Gesten (architecture-map.md 77–78). Bei gleichem Umfang und Sortiermodus bricht die Vorschau bei geänderter Folge der Projektionsschlüssel ab (TodayTaskDrag 61–67, 124–135, TaskListProjection 88–95, Kalender null), die View prüft beim Binden nur Quelle und Ziel (TaskRowDrag 49–68). Gewünschte Reaktion bei weiterhin gültigem Paar offen.
+- C. TaskDragGroupBoundsTest 39–87 prüft Einfügung, Gruppenmitte und Auftrag. TodayProductInteractionScenario 343–366 belegt Randscrollen und Speicherung nach Neuanlage. Eine Umsortierung gleich vieler Zeilen während des Haltens mit gültigem Paar und anschließendem Loslassen würde einen ungewollten Auftrag aufdecken.
+
+### Q7 · Schritte am aktuellen Tag
+
+- A. StepCreateDraft 29–36 erzeugt einen leeren Schritt mit ID draft:1, kopiert sieben Felder in einen zweiten Schritt mit der ID `draft:` + `requestId` und wiederholt das Präfix aus EditorStepState 13, 39–43, 68. Die endgültige ID beim Anlegen zu verwenden spart Zwischenobjekt und doppelte Formatpflege.
+- B. ADR-040 126 nennt API 26/35. Seit d850d596 läuft StepQuickEditRobolectricTest 33–35 nur auf 35. Korrekte Angabe verhindert einen falschen Nachweis für 26.
+- C. StepQuickEditRobolectricTest 457–478, 583–599 variiert die Dialog-ID allein oder beide IDs. Mit gültiger Dialog-ID und fremder Schritt-ID je eine Feldänderung senden und denselben Entwurf erwarten. Erst das erkennt den Wegfall der inneren Prüfung in TodayStepDialogs 124, 129 ohne weiteren Room-Aufbau.
+
+### Q8 · Wiederholungen eingeben
+
+- A. RepetitionInputReducer 40–42, 54–56 und RepetitionInputState 50–57 suchen bei veraltetem Ereignis mit aktivem Entwurf zweimal die aufgeklappte Zeile (FocusStepListUiModel 25–28). Abgleich mit dem ermittelten Schritt spart den zweiten Durchlauf. Fokuswechsel über TodayScreenState 67 erhalten.
+- B. architecture-map.md 196 ordnet den Entwurf TodayScreenState zu. d850d596 verschob den Grenzwerttest aus RepetitionInputStateTest nach RepetitionInputReducerTest 79–90. Ein Verweis bei teststrategie.md 5–15 erschließt die Eingabeprüfung vor der XP-Buchung.
+- C. RepetitionInputReducerTest 64–77 prüft die Korrektur. Mit demselben Entwurf auch SubmitNextRepetition (Wischen, FocusStepRowView 359–360) prüfen. Wert 11 und Index −1 statt 0 unterscheiden Anhängen und Überschreiben (Reducer 47–50). GymRoutineAcceptanceRobolectricTest 91–97 schreibt 12 direkt am Reducer vorbei.
+
+### Q9 · Belohnungsanzeige
+
+- A. RewardEffectQueue 12–23 sperrt die Momentaufnahme, TodayViewModel 193–194, 507–511, 553–559 erst danach die Veröffentlichung (Q2). Zusätzlich halten MainActivity 87, 408–420 und RewardAnimator 13, 24–26, 83–87 dieselbe aktive ID. Beide Rücksetzungen vor einer Zusammenlegung beachten.
+- B. #483 bündelt die Belegübergabe. ADR-001 55–56 und ADR-010 78–80 passen zu RewardEffect 17–21 und RewardAnimator 28–30, 49–52. Keine weitere Beschreibung nötig.
+- C. RewardEffectQueueTest 15–31 prüft FIFO und Duplikate, PresentationContractsRobolectricTest 90–134 Abschaltung und Abbruch. PresentationStateRobolectricTest 1331–1366 quittiert mit DirectExecutor. Die Überlappung aus Q2 bleibt offen.
+
+### Q10 · Externe Aufgabenaktionen
+
+- A. TaskActionReceiver 17–24, 34–42 löst bei abgelehnter Einplanung den Container erneut auf. Einmalige Auflösung und gemeinsame Fehlerbehandlung sparen die Wiederholung. Nach goAsync() auch getApplicationContext() und Intent-Kopie in den geschützten Abschnitt aufnehmen, damit pending.finish() im Fehlerfall erreichbar bleibt.
+- B. Seit 51eb8db4 kennt der Handler LATER ohne entsprechenden Factory-Knopf (TaskActionHandler 26–30, 48–49, WidgetRemoteViewsFactory 141–145, 157–163, 183–196). produktziele.md 28 verspricht „später setzen“ (W3). ReminderReceiver 7–9 ist laut Kommentar für Altalarme reserviert, im Manifest 36–49 unregistriert.
+- C. TaskActionHandlerTest 16–25, 48–54 speichert nur letzte ID und Vorbereitungszahl. Eine Aufruffolge erkennt doppelte oder vertauschte Aufrufe im selben Test. TaskWritePathTest 139–151, 369–378 ruft den Handler direkt auf. UpgradePersistenceProbe 157–162, 181–189 prüft COMPLETE als geordneten Broadcast mit Room-Ergebnis. Der Wegfall von finish() im finally bei abgelehnter Einplanung bliebe unbemerkt.
+
+### Q11 · Agenda und Room-Befehle
+
+- A. UseCaseRobolectricTest 731–740 markiert vor trace.clear() 999 Schritte einzeln. Zwei setDone-Aufrufe für 997 und 2 IDs sparen 997 Updates. ExecutionStepDao 81–82 bindet done zweimal (RoomExecutionStepRepository 133).
+- B. „Independent“ in AgendaReference 10–18 gilt seit 7ad28325 für die Datenbeschaffung. AgendaSelection 54–67 nutzt dieselbe Item.task-Fabrik. Der Hinweis grenzt den Schlüsselvergleich in TodayPlacementRoomTest 363–377 von direkten Feldprüfungen ab.
+- C. UseCaseRobolectricTest 1393–1421 prüft Zustand und Saldo. Beide Abschlüsse ergeben je 15 XP. Im selben Fall reversesBookingId gegen die erste Beleg-ID prüfen. So fällt ein Storno der jüngeren Buchung auf (OccurrenceCompletionService 285–295, CompletionRoomTest 175–179 prüft einen Abschluss).
+
+### Q12 · Anzeige, Buchungen und Verfall
+
+- A. ScheduleAwareComboDecayTest 196–204, 217–225 lädt im unveränderten Rückstand fünfmal alle offenen Pflichten (RoomRewardRepository 258–260). Eine Liste je Fall spart vier Abfragen. Gesamtzählung einschließlich erledigter Pflichten 207–215 separat erhalten.
+- B. Seit aabc8552 nutzt DashboardRewardProjectionTest 65–105 ReferenceLedger für die Anzeige. XpComboRobolectricTest 428–493 prüft den echten Room-Saldo samt Wiederöffnung (8 XP bei sichtbaren 10). Die Trennung passt zu teststrategie.md 44, 51–58.
+- C. ScheduleAwareComboDecayTest 72–106 erwartet für MISSED_OCCURRENCE erst mittwochs den Endstand 9. Anders als beim nächsten Termin fehlt die Dienstagsprobe. Bereits nach Zeile 82 die 9 und den Dienstagsbeleg prüfen. Eine um einen Tag verspätete Abbuchung bliebe sonst grün (ApplyComboDecay 103–113). ComboDecayRoomTest 116–124 nutzt dort Abzug 0.
+
+### Q13 · Bestätigte Sammeländerungen
+
+- A. AgentTaskIntegrationRobolectricTest 233–243, 311–313 lädt den gesamten Katalog zweimal für die beiden Fingerabdrücke. Beide vor der externen Änderung an Aufgabe zwei aus demselben Bestand nehmen. Das spart drei Mengenabfragen (LoadTaskCatalog 31–32) und bildet einen Vorschlag ab.
+- B. Der Testname staleOperationRollsBackEveryOperation (233) vermischt Vorprüfung und Rollback. 118797c5 ersetzte die Schreibschleife durch TaskDefinitions.apply. Die Prüfung auf STALE blieb davor (ApplyAgentTaskChangeSet 49–73). Erst 251–264 erzwingt einen Abbruch beim Schreiben des Belegs. Getrennte Bezeichnungen erleichtern die Fehlersuche (teststrategie.md 93–95).
+- C. 91–116 prüft IDs und Ränge in Reihenfolge, 181–201 nur das Vorkommen der Titel. In der bereits geladenen Liste zusätzlich „Bleibt, Erste, Zweite“ erwarten. So fällt ein Tausch der zwei sonst gleichen Neuanlagen trotz passender IDs und Ränge auf (TaskDefinitions 140–149).
