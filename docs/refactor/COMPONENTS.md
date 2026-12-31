@@ -410,14 +410,14 @@ E, I, O relativ zu app/src mit J und K wie oben.
 
 **K-E2 Speichern.** E7/E8 → SaveTaskConfiguration.createOnce/updateOnce → TaskDefinitions, bei Änderung TaskDefinitionMerge → K-R1 → F2 prepare → E1 schließt auch bei nachträglichem Vorbereitungsfehler. Konflikt → E10. Wiederherstellung prüft Beleg vor Dateiladen.
 
-**K-E3 Löschen.** TaskDefinitions.delete → Timer und Kaskaden wie K-V2 → E1 schließt. Room-Invalidierung → F7 → Dashboard, Katalog und Widgets.
+**K-E3 Löschen.** TaskDefinitions.delete → Timer und Kaskaden wie K-V2 → E1 schließt. Room-Invalidierung → F7 → Dashboard, Katalog, Widgets und über flowRunChanges auch O3.
 
-**K-E4 Tagesdialog.** E13 → TodayStepDialogs → K-R5. AddTodayStep.executeOnce schreibt Vorlage, Ausführung und Beleg → TodayViewModel schließt Dialog oder zeigt Fehler bzw. Aufschub.
+**K-E4 Tagesdialog.** E13 → TodayStepDialogs → K-R5. Nur EditStep.save kann einen Aufschub melden. AddTodayStep.executeOnce schreibt Vorlage, Ausführung und Beleg. Bei Anlagefehler oder Wiederherstellung prüft TodayStepDialogs wasApplied, schließt bei Erfolg mit setDraft(null) und veröffentlicht den Zustand über TodayViewModel.
 
 ### I · Ablaufeditor (44)
 
 - I1 (2) `main/K/FlowSetupActivity.kt androidTest/K/FlowProductEditorInstrumentationTest.kt`. Optionale Task-ID → Editor, Ergebnis, Weckplanung. F3, TaskEditorRequestHost, I4/I7.
-- I2 (2) `main/J/{FlowEditorDraft,FlowEditorCapacities}`. Setup und Änderungen → validierter Entwurf und FlowGraphEdit. I7/I10, G1.
+- I2 (2) `main/J/{FlowEditorDraft,FlowEditorCapacities}`. Setup und Änderungen → ggf. leerer Entwurf, edit() validiert für FlowGraphEdit. I7/I10, G1.
 - I3 (3) `main/K/{FlowEditorForm.kt,presentation/editor/FlowStepArrangement.kt} test/K/FlowEditorFormTest.kt`. Rohwerte und Platzierungswahl → vorgemerkte Formularänderung. I4/I6/I7.
 - I4 (2) `main/K/presentation/editor/{FlowTileEditorScreen,FlowTileBoard}.kt`. Zustand und Palette → Seiten, Dialoge, Kacheln und Bedienaktionen. I1, I3, I5–I7.
 - I5 (3) `main/K/presentation/editor/{FlowTileLayout,FlowTileArrows}.kt test/K/presentation/editor/FlowTileLayoutTest.kt`. Graph → Spalten, Zeilen und Pfeile. I4/I6.
@@ -425,7 +425,7 @@ E, I, O relativ zu app/src mit J und K wie oben.
 - I7 (3) `main/K/FlowEditorViewModel.kt test/K/{FlowEditorViewModelTest,FlowEditorPersistenceViewModelTest}.kt`. Aktionen → StateFlow, Undo, Fehler oder gespeicherte ID. I1–I4, I8/I10.
 - I8 (3) `main/K/FlowEditorSessionStore.kt test/K/{FlowEditorHostRestorationTest,FlowEditorSessionStoreTest}.kt`. Sitzungs-ID und Revisionen ↔ private Dateien head und *.draft. I7/I9, EditorCheckpointWriter.
 - I9 (14) `main/K/FlowSessionCodec.kt test/resources/flow-session-v1/`. Entwurf und Formular ↔ versionierte Daten. I8, EditorSessionCodec.
-- I10 (2) `main/J/{FlowEditorGateway,UseCaseFlowEditorGateway}`. ID bzw. Entwurf und Schlüssel → Entwurf bzw. Task-ID. I2/I7, G1.
+- I10 (2) `main/J/{FlowEditorGateway,UseCaseFlowEditorGateway}`. ID bzw. Entwurf und Schlüssel → Entwurf bzw. Task-ID. I2/I7, U19 und darüber G1.
 - I11 (6) `test/K/FlowTileEditorRenderTest.kt test/resources/golden/flow-tiles/`. Referenzentwürfe → Bildvergleich. I4/I5, GoldenAssertions.
 - I12 (2) `debug/K/FlowTileEditorHarnessActivity.kt androidTest/K/FlowTileEditorInstrumentationTest.kt`. Geräteinteraktionen → Graph- und Wiederherstellungsprüfung. I4–I8.
 
@@ -442,7 +442,7 @@ E, I, O relativ zu app/src mit J und K wie oben.
 - O3 (8) `main/J/FlowRuns{Activity,Action,ScreenState,ViewModel} test/K/FlowRuns{CurrentReadRobolectricTest,ViewModelTest}.kt androidTest/K/{FlowMonitorLiveInstrumentationTest,GraphFlowRunWaitInstrumentationTest}.kt`. Öffnen, Invalidierung, Wartezeitänderung → vorbereiteter Lesezugriff, Schreibauftrag, Status oder Fehler. O2/O4/O6/O7, U21/U23.
 - O4 (18) `main/K/presentation/flowruns/ debug/K/{FlowRunsComposeHarnessActivity.kt,presentation/flowruns/} androidTest/K/FlowRunsComposeInstrumentationTest.kt test/K/{FlowRunsComposeGoldenRobolectricTest,FlowRunsPresentationContractTest,presentation/flowruns/FlowRunsTimeTest}.kt test/resources/golden/flow-runs/`. Zustand und Palette → Laufkarten, Restzeit, Rückruf mit Lauf- und Warte-ID, Fehlerquittung und Zurück. O3/O5, mobile UI.
 - O5 (10) `main/J/ui/today/FlowChainStripView main/res/values/flow_chain_strings.xml debug/J/FlowChainFixtures test/J/{FlowChainProjectionTest,ui/today/FlowChainStripViewTest,GraphFlowSheetGoldenRobolectricTest} test/resources/golden/graph-flow-sheet/`. FlowChainUiModel → Gefäße, Belohnungsanker, Einsammeln, Warteauswahl oder Monitor. Fokuskarte, TodayViewModel, O2–O4.
-- O6 (4) `main/J/presentation/today/FlowDeadlineScheduler test/J/FlowDeadline{IntegrationTest,SchedulerTest} androidTest/J/ui/today/FlowDeadlineProductScenario`. Fristen und Vordergrundstatus → einmalige Aktualisierung je fälliger Warte-ID und Zeit. TodayViewModel, Uhrinvalidierung, O3.
+- O6 (4) `main/J/presentation/today/FlowDeadlineScheduler test/J/FlowDeadline{IntegrationTest,SchedulerTest} androidTest/J/ui/today/FlowDeadlineProductScenario`. Fristen und Vordergrundstatus → gleichzeitig fällige Wartezeiten gemeinsam aktualisieren, bei Wiederaufnahme erneut prüfen. TodayViewModel, Uhrinvalidierung, O3.
 - O7 (3) `main/J/FlowWake{Scheduler,Worker} test/J/FlowWakeSchedulerTest`. Früheste gespeicherte Frist → eindeutigen WorkManager-Auftrag ersetzen oder löschen. U21, F2, O3.
 - O8 (3) `test/J/{LaundryFlowFixture,StepFlowMaterializationRobolectricTest,StepFlowRuntimeRobolectricTest}`. Fällige Wäscheaufgaben und Schrittaktionen → Room-Nachweise zu Kandidaten, Kapazitäten, Folgeangeboten und Sortierung. U8/U21, Dashboard, Widget.
 
