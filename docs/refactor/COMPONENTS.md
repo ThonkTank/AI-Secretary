@@ -1379,3 +1379,27 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. AgentConversationStore 47 liefert für replaceDraft standardmäßig false (Testadapter in SecretaryViewModelRobolectricTest 773–816). RoomAgentConversationStore 78–80 und AgentDao 49–50 melden so auch echte Konflikte. Eine Pflichtmethode macht fehlende Umsetzung beim Kompilieren sichtbar.
 - B. AgentProposalEntity 8 siehe S12. Seit #612 kann sich bei unveränderter ID der offene Entwurf ändern (assistant.md 9–11). Eine Korrektur am gemeinsamen Beleg reicht.
 - C. AgentPersistenceRobolectricTest 50–63 verhindert zweite Antwort. Der ViewModel-Test 325–344 prüft erfolgreiche Ersetzung und veraltete Bestätigung nach SELECT, vor dem Schreiben (SecretaryConversation 261–268). Den SQL-Fall mit falschem altem Inhalt bei gleichem PENDING in S12 prüfen.
+
+### H4 · Modellzugriff
+
+- A. Bei freier Auskunft (FormInterpreter 73, SecretaryConversation 169–190) öffnen BundledAssistant 51, 71 und BundledModel 44–49, 122–131 denselben Cache zweimal samt Bereinigung. Ein Pfad je Anfrage spart Dateizugriffe. Keine doppelte Extraktion unterstellt.
+- B. #655 und assistant.md 24–44 erklären Deskriptor und Wiederverwendung nach Identität und Länge, #660 den Textpfad. Eingabefortschritt in Zeile 54 auf Vorschauen präzisieren. Nur sie reichen den Callback an JNI weiter (BundledAssistant 53, 71, NativeInference 15–21).
+- C. BundledModelTest 30–315 schützt Wechsel, Abbruch, Altbestand und Wiederanlauf auf 26/35. BundledAssistantInstrumentationTest 14–40 prüft ab 35 Tagestext ohne Modell und echte Vorschau samt 100 %, SignedAssistantProbe 26–38 ebenfalls Vorschau. Defekte JNI-Freitextantworten bleiben dort unentdeckt. check-assistant-apk.py 18–37 prüft GGUF, ABIs und Budgets, keine Lizenzdateien.
+
+### H5 · Tagesauskunft und Prompt
+
+- A. SecretaryConversation 156–162 und AssistantPrompt 33–34, 115–121 puffern denselben Tagesstand. Ein Cache im Prompt spart den zweiten Zustand. Verzögerten Abruf nach review (Conversation 190) erhalten.
+- B. 86886bfe trennte Vorschläge von Auskünften wie assistant.md 13–18. AssistantPromptTest 179–315 prüft weiterhin FormInterpreter, Speicherung und Bestätigung. Der Klassenname verdeckt diese Integrationsfälle.
+- C. AssistantPromptTest 113–148 schützt einmaliges Lesen und Katalogverzicht. Befehle gehen dort direkt an den Interpreter ohne Tageslieferanten. Null Abrufe erkennen keinen Fehler in Conversation 190. SecretaryViewModelRobolectricTest 419–442 nutzt für den Sollwert ebenfalls AssistantDay.from 34–40. Falsch mitgelieferte erledigte Schritte können durchgehen.
+
+### H6 · Aufgabensuche
+
+- A. Bei fehlendem Treffer laufen matches und candidates mit denselben Argumenten nacheinander (FormInterpreter 132–135, RoomAssistantTaskLookup 23–35, 44–55). Ein gemeinsamer Durchlauf für Treffer und Ersatzwahl spart die zweite sortierte Abfrage. 64 begrenzt nur die Java-Auswahl, CatalogDao 83–86 lässt alle Nicht-ASCII-Titel durch.
+- B. 183aced4 trennte Namen von Definitionen. AssistantTaskLookup 7 beschreibt nur die Auswahl. AssistantPrompt 43–50 lädt auch für jeden ins Budget passenden genannten Titel Details. Die Einschränkung auf eine Auswahl gilt für die Bindung in FormInterpreter 154–158.
+- C. AssistantPromptTest 48–72, 150–177 schützt eindeutige Auswahl und gezielte Definitionsabrufe, nicht die SQL-Anzahl bei fehlendem Ziel. SecretaryViewModelRobolectricTest 331–339 erkennt nachträgliche Namenskollisionen. Der Testadapter in FormInterpreterTest 16–19 liefert stets leere Treffer.
+
+### H7 · Formular aus Modellfeldern
+
+- A. FormEvidence 13–14, 99–113 wertet mit removeAll alle Zeilen mit demselben Teiltext als berücksichtigt. Ein Modellschritt „Füttern“ kann auch eine ausgelassene Zeile „Füttern vorbereiten“ verdecken. Eine Zuordnung je Zeile würde die Lücke sichtbar machen. Gewollte Mehrfachbezüge offen.
+- B. #614 führte die fünf Dateien ein. assistant.md 7 nennt den nächsten passenden Kalendertag. FormValues 15–19, 66–68 fragt bei „29. Februar“ im Jahr 2026 nach und liefert ab März 2028 den 28. Februar 2029. Sonderfall für die Kettenprüfung festhalten.
+- C. FormInterpreterTest 29–40, 245–255 prüft Jahreswechsel und fehlende Zeilen mit anderem Wortlaut. Schaltjahr und überlappende Zeilen fehlen. Mit bestehendem Modellstub (22–27) an deadlineOn und ready prüfbar, ohne JNI.
