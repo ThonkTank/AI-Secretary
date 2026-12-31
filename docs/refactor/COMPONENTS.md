@@ -1126,4 +1126,22 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 
 - A. TimerNotificationPublisher 32–39 und MainActivity 390–397 prüfen dieselbe Android-Version und Freigabe mit umgekehrtem Vorzeichen. Eine gemeinsame Abfrage spart die doppelte Regel. Vor Versand und Freigabeanfrage jeweils frisch prüfen. TimerPlatform 36–58 hält Abfragefehler von einer Ablehnung getrennt.
 - B. Seit 0a45f45d registriert der Publisher den Kanal bereits im Konstruktor (21–29, AppContainer 103–105). Die Fehlerisolation seit f1a0960b gilt für Einzelaufträge nach Commit (TimerManager 171–181, 242–245), wie ADR-041 50–54 beschreibt. Den Kommentar in TimerPlatform 7 darauf eingrenzen.
-- C. TaskWritePathTest 286–303, 800–836 prüft einmaligen Versand für Dauer und Pause, entfernt beide Meldungen aber selbst. Im vorhandenen Robolectric-Test zusätzlich nach reset das Verschwinden der Meldung prüfen. So fällt ein unterlassenes dismiss auf (TimerManager 167–176, TimerNotificationPublisher 62–64).
+- C. TaskWritePathTest 286–303, 800–836 prüft einmaligen Versand für Dauer und Pause, entfernt beide Meldungen aber selbst. In einem separaten Durchlauf bei noch sichtbarer Meldung reset auslösen und ihr Verschwinden prüfen. Die bisherige Wiederholungsprüfung mit manuellem Storno erhalten. So fällt ein unterlassenes dismiss auf (TimerManager 167–176, TimerNotificationPublisher 62–64).
+
+### C1 · Kalendertag und Auswahl
+
+- A. CalendarDayWindow 8–22 speichert Datum und Zone nach Berechnung der Grenzen erneut. CalendarRepository 55–68, 186–192 hält beide bereits und liest nur begin und endExclusive. Nach Verwendungsprüfung können zwei Felder und Konstruktorparameter entfallen. Den nächsten lokalen Tagesbeginn für Zeitumstellungen erhalten.
+- B. Seit a3c96a7b liefert CalendarPolicyProvider 3–4 die aktuelle Auswahl aus UiPreferences 136–147 über AppContainer 112–113. Die Enum-Namen sind gespeicherte Werte. architecture-map.md 101–103 beschreibt die erneute Prüfung im Cache korrekt (CalendarRepository 135–153).
+- C. CalendarIntegrationRobolectricTest 88–104, 137–144, 347–378 schützt Auswahl, Richtlinienwechsel und Tageslängen. RecordingCalendarProvider 45–54 ignoriert die URI. Im bestehenden Test beide Millisekundengrenzen für den Berliner Frühjahrswechsel fest prüfen. So fällt ein vertauschter oder um eine Stunde versetzter Abfragezeitraum auf.
+
+### C2 · Kalenderergebnis und Gültigkeit
+
+- A. CalendarResult.Success 23–27 kopiert die Eingabe und schützt die Liste. CalendarEventSnapshot 6–18 ist unveränderlich. CalendarUiState 25–30, 33–50 erhält über private Konstruktion nur diesen Stand, leere Listen oder den Vorgänger. Direkt übernehmen spart die zweite Kopie in F13 bei Veröffentlichung über OptionsViewModel 343–346.
+- B. a3c96a7b führte Ergebnisarten und Abo ein (Abmeldung über S15, CalendarInvalidationSource 19–22). CalendarDataSource 6–9 hält jeden Erfolg für gültig. Auf die abweichende Prüfung nach Identität, Schlüssel und ggf. Minute in CalendarRepository 94–99, 135–143, 157–159 und architecture-map.md 101–103 verweisen. Q1 prüft vor Wiederverwendung (TodayContentReader 35–37, 53–57), W1 liest je Zyklus (WidgetContentReader 47).
+- C. CalendarIntegrationRobolectricTest 88–115 prüft Terminwerte, 289–294 die Identität des Ergebnisses. Ein JVM-Fall mit einem Termin, anschließend geleerter Eingabeliste und abgewiesenem events().clear() erkennt fehlende Kopie und fehlenden Schreibschutz getrennt. Damit wäre auch die direkte Übernahme abgesichert.
+
+### C3 · Android-Protokollierung
+
+- A. AppLogger 3–6 und AndroidAppLogger 5–12 trennen Android-Log und prüfbare Fehlerübergabe ohne eigenen Zustand. Beibehalten. In FocusStepLimitPreferencesTest 35–38, 57–60, 83–86 genügt ein gemeinsamer Logger für drei identische leere Implementierungen.
+- B. architecture-map.md 46 und #574 erklären Verdrahtung und Fehlerisolation nach dem Timer-Commit. Weitere Nachbarn von C3 sind Z4 → Z2/Z6, O7, H2 und Q2 → Q7 (AppContainer 103–105, 121, 149–153, TimerManager 102–103, TodayViewModel 159).
+- C. TodayActionIntegrationRobolectricTest 57–72, 456–461 schützt Tag, Meldung, Ausnahmeidentität und Fortbestand des Timers. WidgetObservableUpdateTest 139–163, 386–391 zählt nur Fehler. Im bestehenden Ladefehlerfall dieselbe Ausnahme werfen und im Logger auf Identität prüfen. Das erkennt den Verlust der Ursache in WidgetUpdateCoordinator 216–218 ohne weiteren Testaufbau.
