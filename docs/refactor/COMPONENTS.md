@@ -1517,3 +1517,21 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. EditorUiState 49–50 bildet ohne Ausgangsstand zweimal denselben Snapshot. TaskEditorDraft 75 → TaskDraftSnapshot 17–24 normalisiert jeweils den Titel. Einmal reicht.
 - B. 85de8827 bündelte Zustandskopien. ADR-036 150–158 trennt Altimport und v4. TaskEditorNavigation 49–52 übersetzt FLOW auch in v4 für Seite und Validierungsversuche (TaskEditorFeedback 51–54). Hinweis dort verhindert Verwechslung mit Altimport.
 - C. TaskEditorStateModelRobolectricTest 45–103 wiederholt dirty, Schritt und Prompt in zwei Robolectric-Rundläufen. Im zweiten zusätzlich unbekannten Seitennamen in attempted_pages prüfen, der aktuell TITLE als versucht markiert (Feedback 54).
+
+### E5 · Entwurf und Vergleich
+
+- A. TaskEditorDraft 40, 51–70 kopiert bei jedem Titelzeichen alle Schrittverweise erneut (TaskEditorStateReducer 277–278). Die intern unveränderliche Liste bei unveränderten Schritten weiterzuverwenden spart lineare Kopien. Fremdlisten brauchen den Schutz.
+- B. 85de8827 führte die Kotlin-Kopie ein. architecture-map.md 118–120 nennt den semantischen Vergleich. TaskDraftSnapshot 11, 55–65 ignoriert den ID-Zähler, EditorStepState 155 vergleicht Schritt-IDs. Ein präziser Kommentar vermeidet Verwechslung auch für FormInterpreter 224.
+- C. TaskEditorDraftCopyRobolectricTest 47–65 schützt vor Listenmutation, TaskDraftSnapshotRobolectricTest 15–55 prüft Reihenfolge und Zähler. Nur die ID eines sonst gleichen Schritts zu wechseln isoliert den fehlenden Fall. Für den Vergleich reicht JVM ohne Bundle.
+
+### E6 · Schrittzustand und Feldänderungen
+
+- A. EditorStepSavedStateCodec 56–67 wiederholt Enum-Rückfall und optionale Zahlen aus BundleValues 10–16, 27–31. positive ist hier unbenutzt. Ein gemeinsamer Leser und Schreiber hält die Bedeutung von *_set an einer Stelle.
+- B. 99f4b9e1 und ADR-040 29–35 erklären die geteilten Feldaktionen. TaskEditorValidator 41–44 und TodayStepDialogs 159, 175 nutzen denselben Prüfer. Die getrennten Speicherwege sind begründet.
+- C. EditorStepChangeTest 12–60 schützt Nachbarwerte und verspätete Eingaben. Erneut auf CUSTOM tippen kann 135 s auf 60 zurücksetzen (TaskEditorComposeSteps 442–443, TaskEditorComposePrimitives 215, EditorStepChange 95–104). Den zweiten Aufruf im JVM-Fall 36–45 sieht der bisherige Test nicht.
+
+### E7 · Änderungen und Rücknahme
+
+- A. TaskEditorEdits 41–60 merkt sich die Tippgruppe auch ohne Undo-Eintrag. Bei bestehendem Titel „Lesen“ → „Lesen “ → „Lesen X“ ist das Leerzeichen semantisch gleich (TaskDraftSnapshot 19, 55), das X schon gruppiert. Die Gruppe erst mit dem ersten Eintrag zu beginnen würde Undo erhalten. Verhalten vor Änderungen klären.
+- B. 56740c3f ergänzte das Blatt. produktziele.md 40–44 nennt bis zu 40 Änderungen. Die Gruppierung pro Textfeld in TaskEditorEdits 41–60 erklärt die Zähleinheit. Im Produkttext präzisieren.
+- C. TaskEditorActionJourneyTest 75–77 umgeht den Stapel. TaskEditorSheetTest 22–40, 55–77 prüft Verschieben und Stapelerfassung. Im gleichen JVM-Aufbau die Titelserie, canUndo und Rückkehr zur Basis prüfen.
