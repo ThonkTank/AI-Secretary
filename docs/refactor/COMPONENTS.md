@@ -839,3 +839,21 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. OccurrencePlanner 128–131 übergibt die Herkunft separat an StepSnapshotFactory 26–33. RoomExecutionStepRepository 79–87 gruppiert nach occurrenceId (OccurrenceStep 196–201). source.occurrenceId spart den Parameter und verhindert widersprüchliche Angaben. Unmittelbaren Vorgänger, Satzwerte, Combo- und Lauf-ID erhalten.
 - B. a7561b52 ergänzte das Anhängen bei Wiedervorlage (ADR-003 21–25, OccurrenceRollover 61–69). ADR-003 62–64 kündigt die Speicherung der Herkunft noch an. Ein Verweis auf TaskEntityMapper 108–126 klärt, dass beide Richtungen bestehen.
 - C. CompletionRoomTest 316–336 prüft einmaligen Übertrag, FlowOccurrenceIdentityTest 23–35 Satzwert und Lauf-ID. Ein zweiter Übertrag im JVM-Test könnte erkennen, wenn statt des direkten Vorgängers die erste Ausführung als Herkunft stehen bleibt.
+
+### U10 · Startkandidaten
+
+- A. MaterializeDueOccurrences 132–142 ruft insert für jeden Flow auf. FlowCandidatePlan 36–45 legt auch ohne ausgewählten Start ein EnumSet an. Bei fehlendem Listeneintrag sofort false zurückgeben spart die leere Platzverwaltung. Kalenderfortschritt unabhängig fortschreiben.
+- B. Seit f6e72e51 trennt die Planung Angebote vom Lauf. FlowOfferRepository 9–17 und GraphFlowRuntime 47–68 entsprechen architecture-map.md 105–108. FlowCandidatePlan 16–22, 37 gruppiert ohne Aufgaben-ID, weil TaskStepEntity 11–13 Schritt-IDs global sichert. Kurzer Verweis erklärt die Abweichung vom Dreierschlüssel in FlowCandidateEntity 12–13.
+- C. GraphFlowRuntimePersistenceTest 224–247 findet die freie Quelle im ersten Block, 353–359 prüft große Listen direkt in Room. Ein JVM-Fall mit 512 belegten Quellen und freier 513. erkennt einen verlorenen Restblock (FlowCandidatePlan 25–39). Genau einen Kandidaten und Blattplatz prüfen. #663 berührt die Room-Tests.
+
+### U11 · Dashboard und Verlauf
+
+- A. DashboardSelection 16, 52, 65, 70–72 kopiert alle Kartenbesitzer für LoadDashboard 84–90. Ein lokales Set für Karten, Schritte und Ablaufblätter spart die Kopie. Auch zusätzliche Ausführungen und fortlaufende Bedingungen berücksichtigen.
+- B. 0742b6d4 trennte Ablaufangebote von gewöhnlichen Schritten. LoadDashboard 58–68, 82–93, 104–108 liest offene Kartendetails und gesonderte Verlaufs-XP. architecture-map.md 91–102 beschreibt die Lesegrenze zutreffend. Keine zweite Abfragebeschreibung nötig.
+- C. UseCaseRobolectricTest 1369–1390 schützt die Flow-Sperre beim Tagesende mit COLLAPSE. Eine Gegenprobe mit regulär geernteter Ausführung und offenem FLOW_STEP im gleichen Slot würde eine zu breite Sperre in Anzeige oder Undo erkennen (DashboardSelection 87–94, UndoQueueConflict 13–19, OccurrenceDao 35–42).
+
+### U12 · Tagesfolge, Agenda und Fokus
+
+- A. LoadTodayQueue 49–64 baut auch beim Wiederanzeigen für jedes Flow-Blatt sämtliche Aktions-IDs auf (FlowAgenda 54–59). TodayQueue 77–78 kopiert sie, 201–210 nutzt nur Positionen und Schlüssel. IDs nur bei einzelnen zurückgestellten Schritten ermitteln (243–259). Zielprüfung in LoadTodayQueue 25–30 erhalten.
+- B. today-placement-actions.md 50–53 lässt den Assistenten aus. Seit 7ad28325 und c342e537 teilen Bewegung, Widget und Assistent die Auswahl. Ein Verweis auf LoadDashboard 62–68 und AgendaSelection 29–39 erklärt die unterschiedlichen Detailmengen und die Frist auch bei leerem Fokus.
+- C. TodayPlacementRoomTest 356–389 prüft Schrittzugriffe bei zwei sichtbaren Aufgaben. Eine dritte würde mit RoomTrace.bindings 76 und CatalogDao 95–96 zeigen, ob focus alle Aufgaben statt nur der ersten beiden lädt (AgendaSelection 34–50). Im selben Room-Test prüfbar.
