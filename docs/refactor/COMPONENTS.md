@@ -1361,3 +1361,21 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. RoomTrace 58–69 baut für readSql() nach dem Snapshot zwei Ergebnislisten. Filtern und Abbilden im selben Stream spart die Zwischenliste. AgentTaskIntegrationRobolectricTest 79–82, 307–308 wertet dieselbe Messung fünfmal aus. Eine SQL-Liste reicht.
 - B. teststrategie.md 81–95 trennt Versuch und Commit seit b12448eb. 117944e1 erklärt den veralteten Präfix nach Aliaswechsel. RoomTrace 17–22 unterscheidet beide Abfragen über die DAO-Texte (CatalogDao 73–76, FlowOfferDao 25–34). Keine Änderung nötig.
 - C. RoomTraceTest 38–50 schützt Nullwerte und Reihenfolge. bindings() 76–77 liefert auch bei einer Abfrage ohne Parameter eine leere Liste. UseCaseRobolectricTest 765–766 filtert zudem auf den Präfix mit WHERE stepId IN. Ein separater Vollscan auf repetition_results fällt bereits durch diesen Filter. In denselben reads() jeden separaten Zugriff ausschließen, die Unterabfrage des LEFT JOIN in ExecutionStepDao 32–46 zulassen. Kein neuer Room-Aufbau.
+
+### V1 · Zustand der Aufgabenverwaltung
+
+- A. TaskManagementViewModel 250–254, 276–285 setzt bei Ladefehler intern catalogLoading zurück. Ist dieselbe Meldung nach Wiederherstellung offen, liefert PendingRequests 30–34 dieselbe Schlange. Der frühe Rücksprung kann den StateFlow auf „lädt“ lassen (TodayComposeScreen 87, 206–207). Eine gemeinsame Veröffentlichung von Ladeende und Anfragen würde zwei Zustände vermeiden. Verhalten zuerst festhalten.
+- B. #271 erklärt den eigenen Bildschirmzustand, #466 die gemeinsamen Filter. „only screen input“ (ViewModel 102) übersieht bindControls 92–94 und MainActivity 137. Den Kommentar auf dispatch-Aktionen begrenzen, damit der zweite Weg über T2 erkennbar ist.
+- C. PresentationStateRobolectricTest 1279–1293, 1447–1460 schützt erfolgreiche Aktualisierung. Mit werfender TaskCatalogQuery das ViewModel zweimal am selben Handle starten. Nach dem zweiten Start die Zahl der Anfragen und catalogLoading am StateFlow gegen den internen Stand prüfen. Der DirectExecutor 1836–1839 genügt.
+
+### V2 · Anfragen und Rückmeldungen
+
+- A. TaskManagementRequestHost 21–32 verwirft bei jedem ERROR die Verschiebevorschau, auch bei Katalog- oder Löschfehlern (TaskManagementViewModel 181–204, 250–254). DashboardRenderer 271–273 trifft beide Tageslisten, TaskRowDrag 80–85 setzt die Ordnung zurück. Ob fremde Fehler die Vorschau aufheben sollen, bleibt offen.
+- B. #636 erklärt die gemeinsame ID-Sicherung. teststrategie.md 17–26 verweist auf den zweifachen Wiederanlauf. Die alten all_tasks-Schlüssel und das Präfix im TaskManagementRequestSavedStateAdapter 15–16 sind durch UiComponentRobolectricTest 116–175 als Kompatibilitätsgrenze belegt. Keine zweite Beschreibung nötig.
+- C. PresentationStateRobolectricTest 1635–1697 schützt verspätete Bestätigung, UiComponentRobolectricTest 303–327 den negativen Button. INFO einmal, Katalog- und Verschiebefehler je zweimal vor Quittung zeigen. Quittungen und Rücknahmen zählen. Aktuell lösen beide Fehler je eine Rücknahme aus, INFO quittiert sofort.
+
+### V3 · Gesicherte Listensteuerung
+
+- A. TaskManagementSavedStateAdapter 30–39 wandelt die Kartenliste in ein LinkedHashSet, TaskManagementPresentationState 34–35 kopiert es sofort nochmals. Einmaliges defensives Übernehmen der Liste im Konstruktor spart beim Wiederherstellen einen Mengendurchlauf.
+- B. #503 erklärt den lokalen Wochentag. architecture-map.md 200–201 nennt Filter gemeinsam, der lokale Sortierwochentag fehlt. Der Zusatz bei der Verwaltung macht verständlich, warum TaskListSavedControls 37–40 weekday nur liest.
+- C. TaskManagementSavedStateAdapterTest 43–52 prüft nach exakter Schlüsselmenge drei Ausschlüsse doppelt. Stattdessen unbekannten Modus, Status und gemischte gültige und alte Slot- und Rhythmusnamen prüfen. So fallen fehlende Rückfälle auf LIST und ACTIVE oder der Verlust gültiger Werte auf (Adapter 31–39, TaskListSavedControls 27–34, 46–60).
