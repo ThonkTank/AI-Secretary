@@ -911,3 +911,15 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. ActivateReadyFlows 4–12 bindet zwei Methoden desselben GraphFlowRuntime. Eine Laufzeitreferenz spart beide Supplier. Aktivierung und Fristabfrage getrennt lassen (GraphFlowRuntime 160–161), auch ohne Änderung neu planen (CurrentDayPreparation 79–82).
 - B. architecture-map.md 105–108, 173 und e07a03b5 erklären, warum GraphFlowRuntime 47–71, 76–99 den frisch angelegten bzw. geladenen Lauf bis zur Quittung weiterverwendet. Das spart erneute Graphabfragen. Keine weitere Dokumentation nötig.
 - C. GraphFlowRuntimePersistenceTest 954–969 prüft die Sofortzahlung direkt, 1248–1260 die Startstatus. Ein Durchlauf des ersten Falls über StartFlowCandidate 8–15 würde auch einen verlorenen Beleg für TodayViewModel 423–426 erkennen, falls versehentlich started(runId) statt started(runId, reward) verwendet wird (StartFlowCandidateResult 25–30).
+
+### U22 · Ausführungsnummern und Angebote
+
+- A. FlowCandidatePlan 47–53 multipliziert den Rang mit einer Milliarde, FlowOccurrences 51–56, 129–137 teilt für den Ersatzrang durch denselben Wert. Eine gemeinsame Konstante verhindert abweichende Umrechnungen. Gespeicherter Blattplatz hat Vorrang, Begrenzung auf Integer.MAX_VALUE erhalten.
+- B. ADR-033 66–69, 85–87 trennt Blatt und interne FLOW_STEP-Ausführung. Seit e07a03b5 verwaltet FlowOccurrences die Angebote, seit 6c8ba3ec reserviert FlowGraphRunRepository 30–53 die Nummern gebündelt. Ein Hinweis bei Allocation auf mögliche Lücken durch Altschlüssel erklärt die Sequenzliste (FlowExecutionAllocator 26–38).
+- C. GraphFlowRuntimePersistenceTest 338–352 schützt den gespeicherten Rang, 405–455 Stapelzugriffe und Rollback. 64–86 prüft beim Start ohne Platz nur dessen Datum. Ein Kandidat mit queueOrder = 2_000_000_123L und erwartetem Rang 2 für Blatt und Vorkommen würde einen konstanten Ersatzrang entlarven. Testdatei auch in #663.
+
+### U23 · Laufübersicht, Blätter und Agenda
+
+- A. LoadGraphFlowSheets 184–205 hängt je Blatt erst Laufaktionen, dann Starts in zugesicherter Reihenfolge an (FlowRunReader 10–11, FlowSheetReader 17–18). Die erneute Sortierung 203–204 entfiele bei unveränderter Reihenfolge einschließlich Gleichständen.
+- B. Seit 29105e60 teilen Monitor und Dashboard die Laufübersicht (LoadFlowRuns 18–19, LoadGraphFlowSheets 32). Die kompakte Agenda liest Zeilen, die Vorschau berücksichtigt auch verdeckte Belegung ohne Reservierung (77–94, 120–129, FlowCapacity 24–28). Das entspricht architecture-map.md 99–108 und spart Graphzugriffe.
+- C. GraphFlowRuntimePersistenceTest 675–679, 1657–1683, 1788–1794 prüft Starts und Läufe getrennt mit steigenden Rängen. Ein gemischtes Blatt mit früher eingereihtem Start und zwei ranggleichen Kandidaten würde Vorrang der Laufaktion und Reihenfolge nach Zeit und ID in Dashboard, Agenda und Fokus absichern.
