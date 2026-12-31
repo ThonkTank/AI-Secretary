@@ -365,7 +365,7 @@ Hier M = main/J/presentation/management, C = main/K/presentation/management, T =
 - F3 (1) `main/J/MainActivity`. Lifecycle, Intents und Bildschirmzustände → Rendering, Dialoge, Berechtigungsrückgaben. F4/F5/F11, Heute, Verwaltung, Editor, Assistent.
 - F4 (6) `main/J/{FooterNavigationView,NavigationDestination} main/J/presentation/shell/ main/K/presentation/shell/`. Tab, gespeichertes Ziel, Zeit und Thema → Navigation, Palette, Editorziel. F3/F5/F7/F8.
 - F5 (3) `main/J/presentation/navigation/`. Ziel mit Aufgaben- oder Schritt-ID oder Neuanlage → Editoraktion bzw. Erstellungswahl. F3/F4, Editor, FlowSetupActivity.
-- F6 (3) `main/J/presentation/{HostRequest,PendingRequests,SavedRequests}`. Auftrag, Quittung oder Wiederherstellung → deduplizierte Warteschlange und gespeicherte IDs. F11, Editor, Verwaltung.
+- F6 (3) `main/J/presentation/{HostRequest,PendingRequests,SavedRequests}`. Auftrag, Quittung oder Wiederherstellung → Warteschlange mit Bündelung beim Einreihen und gespeicherte IDs. F11, Q3, Editor, Verwaltung.
 - F7 (5) `main/K/presentation/observable/{PresentationInvalidationSource,DashboardInvalidationRouting,OptionsInvalidationRouting}.kt test/K/presentation/observable/{PresentationInvalidationSourceTest,DashboardInvalidationRoutingTest}.kt`. Room, Kalender, Einstellungen, Uhr oder Widget-Host → zielabhängige Ereignisse. S14/S15, F4/F8/F10/F14, Katalog, Abläufe.
 - F8 (4) `main/K/presentation/observable/{DayRefresh,LatestReadPipeline}.kt test/K/presentation/observable/{DayRefreshTest,LatestReadPipelineTest}.kt`. Ereignisse → gebündelter Lesebedarf, abgeschlossene Vorbereitung, jüngstes Ergebnis oder Fehler. F2/F7, Heute, F14.
 - F9 (4) `main/J/OptionsView main/J/presentation/options/{OptionsAction,OptionsActionSink} test/J/OptionsViewTest`. Zustand und Eingaben → sichtbare Werte und Aktionen. DashboardRenderer, F10.
@@ -1493,6 +1493,108 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. TaskCatalogScaleTest 33–35 zählt nur SELECT am Stringanfang. Anders als RoomTrace 85–95 (Host) übersieht die eigene Geräteauswertung zusätzliche WITH-Lesezugriffe. Einheitliche Erkennung macht den Abfragevergleich belastbarer.
 - B. all-tasks-characterization.md 14–16 nennt nur den nativen Pfad. Seit #666 durchläuft TaskListViewportTest 46–68 auch Compose. ComposeCatalogViewport 59–68 zählt zudem für TaskCardComparisonInstrumentationTest 197–214. Der zweite Nutzer erklärt den separaten Helfer.
 - C. TaskCatalogScaleTest 38–66 sichert drei SELECTs für 1.200 Aufgaben (#401). Slotfolge und Anzahl allein erkennen keine vertauschten Platzierungs-IDs bei gleicher Belegung. TaskListViewportTest 139–155, 169–225 vergleicht beide Rückkehrpositionen mit 3 px Toleranz. Nur Views begrenzen montierte Zeilen. Die Zeit bis OnPreDraw steht im Log, der 90-s-Wächter prüft Ankunft ohne eigenes Framebudget.
+
+### F1 · Prozessstart und Verdrahtung
+
+- A. AppExecutors 8–17 dupliziert die Daemon-Erzeugung. Gemeinsame Fabrik spart die zweite Definition. Getrennte Warteschlangen bewahren, Widget-Lesen und -Aktionen teilen eine (AppContainer 105, 125, TaskActionReceiver 22).
+- B. architecture-map.md 46, 218–221 und #548 erklären Verdrahtung und prozessweites Gespräch (AppContainer 149–155). AppExecutors 6 erwähnt nur Widgets, Timer fehlen.
+- C. WidgetObservableUpdateTest 46–84 prüft Start und Stopp direkt am Koordinator. Ein entfallener Startaufruf in AutoSecretaryApplication 17 bliebe dort grün.
+
+### F2 · Tagesvorbereitung
+
+- A. CurrentDayPreparation 14, 55–76 verschachtelt zwei Dreiergrenzen. Bei wiederholtem Datumswechsel sind bis zu neun executePrepared-Aufrufe für eine Agenda möglich. Ein gemeinsames Limit würde die Fehlerschwelle ändern. Kein gemessener Engpass, Grenzen erhalten.
+- B. #520 und architecture-map.md 91–94 erklären die gemeinsame Schreibgrenze (MaterializeDueOccurrences 88–98). FlowWakeWorker 19 nutzt nur Aktivierung samt Neuplanung (79–82), auch ohne Änderung.
+- C. TaskWritePathTest 569–593 prüft Timer vor Weckplanung. SecretaryViewModelRobolectricTest 381–417 wechselt den Tag vor dem Lesen. Wechsel während agenda und Abbruch bei instabilem Datum (58–61) bleiben dort offen.
+
+### F3 · Activity und Startziel
+
+- A. MainActivity 115, 120–132, 268–271 bindet AUTO und TASK_LIST, gleich darauf liefert AppShellViewModel 46–49 die tatsächliche Palette und das gespeicherte Ziel. Direkte Erstbindung dieser Werte spart die vorläufige Auswahl und zwei Uhrzugriffe. Kein sichtbares Flackern belegt.
+- B. #279 und ADR-026 30–42 erklären Shell und Host. Der Headerflug läuft heute nur nach Wahl „Aufgabe“ (MainActivity 342–356, TaskEditorNavigator 30–34), „Ablauf“ startet FlowSetupActivity. Vom Widget bleibt selbst „Aufgabe“ ohne Flug (AppDestination 33–38, MainActivity 439–441).
+- C. PresentationStateRobolectricTest 494–513 prüft die Shell isoliert. OptionsActivityRecreationRobolectricTest 30–59 prüft den Updatefehler. Beide erkennen keine falsche Erstbindung oder doppelte Erstellungswahl nach Widget-Start und Activity-Neuanlage (MainActivity 331–352, 439–441).
+
+### F4 · Shell und Fußleiste
+
+- A. MainActivity 274–281 → AppShellAction 5–20 → AppShellViewModel 74–93 verpackt nur ein Ziel und entpackt es per Typprüfung. Auch ein erneuter Tipp aufs aktive Ziel speichert und veröffentlicht ein neues Objekt (AppShellScreenState 27–29), worauf render 291–322 erneut bindet. Direkte Zielwahl spart den Wrapper. Vor Unterdrückung gleicher Ziele Nebenwirkungen der Bindung prüfen.
+- B. architecture-map.md 198–199 beschreibt die Trennung von Shell und Heute seit 10e1777e. Gemeinsame AppAppearance seit 18266b56. AppShellViewModel 67–72, 105–112 liest zusätzlich den früheren Listenbereich (bereits in 003cecc6).
+- C. PresentationStateRobolectricTest 494–527 schützt Palette und Minutentakt, UiComponentRobolectricTest 89–110, 495–519 Altzustand und Klick. Im Klicktest MANAGEMENT binden und Auswahl von TASK_LIST prüfen (FooterNavigationView 86–91).
+
+### F5 · Editorziele
+
+- A. MainActivity 331–351 und TaskEditorNavigator 25–35 prüfen beide den offenen Entwurf und taskId == null. Einmal entscheiden spart Cast und doppelte Verzweigung. Bei Neuanlage erst Wahl oder Abbruch quittieren, damit die Wahl bei Rotation bleibt.
+- B. ADR-026 41–42 verortet den Headerflug vor AppNavigator. Seit der Typwahl (06cd96b8) startet ihn der Navigator erst nach „Aufgabe“ (30–32). Das erklärt den Pfad ohne Flug bei „Ablauf“ (F3).
+- C. PresentationStateRobolectricTest 1727–1743 überspringt die Wahl, FlowProductEditorInstrumentationTest 48–54 prüft Activity-Neuanlage bei offener Typwahl (ProductActivitySession 46–50). In UiComponentRobolectricTest 217–220 zunächst abbrechen, Hauptlooper abarbeiten, erneut öffnen und einen anderen sichtbaren Dialog verlangen. Das erkennt einen belegten Zielplatz (AppShellViewModel 59–64) ohne Gerät.
+
+### F6 · Offene Hostanfragen
+
+- A. SavedRequests 50–75 baut eine private ArrayList auf und PendingRequests 16–17 kopiert sie erneut. Interne Übernahme spart die zweite Kopie, fremde Listen weiter schützen. Nur enqueue 30–34 bündelt gleiche Arbeit. restore erhält auch gleiche Inhalte mit verschiedenen IDs.
+- B. Seit e4166c02 teilen vier Adapter das Format, auch TodayRequestSavedStateAdapter 12–24 (Q3). teststrategie.md 17–27 belegt die Zählersicherung. Keine eigene Formatbeschreibung je Adapter nötig.
+- C. TodayRequestSavedStateAdapterTest 18–40 schützt fehlerhafte Einträge und die höchste Nummer, PresentationStateRobolectricTest 1635–1662 alte Antworten. Bei zwei gültigen Einträgen mit derselben ID nimmt find den ersten, acknowledge entfernt beide, replace ersetzt beide (PendingRequests 25–27, 37–49). Der beschädigte Speicherstand fehlt im Adaptertest. Kein regulärer Erzeuger dafür belegt.
+
+### F7 · Ereignisse verteilen
+
+- A. DashboardInvalidationRouting 26–30, 45–60 liest für jede Meldung loadedDate unter stateLock (TodayViewModel 168–170, 567–569). Nur der Minutentakt braucht es. Spätes Lesen spart Sperren vor der Bündelung, auch bei Room-Meldungen.
+- B. Seit d5b9cc55 und a18efba2 trennt die gemeinsame Quelle die Leser (architecture-map.md 97–103). OptionsInvalidationRouting 17–22 und AppAppearance 20–24 pflegen denselben Filter doppelt. Eine Definition verhindert Abweichungen. DashboardInvalidationRouting 35–42 lässt INITIAL aus.
+- C. PresentationInvalidationSourceTest 141–158 prüft stats und reward_bookings gemeinsam. combo_progress und repetition_results einzeln vor task_resumptions einspeisen. Bleibt letzteres die erste Widget-Meldung, schützt das auch die beiden weiteren Ausnahmen in PresentationInvalidationSource 222–231 ohne neuen Testaufbau.
+
+### F8 · Leseaufträge bündeln
+
+- A. DayRefresh 14–18 erzeugt bei jeder Zusammenfassung ein Objekt (LatestReadPipeline 46–51). Deckt next alle bisherigen Bedarfe, ist es bereits das Ergebnis einschließlich seiner Uhr. Bei 1.000 vor der Entnahme gebündelten gleichen DB-Signalen entfallen rechnerisch 999 Objekte.
+- B. 380212a5 bündelt je Leser bis zur Entnahme beim Vorbereiten (DayRefresh 41–53, LatestReadPipeline 41–50, 67–78). architecture-map.md 97–101 erklärt den Abbruch. Ein Verweis auf diese Grenze unterscheidet wartende von laufender Arbeit bei Heute und Widget (TodayViewModel 170–172, WidgetUpdateCoordinator 192–200).
+- C. DayRefreshTest 23–35, 51–56 gibt auch dem letzten DB-Signal eine Uhr. Für Heute bleibt die Uhr bei DATABASE null, widgetChanges ergänzt sie (PresentationInvalidationSource 51–58, 121–126, 164–173). CLOCK → DATABASE für Heute vor der gemeinsamen Entnahme mit Uhr null und beiden Bedarfen prüfen. TodayContentReaderTest 156–169 sendet DATABASE erst während des laufenden Lesens. Sonst bleibt der Rückgriff auf den alten Zeitpunkt statt currentDate unentdeckt (TodayContentReader 40–43).
+
+### F9 · Optionsansicht und Eingaben
+
+- A. OptionsView 212–233, 288–299 färbt Auswahl und Rand dreimal gleich. Eine gemeinsame Methode spart die Kopien. Nur die Fokusgrenze setzt zusätzlich setSelected (227).
+- B. 3718e38c führte OptionsActionSink 3–6 ein. DashboardRenderer 120–121, 226 und MainActivity 136 verbinden auch die Laufübersicht der Verwaltung mit demselben Eingang (ADR-023 17–20). Getrennte Eingänge würden den Vertrag doppeln.
+- C. OptionsViewTest 33–83 prüft Fokuswahl und zwei Klicks ab derselben Pause. Im selben Robolectric-Aufbau eine abweichende Komboregel binden und nach jedem Einzelklick auch die unveränderten Felder der Aktion prüfen. Das trennt vertauschte Regler vom fehlenden Rückweg in S15.
+
+### F10 · Optionszustand und Updateablauf
+
+- A. OptionsViewModel 99–116, 328–339 zerlegt DisplayPreferences 7–10 in vier Werte, die OptionsScreenState 60–88 bei jedem Wechsel weiterreicht. Das unveränderliche Objekt zusammenhalten spart wiederholte Feldübergaben. Die Palette braucht zusätzlich die Uhrzeit.
+- B. b3fa628a ergänzte die Kombo in allen Kopien. Seit e4166c02 behält OptionsScreenState 57 die Warteschlange über PendingRequests 16–18 bei. OptionsViewModel 392–395 speichert so nur geänderte Aufträge (ADR-023 30–33).
+- C. OptionsViewModelTest 384–395, 526–529 prüft die Bündelung weiterer Installationsaufträge erst nach synchronem Download in READY. Mit dem vorhandenen QueuedUpdateExecutor 531–546 während DOWNLOADING erneut klicken und anschließend genau einen Download und Installationsauftrag prüfen. 412–425 startet check() erst über queued.runPending() nach onCleared().
+
+### F11 · Optionen und Systemaufrufe
+
+- A. OptionsRequestHost 72–81 startet in den Dialogrückrufen Einstellungen bzw. Releases vor der ID-Prüfung. Bei doppeltem Rückruf kann die Wirkung trotz verworfener Statusmeldung zweimal eintreten (OptionsViewModel 301–307, 382–383). Einmalige Ausführung würde einen zweiten Startversuch vermeiden. Auftreten am Gerät offen.
+- B. Seit 3718e38c bestehen stabile IDs. ADR-023 30–34 beim Schutz verspäteter Rückrufe zwischen Warteschlange und externer Wirkung unterscheiden.
+- C. OptionsActivityRecreationRobolectricTest 38–58 belegt erneuten Fehlerdialog und Abbruch. OptionsViewModelTest 219–232 ruft Öffnen zweimal auf, zählt Starts nur vor dem zweiten Aufruf. Der Testadapter (365–367) erhält zwei Aufrufversuche und meldet jeweils false. Nur der erste Fehler wird verarbeitet. Kein erfolgreicher Android-Start belegt.
+
+### F12 · Update-Dialoge
+
+- A. AndroidUpdateDialogs 19–50 unterscheidet beim Angebot Aufschub und Abbruch. AndroidUpdatePlatform 37–73 meldet Installer- und Einstellungsfehler zurück, der Release-Link protokolliert Fehler nur. Installer und Releases teilen launch, Einstellungen nutzen den eigenen Launcher. Keine weitere Schicht nötig.
+- B. Seit fc69e5d8 bestätigt openInstallSettings nur den Start (UpdatePlatform 9–10). MainActivity 102–104, 151–157 und OptionsRequestHost 32–35 prüfen die Freigabe bei Rückkehr, passend zu ADR-023 38–41.
+- C. AndroidUpdateDialogsRobolectricTest 41–115 prüft auf API 26/35 positive Tasten und synchronen Startfehler mit Wiederholung. Vertauschte Aufschub- und Abbruchrückrufe blieben unentdeckt. Je ein frisches Angebot über BUTTON_NEGATIVE und cancel() schließen und mit getrennten Zählern ausschließlich Aufschub bzw. Abbruch erwarten.
+
+### F13 · Kalenderzugriff
+
+- A. OptionsView 250–260 liest nur Kalenderstatus und Recht. CalendarUiState 25–50 kopiert dennoch alle Termine des bereits unveränderlichen CalendarResult.Success 23–27. Übernahme spart die Kopie (C2).
+- B. Seit a3c96a7b bestimmen Tag, Zone, Richtlinie und Recht die Wiederverwendung. architecture-map.md 101–103 trifft auch die heutige Minutenfrist (CalendarRepository 135–159).
+- C. CalendarIntegrationRobolectricTest 241–294 sichert gemeinsame Wiederholung, hängt aber bis zu 500 × 10 ms an Threadzustand und privatem Methodennamen. RecordingCalendarProvider 45–54 liefert alle Zeilen ungefiltert. Tests 88–104, 137–144 prüfen Konto. Ein Wegfall von Sichtbarkeit, Absage oder Ablehnung (Repository 195–199) bliebe unbemerkt.
+
+### F14 · Widget-Aktualisierung
+
+- A. TaskWidgetProvider 20–39 reicht Manager, ID und Optionen weiter. WidgetUpdateCoordinator 113–125 nutzt nur die Leerprüfung der ID-Liste, 206–208, 238–242 liest alle IDs und Maße vom Host. Ein gemeinsamer Aufruf für Aktualisierung und Größenwechsel spart die doppelten Fehlerpfade. Bei null oder leerer Liste sofort quittieren und installierte Widgets neu abgleichen.
+- B. Seit f7963f48 trennt die Vorbereitung die auf diesen Durchlauf wartenden Quittungen von späteren (Coordinator 196–200, 221–234). Das erklärt die Liste trotz gebündelter Leseanforderungen seit 380212a5. architecture-map.md 97–101, 176 und Test 170–188 passen.
+- C. WidgetObservableUpdateTest 110–128 übergibt alle installierten IDs, 170–185 ändert keine Maße. Im Viererfall nur eine ID anfordern und beim Größenwechsel abweichende Hostmaße setzen. Das erkennt versehentliche Teilaktualisierung und veraltete Größe ohne weiteren Testaufbau.
+
+### F15 · Widget-Darstellung und Aktionen
+
+- A. WidgetRemoteViewsFactory 84–104 wiederholt Sichtbarkeit und Bindung der Schritte für drei Größen. Gemeinsame Bindung für alle außer SMALL spart zwei der drei Pflegestellen. WidgetSizeClassifier 9–15 hält die Schwellen bereits zentral.
+- B. WidgetForestCache 11–15 verspricht ein geprüftes Binder-Budget. WidgetRemoteViewsFactoryTest 59–75 prüft seit mindestens efc36bed nur das TALL-Parcel, 179–205 Wiederverwendung und einzelne Waldbitmaps. Die Speichergrenzen getrennt benennen. Weder Verdrängung nach 20 Einträgen noch die Gesamtgröße bei xxhdpi sind damit belegt.
+- C. Factory 141–145 öffnet bei requiresApp die App, kündigt aber stets „Schritt … umschalten“ an (strings.xml 35). Der Metadatentest 118–134 prüft nur normale Schritte. Beim in W3 vorgeschlagenen Klickfall auch die Beschreibung mit dem tatsächlichen Ziel abgleichen. WidgetSizeClassifierTest 18–28 schützt Schwellen und Standard.
+
+### F16 · Widget-Projektionstests
+
+- A. DashboardFixtures 69–75, WidgetPresenterTest 52–54 und WidgetRemoteViewsFactoryTest 128–133 wiederholen „3 Sätze · 8 Wiederholungen“. Der Mapper liefert über StepTextFormatter „3 × 8 Wdh. · 60 kg“ (WidgetDashboardMapperTest 83–85, strings.xml 380). Den Wortlaut beim Mapper und die Weitergabe anhand der Eingabe prüfen spart parallele Textpflege.
+- B. WidgetDashboardMapperTest 44–62 nutzt AgendaReference 14–18, 31–36 mit vollständigem Dashboard. Seit 7ad28325 liest das Widget gezielt. TodayPlacementRoomTest 364–371 prüft die gezielte Detailauswahl, 106 und 481 die Abbildung. Zum Gleichlauf siehe today-placement-actions.md 69–72. Der Test selbst läuft laut Zeile 30 nur auf API 35.
+- C. WidgetPresenterTest 88–132 prüft Minutenwechsel, Gleichstand und Zeitumstellung. Bei „Urlaub“ 39–56 ist der Arzttermin bereits vorbei (DashboardFixtures 86–89). Mit demselben Kalender vor 10:15 UTC wäre erkennbar, ob der erste ganztägige Eintrag weiterhin Vorrang hat (WidgetPresenter 122–126).
+
+### F17 · TimerSessionTest
+
+- A. TimerSessionTest 13–42 prüft Zustandswechsel der unveränderlichen Sitzung mit einer gemeinsamen JVM-Fixture. Keine zusätzliche Infrastruktur nötig.
+- B. Der Name finishDoesNotCompleteTheTask… (28–35) verspricht eine Aufgabenprüfung ohne Aufgabe. Seit 7528b608 prüft 21–25 auch den Bootzähler beim Fortsetzen. Für Wiederherstellung und Alarme ist architecture-map.md 62–70 mit TaskWritePathTest 219–285, 666 ff. treffender als der Einzelverweis 180.
+- C. Zeile 32 prüft 0 erst nach finished(). Beim noch laufenden Timer eine Millisekunde vor und nach der Frist 1 bzw. 0 erwarten. Das schützt die Untergrenze in TimerSession 49–51, auf deren exakte Null TimerManager 350–351 beim verspäteten Takt angewiesen ist.
 
 ### E1 · Editor und Host
 
