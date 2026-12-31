@@ -1685,3 +1685,15 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. TaskEditorComposeInstrumentationTest 66–74, 217–222 wiederholt Speichern, Sperre und zweiten Druck. Gemeinsam prüfen spart Doppelpflege, der erste Fall durchläuft zusätzlich alle Seiten.
 - B. f7f1b1c7 schaltete auf Compose um. TaskEditorComposeHarnessActivity 36–38, 69–71, 87–112 nutzt Bundle und Effektzähler. Der Sitzungsadapter aus architecture-map.md 118–122 liegt außerhalb dieser Prüfung.
 - C. TaskEditorComposeTestFixtures 12–20 übernimmt DAILY aus EditorUiState 56–60. Beim Klick auf „täglich“ sendet TaskEditorComposePages 238–240 deshalb keine Aktion. InstrumentationTest 38–41 wäre selbst bei kaputtem Wechsel grün. Ein anderer Startwert macht denselben Gerätefall aussagekräftig.
+
+### E16 · Bildvergleich des Aufgabeneditors
+
+- A. TaskEditorComposeGoldenRobolectricTest 26–136 verdoppelt Vergleich, Aufbau und Abbau. Gemeinsamer Ablauf spart Pflege. Benannte Fälle statt Listenpositionen 5/7 (TaskEditorAdaptiveGoldenScenario 12–17, 39–40) verhindern stille Vertauschungen.
+- B. Seit 56740c3f führen 08/10 und davon abgeleitet 11/15 über task_id ins Aufgabenblatt (TaskEditorGoldenScenario 47–58, 99–102, TaskEditorComposeScreen 104–119). Die PNG 08/15 zeigen noch „ändern“-Zeilen und „Löschen“ unten. TaskSheet 67–76, 181–203 zeigt Wochenplan und „Löschen“ nur in den Details. docs/reference/task-editor/README.md 81–89 vermischt beide Ansichten. TaskEditorComposeInstrumentationTest 78–120 trennt sie.
+- C. Alle 23 PNG dekodiert. TaskEditorGoldenCatalogTest 18–50 prüft die zehn HTML-Referenzen nur nach Namen. Statischer Paarvergleich nach Golden-Test 38–39, 62–63 und GoldenAssertions 129–144, 204–208 (größte RGB-Kanaldifferenz über 64, Fehler über 25 % geänderter Pixel). 30/56 gleich große Android-Paare bestehen, darunter alle 28 Paare aus 01–08. Abbrechen gegen Löschen 3,77 %, kompakte Schritte gegen Übersicht 6,81 %. Keine Neudarstellung.
+
+### E17 · Bildvergleich des Schritteditors
+
+- A. StepQuickEditorGoldenRobolectricTest 42–44, 87–95 schreibt sieben Aufnahmen doppelt. Seit 54de4527 liefert GoldenAssertions 91–99 bereits die Ist-PNG. Deren Wiederverwendung spart sieben Kompressionen und Schreibvorgänge.
+- B. d850d596 ersetzte dunkle Notiz und Neuanlage durch CompactComposeContractsRobolectricTest 147–195. Dieser prüft Eingabe und Speichern, keinen Farbkontrast. Das Register 69–75 passt zur verbliebenen Auswahl.
+- C. Sieben PNG 320 × 700 dekodiert. Bei gleicher Schwelle wie E16 (Test 92–95) bestehen 7/21 Paare, auch compact-light gegen create-light (40.118/224.000, 17,91 %). Der Bytevergleich 42–44 erkennt identische Aufnahmen nur beim Bearbeiten. Dateigröße und leere Rückrufe 73, 91 belegen kein Scrollen bei 160 % (SQE-03/09). StepQuickEditInstrumentationTest 165–193, 242–256 prüft Scrollen und Speichern ohne festgelegte Großschrift.
