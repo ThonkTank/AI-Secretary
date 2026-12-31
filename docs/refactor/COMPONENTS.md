@@ -1403,3 +1403,21 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. FormEvidence 13–14, 99–113 wertet mit removeAll alle Zeilen mit demselben Teiltext als berücksichtigt. Ein Modellschritt „Füttern“ kann auch eine ausgelassene Zeile „Füttern vorbereiten“ verdecken. Eine Zuordnung je Zeile würde die Lücke sichtbar machen. Gewollte Mehrfachbezüge offen.
 - B. #614 führte die fünf Dateien ein. assistant.md 7 nennt den nächsten passenden Kalendertag. FormValues 15–19, 66–68 fragt bei „29. Februar“ im Jahr 2026 nach und liefert ab März 2028 den 28. Februar 2029. Sonderfall für die Kettenprüfung festhalten.
 - C. FormInterpreterTest 29–40, 245–255 prüft Jahreswechsel und fehlende Zeilen mit anderem Wortlaut. Schaltjahr und überlappende Zeilen fehlen. Mit bestehendem Modellstub (22–27) an deadlineOn und ready prüfbar, ohne JNI.
+
+### H8 · Vorschau und gespeicherter Entwurf
+
+- A. ReviewEdit 27–36 und FormInterpreter 226–227 übernehmen die Duplikatfreigabe nur bei unverändertem Titel. Ein gemeinsamer Entwurfswechsel in ReviewRow spart doppelte Pflege für Editor und Chat.
+- B. assistant.md 9–11 beschreibt die Vorschau seit d5398278. ReviewCodec 15, 21–23, 45–47, 54–74 macht die Bundle-Schlüssel von TaskEditorDraft 84–100, 126–140 zum dauerhaften Vertrag von review-1. Ein Querverweis dort macht die Bindung sichtbar.
+- C. SecretaryViewModelRobolectricTest 275–348 schützt Wiederöffnung, Revision, Toggle und KeepBoth. AssistantParityScenario 90–95 schreibt und liest mit demselben Codec. Gleichzeitige Schlüsseländerungen blieben für alte Entwürfe unentdeckt. Ein fester review-1-Stand mit Ziel und Original würde sie zeigen.
+
+### H9 · Ältere Vorschläge
+
+- A. SecretaryConversation 198–203 schreibt ReviewCodec, 280 und 372 lesen altes JSON. AgentJsonCodec 14–19, 28–40, 67–85, 105–122 bildet das Altformat für Tests nochmals schreibend ab (AgentTaskIntegrationRobolectricTest 208–223). Testdaten statt eines Produktionsschreibers könnten Feldpflege im Hauptcode sparen. Vor Entfernung alle Aufrufer prüfen.
+- B. assistant.md 11, 13–17 und ac5d6c7c trennen Antwort und Altleser zutreffend. delete.json und rename.json aus bb8dc8e3 bewahren 0.2.226-Fingerabdrücke (SecretaryViewModelRobolectricTest 494–566). Keine Doppelpflege.
+- C. AgentJsonCodecRobolectricTest 45–74 schützt große Schritte und Textfehler. 76–81 prüft trotz Namen nur einen kurzen DELETE-Fingerabdruck. Ein sonst gültiges UPDATE mit Folgeschritt würde den Wegfall der Sperre in AgentTaskOperation 47–50 erkennen.
+
+### H10 · Vergleich mit manueller Eingabe
+
+- A. EverydayScenario 117–129, 159–167 berechnet ready für ausgewählte Zeilen beim Zählen und Bewerten erneut (AssistantReview 31–32 validiert den Editor). Ein Ergebnis je Zeile reicht für beide Angaben.
+- B. #614 erklärt den Editorvergleich, #653 die Alltagsprobe. assistant.md 86 fasst technische Fehler zu weit. FormInterpreter 233–249 kann zwei Fehlversuche in eine Rückfrage verwandeln. EverydayScenario 117–124, 146 kann diese bei unklarem Auftrag als CLARIFIED zählen. ERROR erfasst solche Fälle nicht zuverlässig.
+- C. AssistantParityScenario 76–110 prüft 50 Neuanlagen, 137 Schritte, Wiederholungs-IDs und fünf Room-Tabellen gegen den Editor. JSONL 40 erzwingt Retry. Gerätevergleich und 36 Alltagsfälle nur per Argument (BundledAssistantInstrumentationTest 41–46). SignedAssistantProbe 31–39 endet vor dem Bestätigen und prüft keine Sperre vor „Einmalig“. Auswahl und Commit separat in SecretaryViewModelRobolectricTest 275–343.
