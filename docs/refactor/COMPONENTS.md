@@ -1833,7 +1833,7 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 ### Q3 · Aufträge an die Tagesansicht
 
 - A. TodayRequest 89–96 bündelt Menüs nach taskId. PendingRequests 30–34 verwirft so das zweite Menü einer anderen Ausführung derselben Aufgabe. TodayDialogHost 82–99 ermittelt Gesten jedoch je item.key(). Derselbe Zielschlüssel beim Einreihen würde diese Aktionen trennen. Gleichzeitige Menüeingaben über die Oberfläche nicht belegt.
-- B. Seit 75fdaf62 liest der Host Gesten über den Ausführungsschlüssel. TodayRequestSavedStateAdapter 50–70 erklärt den Ausschluss alter untypisierter Menüs. Der Rückfall auf Vorkommen für andere Anfragen bleibt davon getrennt.
+- B. 75fdaf62 ersetzte beim Menü SwipeHeader durch TaskHeaderActions. Der Ausführungsschlüssel blieb gleich. c3438959 schloss alte untypisierte Menüs aus (TodayRequestSavedStateAdapter 50–70). Der Rückfall auf Vorkommen für andere Anfragen bleibt davon getrennt.
 - C. TodayRequestSavedStateAdapterTest 75–93 speichert Listen direkt, PresentationStateRobolectricTest 1194–1207 öffnet zweimal dasselbe Ziel. Im JVM-Test zwei Menüs derselben Aufgabe für verschiedene Vorkommen und ein Duplikat über enqueue schicken. Derzeit bleibt nur das erste Ziel.
 
 ### Q4 · Dashboard und Beobachter
@@ -1850,8 +1850,8 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 
 ### Q6 · Ziehen in der Vorschau
 
-- A. TodayTaskDrag 369–379 ruft auch beim Loslassen move und sofort drop auf. Beide berechnen bei Bewegung das Ziel (184–216, 330–334) samt Gruppenfiltern (219–238). Ein Abgleich mit der letzten Zeigerhöhe spart den zweiten Durchlauf. Beim Randscrollen 107–110 bleibt er nötig.
-- B. c3438959 prüft beide Listen. Die Darstellung besitzt Gesten (architecture-map.md 77–78). Bei gleichem Umfang und Sortiermodus bricht die Vorschau bei geänderter Zeilenschlüsselfolge ab (TodayTaskDrag 61–67, 124–135), die View prüft beim Binden nur Quelle und Ziel (TaskRowDrag 49–68). Gewünschte Reaktion bei weiterhin gültigem Paar offen.
+- A. TodayTaskDrag 369–379 ruft auch beim Loslassen move und sofort drop auf. Beide berechnen bei Bewegung das Ziel (184–216, 330–334) samt Gruppenfiltern (219–238). Beim Loslassen reicht die Zielberechnung in move mit der letzten Zeigerposition, da drop unmittelbar folgt (374–376). Beim Randscrollen 107–110 bleibt er nötig.
+- B. c3438959 prüft beide Listen. Die Darstellung besitzt Gesten (architecture-map.md 77–78). Bei gleichem Umfang und Sortiermodus bricht die Vorschau bei geänderter Folge der Projektionsschlüssel ab (TodayTaskDrag 61–67, 124–135, TaskListProjection 88–95, Kalender null), die View prüft beim Binden nur Quelle und Ziel (TaskRowDrag 49–68). Gewünschte Reaktion bei weiterhin gültigem Paar offen.
 - C. TaskDragGroupBoundsTest 39–87 prüft Einfügung, Gruppenmitte und Auftrag. TodayProductInteractionScenario 343–366 belegt Randscrollen und Speicherung nach Neuanlage. Eine Umsortierung gleich vieler Zeilen während des Haltens mit gültigem Paar und anschließendem Loslassen würde einen ungewollten Auftrag aufdecken.
 
 ### Q7 · Schritte am aktuellen Tag
