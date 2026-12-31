@@ -1025,3 +1025,51 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. FlowGraphExecutionTest 311–319 baut edited nur für den Vergleich zweier Testwerte. Der Lauf erhält diese Definition nie (FlowGraphExecution 31–42, 103–113). Zweiten Graphen streichen, ursprüngliche Regel und gewählte Dauer prüfen. GraphFlowRuntimePersistenceTest 1004–1026 ändert die Wartevorlage per SQL und prüft, dass der zweite Lauf die neuen Vorlagenwerte nicht überschreibt. Die gewählte Laufdauer prüft er danach nicht direkt.
 - B. architecture-map.md 105–108 und f123be9c passen zu FlowGraphExecutionTest 114–137 und FlowGraphRun 124–132. Nach Fristablauf kann eine Verlängerung Angebote bis zur Aktion eines direkten Nachfolgers zurückziehen. Room prüft erhaltene IDs in GraphFlowRuntimePersistenceTest 1307–1331.
 - C. FlowOccurrenceIdentityTest 37–40, 52–55 prüft nur BLOCKED und WAITING_RESOURCE als Ablehnungen. Ließe StepSnapshotFactory 36–42 bereits ausgeführte Schritte zu, bliebe der Test grün. Gültige WAITING_TIME- und DONE-Schritte mit Aktionszeit, Dauer und ggf. Frist vor dem assertThrows bauen (FlowGraphRun 160–169), damit der Konstruktor die Prüfung nicht versehentlich erfüllt.
+
+### A1 · Updatekonfiguration und Ausführung
+
+- A. UpdateConfiguration 16–50 übergibt zusätzlich zur Umgebung zwei stets gleiche Schalter. Beide aus Environment.PRODUCTION abzuleiten spart zwei Parameter und die unerreichbare Fehlerprüfung. Koordinatenprüfung und getrennte Verbraucher in AppContainer 126–142 und OptionsViewModel 155–158, 458 erhalten.
+- B. c5db0cf3 trennte Netzfreigabe und Ausführung von der UI. 3718e38c ersetzte shutdownNow() durch shutdown(). ADR-008 21–32, 44–49 erklärt den Lebenszyklus. Die Deduplizierung in ADR-023 45–49 gilt je OptionsViewModel (411–419, 451–461). SerialUpdateExecutor 9–23 koordiniert keine Zugriffe verschiedener Instanzen auf dasselbe Cacheverzeichnis (GitHubUpdateRepository 112–116).
+- C. UpdateConfigurationTest 9–23 prüft Schalter, DependencyBoundaryRobolectricTest 69–76 die Debug-Verdrahtung. OptionsViewModelTest 412–424, 531–546 simuliert den Executor. Ein JVM-Test mit blockiertem ersten und eingereihtem zweiten Auftrag, close() und anschließender Freigabe würde Unterbrechung oder Auftragsverlust beim echten Executor erkennen. #545 berührt DisabledUpdateRepository.
+
+### A2 · Prüffrist und Aufschub
+
+- A. AppContainer 133–134 liefert Uhr und Speicher. SharedUpdatePreferences 10–41 hält beide 24-h-Fristen. OptionsViewModelTest 507–523 dupliziert die Regeln im Fake. Steuerbare Antworten würden Doppelpflege vermeiden. OptionsViewModel 206–225 markiert die Prüfung vor der Belegtprüfung. Bei laufendem Download kann so ein Prüfintervall ohne Abfrage verstreichen.
+- B. c5db0cf trennte Uhr und forest_updates von UI-Einstellungen. releasing.md 258–259 verkürzt auf täglich. Tatsächlich gelten rollende 24 h mit Freigabe bei Uhrenrückstellung. Aufschub betrifft nur den automatischen Dialog derselben Version (UpdateDialogs 7, OptionsRequestHost 60, OptionsViewModel 163–167, 237–240).
+- C. SharedUpdatePreferencesRobolectricTest 17–38 prüft auf SDK 26/35 erneute Instanziierung, kurze Sperre und Versionswechsel. OptionsViewModelTest 143–151 schützt automatische Drosselung und manuellen Zugriff per Fake. Am echten Speicher fehlen Fälle knapp vor und genau bei 24 h sowie bei Uhrenrückstellung. Dauerhafte Sperren könnten unentdeckt bleiben.
+
+### A3 · Releaseauswahl und Download
+
+- A. GitHubUpdateRepository 31, 84–86, 140–170 prüft das Präfix mehrfach und liest die ausgewählte Versionsnummer erneut. Auswahl und Versionsauswertung bündeln. A1 liefert produktiv bereits forest-offline-. Die getrennten URL-Prüfungen in A3/A5 und die Freigabe über A4/A6 vor Übergabe an A8 erhalten. F10 verarbeitet Fortschritt und Fehler über A7. Alle drei Dateien auch in #545.
+- B. #434 ergänzte das feste Offline-Präfix für den alten Kanal. Heute stimmen release.properties 6/11, app/build.gradle.kts 90–91, AppContainer 126–142 und releasing.md 293–301 überein. ADR-009 20–22, 31–38 erklärt die doppelte Hostprüfung und atomare Freigabe.
+- C. GitHubUpdateRepositoryTest 34–35, 46–74, 180–193 nutzt auf SDK 26/35 immer das alte Präfix. Ein gemischter Feed mit höherem Altkanal, Entwurf und Vorabversion unter Produktionspräfix würde Fehlentscheidungen erkennen. Z. 119–150 prüft Erfolg und Hashfehler. Ein korrekter Hash bei falschem Archivsignierer würde zusätzlich Aufruf von A6 und Bereinigung vor A8 absichern. UpdateDomainTest 46–60 prüft das falsche Archivpaket isoliert.
+
+### A4 · Release-Metadaten und Angebot
+
+- A. ReleaseMetadataJsonParser 12–26 fängt UpdateFailure nur zum Weiterwerfen. Als geprüfte Exception (UpdateFailure 4) passiert sie den JSON-/Runtime-Catch ohnehin. ReleaseMetadata 31–45 schützt auch die Wiederherstellung (OptionsRequestSavedStateAdapter 75–81). UpdateInfo 21–33 prüft die URL-Form, A3 91–97 und A5 36–52 zusätzlich das Vertrauen, A6 9–26 die Kompatibilität. UpdateInfo auch in #545.
+- B. 3494c6c1 trennte Parser und Domäne. Seit 46ca3170 gilt für die Offline-APK das Limit von 768 MiB (releasing.md 293–295). ReleaseMetadata 7 und release_tool.py 31, 268–277 pflegen es separat. Ein Verweis auf beide Stellen beim Limit erleichtert den Abgleich.
+- C. UpdateDomainTest 18–44 prüft Angebot und Ergebnis, GitHubUpdateRepositoryTest 34–35, 152–160 unter Robolectric Schema, Zusatzfeld und Limit + 1. Genau 805306368 Bytes als Größenwert im JVM-Test akzeptieren, 0 und 805306369 als INVALID_RELEASE abweisen. Das erkennt eine versehentlich exklusive Grenze ohne große APK oder Android-Lauf.
+
+### A5 · Transport und Weiterleitungen
+
+- A. UrlConnectionHttpTransport 72–89, 144–164, 185–189 behandelt auch lokale Fehler beim Öffnen, Schreiben oder Synchronisieren der .partial als NETWORK. Dadurch sind bis zu drei APK-Abrufe möglich. Eine Trennung als STORAGE wie in GitHubUpdateRepository 126–136, 203–204 könnte Übertragungen sparen, würde aber Wiederholung und Fehlermeldung ändern. Unter Verhaltenserhalt ausklammern.
+- B. b4052f93, ADR-009 16–37 und releasing.md 263–269 erklären die doppelte URL-Prüfung. AppContainer 136–141 übergibt A3 und A5 dieselbe UpdateTrustPolicy. A3 prüft vorab, A5 zusätzlich jeden Redirect. Beibehalten.
+- C. UrlConnectionHttpTransportTest 32–124 prüft mit simulierten Verbindungen und Wartezeiten einen Redirect, 404, Ratenlimits, Timeout, GET-Größenlimits, APK-Erfolg bis 99 % und Abbruch vor Netzstart. UpdateDomainTest 62–77 ergänzt Hostregeln. Lokale Schreibfehler samt Versuchszahl, APK-Längenabweichungen und Redirect-Grenze bleiben offen. GitHubUpdateRepositoryTest 223–240 ersetzt den Transport und meldet Schreibfehler selbst als STORAGE.
+
+### A6 · Paket- und Signaturnachweise
+
+- A. AndroidPackageEvidenceReader 29–33, 41–44 wählt das Signaturflag für Installation und Archiv doppelt. Eine gemeinsame Methode hält die API-Grenze an einer Stelle. Beide Zweige bleiben nötig (minSdk 26, app/build.gradle.kts 66). Installation nach dem Download erneut lesen (GitHubUpdateRepository 80, 123–125).
+- B. 3494c6c1 trennte Paketabfrage und Kompatibilitätsregeln. releasing.md 259–261 spricht von derselben Signatur. UpdateRules 19–21, 39–42 verlangt den Fingerabdruck aus ReleaseMetadata in beiden Signaturmengen. Ein Verweis klärt die genaue Bedingung bei mehreren Signierern.
+- C. GitHubUpdateRepositoryTest 34–35, 246–259 ersetzt den Leser auf beiden SDKs. UpdateDomainTest 46–60 prüft einen falschen Signierer nur beim Angebot. Im JVM-Test bei passendem Paket und gültiger Version jeweils nur den Archiv- oder Installationssignierer austauschen und SIGNATURE_MISMATCH erwarten. So fällt jede fehlende Einzelprüfung auf.
+
+### A7 · Updateanzeige und Fehler
+
+- A. OptionsView 326–331 und OptionsViewModel 213–219, 402–405 bestimmen dreimal, dass CHECKING und DOWNLOADING weitere Aktionen sperren. Ein gemeinsames isBusy() bei UpdateUiState 6–13 hält Schaltfläche und Ausführung synchron.
+- B. Seit 3494c6c1 trennen UpdateFailure 5–38 und UpdateErrorReporter 5–8 Fehlerart und Protokollierung. Seit 3718e38c quittiert der Host Dialogantworten per Anfrage-ID (UpdateDialogs 5–9, OptionsRequestHost 57–81). ADR-006 46–47 und ADR-023 30–41 decken das ab.
+- C. OptionsViewModelTest 170–188, 492–503 prüft READY, simuliert nur 50 %. GitHubUpdateRepository 131–132 meldet 100 vor Rückgabe. Ein JVM-Test für UpdateUiState 40–47 mit −1, 50, 100 → 0, 50, 99 und erst READY → 100 deckt vorzeitige Vollanzeige auf.
+
+### A8 · Übergabe an Android
+
+- A. GitHubUpdateRepository 114–132 prüft vor der atomaren Freigabe und verwendet je Version denselben Dateinamen. OptionsRequestSavedStateAdapter 40–53 rekonstruiert VerifiedUpdate 18–23 mit Metadaten und isFile(). UpdateInstaller 22–27 verlässt sich auf die Zuordnung zum Pfad. Bei Wiederverwendung des Pfads wäre die Identität des Inhalts offen. Keine Änderung der Freigaberegeln im Refactoring.
+- B. Seit 3494c6c1 trennt UpdateInstaller die Intent-Erzeugung vom Start (AndroidUpdatePlatform 33–74, OptionsRequestHost 65–81). fc69e5d8 macht den Einstellungsstart quittierbar, die Freigabe prüft der Host erst bei Rückkehr (UpdatePlatform 9–10, Host 32–35). ADR-009 31–42 und ADR-023 30–36 benennen die Annahme unveränderter Cache-Inhalte beim Restore nicht ausdrücklich. #545 berührt UpdatePlatform.
+- C. VerifiedUpdateTest 21–35 und OptionsViewModelTest 170–189, 492–503 verwenden leere Dateien und belegen keine Inhaltsbindung. UpdateInstallerRobolectricTest 25–51 prüft auf API 26/35 Aktion, Schema, MIME, Leseflag und Einstellungen. Eine Datei außerhalb updates/ als negative Gegenprobe würde die Begrenzung aus update_file_paths.xml 3 schützen (Manifest 51–59).
