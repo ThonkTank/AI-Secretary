@@ -25,7 +25,7 @@ Seit 320ac00d gleiche Pfade und Modi. Nur sieben Arbeitsdateien geändert (alle 
 
 Dateigrößen laut Git Trees, nur .java und .kt unter /src/{main,test,androidTest}/. main 623 Dateien mit 2.546.044 Bytes, test 203 mit 2.255.613, androidTest 37 mit 369.603. Keine Laufzeitwerte.
 
-## T Aufgabenliste (OPEN)
+## T Aufgabenliste (Pilot geprüft)
 
 T1 · today-core/src/main/java/de/thonktank/autosecretary/presentation/tasklist/TaskListProjection.java (1–127). Eingänge aus TodayUiModel und TaskExecutions, Abnehmer u. a. TodayOverviewView und TaskListDrop.
 
@@ -601,3 +601,97 @@ Historische Entwürfe und abgelöste Entscheidungen sind Prüfbestand ohne Vorga
 **K-DO2 Referenzen.** DO16 → E16 → Android-Goldens und Diffs. Designreferenzen getrennt, keine Baseline-Aktualisierung durch CI.
 
 **K-DO3 Upgrade.** DO12/DO13 → Neuinstallation und signiertes Upgrade ab 0.2.226/Schema 36 sowie letztem stabilen Offline-Release → Archivinhalt erhalten, G7 protokolliert nur Anzahlen → Freigabe nach Nachweis.
+
+## 3 · Blattprüfungen
+
+Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](ANALYSIS.md). Laufzeiten nicht gemessen. T1/T2 siehe Pilot oben.
+
+### Y1 · Filter und Katalog
+
+- A. TaskListFilter 20–25, 38–69 reicht fünf Änderungen über copy unverändert zum Konstruktor durch und wiederholt die Behandlung leerer oder fehlender Mengen für zwei Enumtypen. Direkter Aufruf und eine gemeinsame defensive Enum-Kopie verringern Doppelpflege. TaskListCatalog 64–92 indexiert aktuelle Platzierungen. byCard prüft den Slot, byTask liefert auch bei früherem Slot Sortierdaten derselben Aufgabe (T1 112–116).
+- B. produktziele.md 29–35 nennt Verwaltungsfilter, architecture-map.md 44, 77 die gemeinsame Auswahl (#600) und den Zustandseigner. Der Filtereinstieg in der Karte 159 führt zum Lader und Robolectric-Test. Verweise auf TaskListCatalog und TaskManagementUiStateTest würden die Filterregeln leichter auffindbar machen.
+- C. TaskManagementUiStateTest 62–76, 144–240 prüft Kombinationen, Treffer, Zähler und historische Slots. V4 TaskListProjectionTest 23–39 bindet sich per Reflexion an Feldnamen. Eingaben nachträglich ändern und Schreibzugriffe auf slots und recurrences in today-core prüfen. Z. 218–219 vergleicht beide Zähler mit 3. Verschiedene Sollwerte würden eine Vertauschung aufdecken.
+
+### Y2 · Verwaltungszustand und Zeilen
+
+- A. TaskManagementPresentationState 34–35, 43–66 kopiert auch unveränderte offene Kartenschlüssel. V1 TaskManagementViewModel 94 verkettet Filter und Sortierung, toggleExpanded kopiert vor dem Konstruktor. Intern bereits unveränderliche Mengen zu teilen spart bei der Verkettung zwei Kopien. Fremde Eingaben weiter defensiv kopieren.
+- B. #503 erklärt den lokalen Sortierwochentag, #600 die gemeinsame Auswahl und ursprünglichen Schrittindizes in TaskManagementRow 56–62. all-tasks-characterization.md 3–6 nennt 13 Referenzen, V11 38–56 prüft zehn Szenarien. Die Zahl veraltet unabhängig vom Test. Der vorhandene Verweis in Z. 8 reicht.
+- C. TaskManagementUiStateTest 79–142, 200–225 prüft Wochentagsgrenze und Wiederverwendung, V8 DispatcherTest 71–104 Suchtreffer und Verschiebeziele. In der JVM-Fixture 242–266 nur eine aktive Karte je Slot, in V10 item gleiche Katalog- und Platzierungsränge. Im selben Slot gegenläufige catalogOrder und displayOrder wählen und tasks und schedule getrennt prüfen. Das deckt vertauschte Kriterien in TaskManagementUiState 116–117 ohne Emulator auf.
+
+### Y3 · Dashboardprojektion
+
+- A. DashboardProjection 101–120 speichert den ersten offenen Schritttitel als nextAction. TodayReducer 81–89, 147–173 übernimmt ihn bei passender Bestätigung und identischen offenen IDs trotz Umsortierung unverändert. Wechselt die Spitze von A zu B, kann in TodayFeatureState.today.focus bis zur Neubindung noch A stehen. Die Listen behalten den alten Stand (TodayUiModel 98–109, 123–130). Ableitung aus der aktuellen Reihenfolge würde widersprüchliche Fokusdaten vermeiden. Kein sichtbarer Fehler belegt.
+- B. #633 und architecture-map.md 194 erklären die gemeinsame Projektion. FocusTaskUiModel 9 spricht von gerenderten Daten, L4 FocusCardView 131–191 und Y8 TodayFocusProjector 18–41 nutzen Schritte direkt. Beschreibung auf tatsächliche Verwendung eingrenzen. Getrennte Sammelbereitschaft von Kopf und Detail ist beabsichtigt (TimelineTaskUiModel 48–52).
+- C. DashboardProjectionTest 50–163 sichert Reihenfolge, Aktionsziel, Kalender und Tageswechsel. Z. 161 prüft nextAction nur ohne Schritte. TodayReducerTest 104–120 erkennt falsche Reihenfolge, keinen veralteten Titel. Im JVM-Erfolgsfall Titel A → B und Reihenfolge zusammen prüfen. Von IDs abweichende Titel einsetzen und den echten ersten Titel statt des pauschalen Werts aus FocusTaskFixtures 111 verwenden. DashboardRewardProjectionTest 89–104 und TodayActionIntegrationRobolectricTest 1285–1316 schützen Teilernte und Historie.
+
+### Y4 · Kalender und Ausführungen
+
+- A. CalendarRepository 222–223 sortiert nach Ortsminute, CalendarResult.Success 23–27 kopiert unveränderlich. TodayViewModel 583 übergibt auch wiederverwendete nichtleere Terminlisten (TodayContentReader 53–62) an TodayUiModel 112–116, das erneut kopiert und sortiert. Ein gemeinsamer unveränderlicher, sortierter Kalenderstand spart beides. Ortsminute und Instant bleiben nötig (T1 109, WidgetPresenter 119–130).
+- B. architecture-map.md 194/200 trennt Projektion und Auswahl. #646 erklärt den gemeinsamen Positionsindex (TaskExecutions 21–55) für Liste, Menü und Fokus. Keine Änderung erforderlich.
+- C. DashboardRewardProjectionTest 108–154 schützt den Positionserhalt für 128 Ausführungen bereits auf der JVM. DashboardProjectionTest 75–137 prüft Mehrfachkennzeichen, Auswahl und stabile Sortierung, Z. 128 Kalenderidentität bei Auswahl. Offen bleibt erneutes withCalendar desselben nichtleeren Stands bei neuer Veröffentlichung.
+
+### Y5 · Schrittprojektion
+
+- A. DashboardSteps 58–65, 118–122 baut Ausführungsschritte mit Dauer, Kandidaten und Laufschritte zweimal (ausgenommen Sammelzeilen). FocusStepUiModel 46–65, 117–126 kopiert und validiert erneut, bei Laufschritten mit unveränderter Ziel-ID. Dauer und Notizziel direkt übergeben. RepetitionProgressUiModel 32 kopiert eine bereits unveränderliche Liste (RepetitionProgress 76–80). Öffentliche Fabriken müssen fremde Eingaben weiter absichern.
+- B. architecture-map.md 44, 105–108 und 9b0d3dc7 erklären die Unterscheidung zwischen Vorlage und Lauf. Hinweis bei noteTargetId würde Verwechslungen beim Bearbeiten vorbeugen (StepRowPrototype.kt 408). 90ac2442 erklärt die gemeinsame Projektion.
+- C. DashboardRewardProjectionTest 108–191 prüft 1.024 Formatierungen, Objektidentität und Headeraktion. Dort unterscheiden sich Kandidaten- und Vorlagen-ID bereits. GraphFlowRuntimePersistenceTest 914 prüft das Kandidaten-Notizziel mit Robolectric. Ein JVM-Fall könnte zusätzlich den zurückgestellten Kandidaten „Morgen“ → „template-Morgen“ prüfen. TodayFocusProjectorTest 22–32 schützt nur die Weitergabe fünf vorgegebener Aktionen an kompakte Zeilen.
+
+### Y6 · Ablaufketten und Gefäße
+
+- A. FlowChainUiModel 21–43 sammelt IDs in einem separaten Durchlauf und ermittelt verfügbare Schritte und früheste Frist erneut (FlowRunSummary 82–93). IDs im Hauptdurchlauf sammeln, run.available.isEmpty() und den ersten Schritt zur vorhandenen Mindestfrist nutzen (Wertgleichheit, erster Treffer bei Gleichstand). So entfällt die doppelte Auswahlregel bei korrektem Zeitpaar. XpVesselUiModel 37–51 formatiert den Faktor je Gefäß zweimal (RewardTextFormatter 17–23). Einmal für beide Beschriftungen erzeugen.
+- B. flow-sheet-chain-vessels.md 11–25, 30–34 und #373 erklären Modusvorrang, Zeitbasis und Warteauswahl passend zu FlowChainStripView 120–167 und XpVesselView 143–161, 263–287. Kein Änderungsbedarf.
+- C. FlowChainProjectionTest 10–70 schützt Beträge, Modi und Zeitgrenzen, bei READY u. a. vessel.ready, aber nicht chain.mode. Den Kettenmodus deckt FlowChainStripViewTest 103–119 ab. FlowChainStripViewTest 71–85 prüft über Robolectric/Room die zweite Warte-ID, keine umgekehrte Fristfolge. Ein JVM-Fall mit früherem zweiten Ende und anderem Start erkennt falsche Zeitpaare ohne DB.
+
+### Y7 · Aktionen und Ziele
+
+- A. TimelineTaskUiModel 68 übergibt EndDayHint eine Ausführungs-ID. TodayAction 67–70 validiert und speichert sie, TodayViewModel 232–233 zeigt nur einen festen Hinweis. DashboardRewardProjectionTest 89–95 prüft die ID bei Teilernte ausdrücklich. Die Prüfung am öffentlichen Konstruktor und den getesteten Vertrag erhalten. Kopien beim Ziehen schützen vor nachträglichen Änderungen.
+- B. today-placement-actions.md 20–25 beschreibt die Zuständigkeiten. 44f866fc erklärt typisierte unveränderliche Eingaben ohne Android-Record-Laufzeit. Kein Strukturbedarf.
+- C. Vier JVM-Tests schützen Verzögerungen, Reihenfolgen und ungültige Eingaben. TodayActionTest 40–47 erkennt Quell-/Ankertausch, aber keine gemeinsame Schlüsselkollision und kein ignoriertes after. Verschiedenheit und beide after-Werte direkt prüfen. TodayComposeHostRobolectricTest 30–61 prüft Auswahl dreier Zielarten, keinen Drop.
+
+### Y8 · Fokuszeilen
+
+- A. TodayFocusProjector 27–54 platziert in „Alle“ den gewählten Schritt b einer verborgenen Ausführung vor a, wenn openTasks vor Katalogfilter leer ist. Mit einer weiteren Tageskarte bleibt [a,b] (TodayQueue 24–36, DashboardProjection 52–74, TaskExecutions 31–55). Beide Fälle bewahren. selectedFirst könnte die bereits lokal erzeugte Liste umstellen und die zweite Kopie sparen.
+- B. today-placement-actions.md 20–25 klärt Auswahl und Speicherung. 7c980807 (#399) unterschied nach openTasks. Seit 502995c0 (#417) berücksichtigt ALL auch otherTasks, die alte Bedingung wirkt nun auf zwei reguläre Fälle. Grund der Ausnahme unklar, Angleichung gesperrt.
+- C. TodayFocusProjectorTest 22–32 prüft compact direkt, 34–64 projiziert mit leerer Tagesliste. DashboardProjectionTest 75–94, 140–151 belegt beide Datenlagen getrennt. Dieselbe ALL-Ausführung mit und ohne weitere Tageskarte im JVM-Test auf Reihenfolge, expandedRow und Aktionsidentität vergleichen.
+
+### Y9 · Verschiebevorschau und Bestätigung
+
+- A. TodayReducer.begin 38–45 vergleicht die übergebene Reihenfolge mit sich selbst. Das prüft Eindeutigkeit, keine Fokuszugehörigkeit (130–135). Bei offenen [a,b] → begin(a,[a,x]) → preview(a,[x,a]) zeigt TodayFocusProjector 57–65 weiter [a,b]. drop(a,null) 67–78 erzeugt dennoch einen Auftrag ohne x, der a ans Ende verschieben kann (TodayStepOrder 42–70). Ein Mengenvergleich mit aktuellen offenen IDs würde fremde IDs erkennen und andere Anzeigereihenfolgen erlauben. Erreichbarkeit über die UI und tatsächliche Speicherung nicht belegt.
+- B. today-placement-actions.md 20–25 entspricht der Trennung aus 7af12bae und e22b01cd. Z. 69–72 nennt API 26 und 35, TodayPlacementRoomTest 30 seit d850d596 nur 35. Nachweis präzisieren, damit die Abdeckung nicht überschätzt wird.
+- C. TodayCoordinatorTest 21–49 prüft die Weitergabe, TodayReducerTest 24–134 Übergänge und veraltete Antworten. Beide übersehen fremde Start-IDs. JVM-Gegenprobe mit fremder ID und gültiger vertauschter Anzeige [b,a] trennt falsche Menge von abweichender Reihenfolge.
+
+### Y10 · Testdaten und Modulgrenze
+
+- A. FocusTaskFixtures 84–100 baut offene Schritte erneut aus dem Wiederholungsstatus auf, obwohl StepBuilder 142–150 die Aktion setzt. Sonderaktionen gehen verloren, noteTargetId fällt auf die Schritt-ID zurück, grainLevel auf reward.comboStage und plannedXp auf reward.resultXp (FocusStepUiModel 37–38, 86–126). Erledigte zählen und Schritte direkt übergeben erhält die Angaben. FocusTaskUiModel 34 kopiert die Liste bereits.
+- B. today-core/build.gradle.kts 1–17 und app/build.gradle.kts 255 teilen Testdaten zwischen Modul und App (TodayReducerTest 157, FocusTaskViewTest 76). Keine Strukturänderung nötig. #400 erklärt das Hostprofil, change_scope.py 102–104, 139–141, test_change_scope.py 38–51 und teststrategie.md 99–104 belegen JVM und Robolectric samt Goldens.
+- C. TodayFocusProjectorTest 39–57, 61–63 verliert toggleWithDelay mit 7.200.000 ms schon vor der Projektion. Die Kompaktprüfung besteht trotzdem (FocusStepRowUiModel 27–30). Im selben JVM-Test „c“ aufgeklappt prüfen und die ursprüngliche Aktion per assertSame absichern.
+
+### N1 · Modellbeschreibung
+
+- A. model.properties 1–5 liefert Quelle und Revision für die URL (model_contract.py 17–20), Dateiname, Länge und SHA-256 auch für App-Konstanten (app/build.gradle.kts 79–81). Die Altnamen in BundledModel 21–22, 55–65 ermöglichen bei identischem Inhalt Migration ohne zweite Modellkopie. Deskriptor beibehalten.
+- B. 4ec6924d beseitigte getrennte Konstanten in App, Download und APK-Prüfung. docs/assistant.md 24–50 beschreibt das. README.md 12 und releasing.md 293–297 nennen rund 639 MB für APK-Inhalt bzw. privaten Zusatzspeicher. Größenänderungen erfordern doppelten Dokuabgleich.
+- C. test_assistant_model.py 49–145 nutzt kleine Ersatzdaten. Z. 54 vergleicht die Download-URL mit derselben Berechnung. Ein fester Solltext für den simulierten Download erkennt fehlerhafte URL-Bildung auch bei warmem CI-Cache, keine falsch gewählte Produktrevision. Bei gültigem Cache entfällt der Download (62–77). Die APK-Prüfung liest je Paket 639.029.504 Modellbytes (check-assistant-apk.py 25–27).
+
+### N2 · Native Bibliothek
+
+- A. build.gradle.kts 3–4, 11–14, 20–24 akzeptiert mit assistantRuntimeDirectory eine vorhandene x86_64-Datei als Mindestnachweis für den alternativen Bezug statt des fixierten Builds (CMakeLists.txt 29–35). Zwei Bezugswege mit unterschiedlicher Prüfung. Externe Nutzung unbekannt, Entfernung offen. Manifest unauffällig.
+- B. b2e2151d führte Wiederverwendung ein, d850d596 entfernte die CI-Verbraucher. Gradle-Kommentar blieb stehen. verify.yml 196–226 vergleicht das Instrumentation-APK-Paar im Workspace vor und nach dem Lauf per Hash, test_workflow_contract.py 251–258 sichert den Wechsel. docs/assistant.md 30–32 verlangt vier ABIs.
+- C. check-assistant-apk.py 28–37 prüft ABI-Segment, Dateisuffix und komprimierte Gesamtsumme unter lib/. Auch Unterordner und Platzhalter bestehen (test_assistant_model.py 45–46). BundledAssistantInstrumentationTest 26–40 prüft echte Inferenz im CI-Emulator nur auf x86_64 (verify.yml 217). Ladefähigkeit der anderen ABIs damit nicht belegt. Buildkostenanteil unbekannt.
+
+### N3 · Lokale Inferenz
+
+- A. inference.cpp 94–95, 143, 161–163 wirft bei Eingabe über 3.200 Tokens bzw. 896 Ausgabetokens ohne Ende denselben Typ IllegalArgumentException mit verschiedenen Meldungen. Nur generateSection wiederholt beide einmal mit mehr Text (FormInterpreter.kt 233–249, FormPrompt 76). Bei zu langer Eingabe erneut Tokenisierung. Kein Vorteil einer neuen Fehlerart bei unveränderter Wiederholung belegt. Verhalten erhalten.
+- B. docs/assistant.md 52 beschreibt den Zweck der Caches. Maßgeblich ist die abgerundete Präfixlänge (33–38, 98, 109–122), Hauptcache ab 1.025 rohen bzw. 1.024 gespeicherten Tokens. ce1f473e führte Fortschrittsmessung und Stillstandserkennung ein.
+- C. AssistantParityTest.kt 59–70 simuliert einmal Fehler → Erfolg. Mit beiden Originalmeldungen Aufrufzahl, Zusatz im zweiten Prompt und Rückfrage bei doppeltem Fehler ohne Modelllauf prüfen (bei bestehender Vorschau als Ausnahme weitergegeben, FormInterpreter.kt 72–78). BundledAssistantInstrumentationTest 14–40 prüft den Endwert 100. SignedAssistantProbe 42–66 wartet maximal 360 Sekunden auf den Vorschlag, 180 Sekunden ohne neuen sichtbaren Höchstwert unter 100 %.
+
+### B1 · Messaufbau
+
+- A. build.gradle.kts 15–37, Manifest 3–5 und app/build.gradle.kts 137–155 trennen den selbstinstrumentierenden Treiber vom optimierten Ziel. Der Treiber überlebt dessen Neustart. Keine Änderung erforderlich.
+- B. Seit c3438959 (#666) widerspricht README.md 26–28, 139 dem Treiber. Z. 9–12 beschreiben list teilweise. TaskCardBenchmark.kt 93–106, 174–184 nutzt für list im Messblock eingeklappt fünf Wischgesten je Richtung, bei Compose auf card_prototype_surface. Vorher ungemessen aufgeklappt eine je Richtung. Das dokumentierte card_prototype_scroll ist dort ausgeblendet (TaskCardComparisonActivity.kt 248–259). Die Ausnahme für reproduzierbare Messungen benennen.
+- C. card-benchmark.yml 4–15, 42–45, 57–87 erfasst auch reine README-Änderungen. Zwei Jobs bauen jeweils beide APKs. 2 Reihenfolgen × 4 Szenarien × 2 Renderer × 2 Messarten × 5 = 160 Messiterationen bei vollständigem Lauf. Sie prüfen den Wortlaut ebenso wenig wie Parser-Tests und Listenvergleich (TaskCardComparisonInstrumentationTest.kt 196–244). Zusätzlich fällt die verschachtelte README unter full (change_scope.py 98–146). 160 zählt nur den Benchmark. Bestehende Gerätepflichten erhalten.
+
+### B2 · Kartentreiber
+
+- A. TaskCardBenchmark.kt 174–176 wiederholt die Layoutentscheidung aus TaskCardComparisonActivity 248–263. Szenario und Renderer bestimmen an beiden Stellen die sichtbare Wischfläche. Ob das vorhandene card_prototype_surface für beide identische Grenzen liefert, ist offen. Messbedingungen bewahren.
+- B. c3438959 (#666) führte für list eine eingeklappte Fahrt ein. Abweichung zur beschriebenen Zahl der Durchgänge und zum Container siehe B1.
+- C. Z. 108–115 prüfen Projektionsänderung, 177–184 nur sichtbare Fläche und Swipe-Rückgaben. TaskCardComparisonInstrumentationTest 229–233 scrollt programmatisch. Eingeklappte Position außerhalb der Messung je Renderer nach Hinweg und nach Rückweg prüfen. Der Gesamtvergleich allein erkennt Stillstand nicht. Umfang siehe B1 und run_task_card.py 138–145.
