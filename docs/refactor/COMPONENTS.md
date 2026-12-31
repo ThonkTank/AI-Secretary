@@ -236,3 +236,150 @@ T/ steht für test, sonst main.
 - C3 (2) `infrastructure/{AppLogger,AndroidAppLogger}`. Tag, Text und ggf. Ausnahme → Android Log.i/e. AutoSecretaryApplication → AppContainer, CalendarRepository, UiPreferences, TodayViewModel und WidgetUpdateCoordinator.
 
 **K-C Kalenderzugriff.** OptionsView → OptionsViewModel → MainActivity (Berechtigung/App-Einstellungen) → geänderter Status → CalendarInvalidationSource.materializeExternalChange. Provideränderung → CalendarRepository.invalidate leert Cache und meldet über C2 an dieselbe Quelle. PresentationInvalidationSource bündelt auch Richtlinienänderungen → erneutes Lesen. CalendarRepository prüft Tag, Zone, Richtlinie und Recht → Cache oder lesender Zugriff auf CalendarContract.Instances mit C1 → C2 → Heute (withCalendar), Optionen (CalendarUiState), Widget (nextCalendar je Ladezyklus, Anzeige nur mit Fokus bei TALL/LARGE). Abgefangene Ausnahmen in CalendarRepository.query → C3 → Android-Log und C2-Status zurück. Ein null-Cursor ergibt ProviderUnavailable ohne Log. Kein Room-Schreibzugriff im Kalenderpfad.
+
+### R · Aufgaben, Ausführungen und Konten (51)
+
+Für R, G und S relativ zu app/src gilt L = main/J/data/local, U = test/J, K = kotlin/de/thonktank/autosecretary. U mit Zahl bezeichnet weiter das Fachblatt.
+
+- R1 (9) `L/{CatalogDao,RoomCatalogRepository,TaskEntity,TaskScheduleEntity,TaskEntityMapper,StoredPrescription,RoomTaskWriteReceipts,TaskWriteReceiptEntity} U/TaskEntityMappingTest`. Definition, Kalender, Reihenfolge, Request-ID → Aufgaben, Zeitfenster und Schreibbeleg. U3/U4, R2–R5, R12.
+- R2 (3) `L/{RoomStepTemplateRepository,StepTemplateDao,TaskStepEntity}`. Aufgaben-ID und Änderungen → sortierte Vorlagen, verdichtete Positionen. TaskTemplates, R1, R4–R6, R10.
+- R3 (4) `L/{OccurrenceDao,OccurrenceEntity,RoomOccurrenceRepository,ComboObligationEntity}`. Tag, Aufgabe, Slot, Status → Ausführungen, Rang, Planungsstand und Combo-Pflichten. U5/U8/U15, R1, R4, R7–R9.
+- R4 (6) `L/{ExecutionStepDao,OccurrenceStepEntity,RepetitionResultEntity,RoomExecutionStepRepository} U/{TodayStepOrderRoomTest,StepExecutionReadTest}`. Ausführungs-ID, Fortschritt, Position → offene Schritte, Satzfolge, Reihenfolge und Flow-Angebote. U13/U14, R3, R7, R8, R11.
+- R5 (4) `L/{RoomStepEditRepository,StepEditDao,StepDetailsUpdate} U/data/local/PersistedStepNotesTest`. Schritt-ID, Änderungsplan → editierbares Ziel oder reine Notiz, aktualisierte Vorlage und betroffene Ausführungs- oder Flow-Schritte. U7, R2, R4.
+- R6 (2) `L/{RoomStepTransferRepository,StepTransferDao}`. Quelle, Ziel, Position → Vorlagenzuordnung und offene Ausführungsreihenfolge. U6, R2, R4, R8.
+- R7 (7) `L/{RoomTodayPlacementRepository,RoomTodayQueueReader,TaskResumptionEntity,TodayHiddenItemEntity,TodayPlacementDao,TodayPlacementEntity} U/TodayPlacementRoomTest`. Tag, Ziel, Aktion → Anzeigeplätze, verborgene Einträge, Wiederaufnahme und offene IDs. U11–U13, R3, R4, Flow-Blätter.
+- R8 (6) `L/{RewardDao,RoomRewardRepository,RewardBookingEntity,StatsEntity,ComboEntity} U/CompletionRoomTest`. Abrechnung, Storno, Besitzer → Buchungen, Salden, XP, Konten und Verlauf. U2/U17, R3, R4, R6, R9.
+- R9 (3) `L/{ComboDecayEventEntity,RoomDecayPeriods} U/ComboDecayRoomTest`. Pflichtzeiträume und Tagesbelege → ungeprüfte Tage, Verfallsbelege auch bei null Punkten. U18, R3, R8.
+- R10 (4) `L/{CapacityDao,CapacityResourceEntity,RoomCapacityCatalog,StepResourceLeaseEntity}`. Ressourcenänderungen, Erwerbs- und Freigabeschritt → Kapazitäten und Bindungen. U19, FlowDefinitionDao, RoomFlowGraphDefinitionRepository, R2.
+- R11 (2) `L/RoomSetRest U/TaskWritePathTest`. Schritt, Pausenvorgabe → Eingabesperre oder gespeicherter Pausentimer. R4, R8, Z2, RoomTransactionRunner. Test umfasst auch Editor, Agent, Widget und Wiederherstellung.
+- R12 (1) `L/RoomIdQueries`. IDs, reservierte Parameter, DAO-Abfrage → Teilabfragen bis 999 Bindungen, bei großen Lesemengen deduplizierte IDs und ggf. nachsortierte Ergebnisse. R1–R4, R7–R10, Flow, Timer.
+
+**K-R1 Speichern.** Editor oder Agent → SaveTaskConfiguration bzw. ApplyAgentTaskChangeSet → TaskDefinitions → R1/R2 tasks, task_schedule_entries, task_steps und task_write_receipts → IDs für Neuanlagen, bei Editor-Update leerer Beleg ohne Rückgabewert. Wiederholungen nutzen den Beleg. Tagesvorbereitung beim Editor und bei bestätigter Review mit Revision ≥ 0 (K-H3). Separat getCatalogChanges → TaskManagementViewModel → LoadTaskCatalog → Aufgabenliste.
+
+**K-R2 Tag vorbereiten.** CurrentDayPreparation → MaterializeDueOccurrences mit vorheriger Teilabrechnung → R1/R3/R4/R7 occurrences, occurrence_steps, combo_obligations, Planungsfortschritt, bereinigte Plätze und ggf. über U10/G2 Flow-Kandidaten → gesondert ApplyComboDecay R9/R8 combo_decay_events, ggf. Buchung und Konto → Flow-Aktivierung und Weckplanung → Tagesansicht.
+
+**K-R3 Verschieben.** MoveTodayItem → LoadTodayQueue und Flow-Blätter → R7 today_placements, today_hidden_items oder task_resumptions → Annahmestatus → LoadDashboard → Tagesansicht. MoveTodayStep ändert separat R4 occurrence_steps.position.
+
+**K-R4 Satz und Abschluss.** U14/U15 → R3/R4/R8 repetition_results, Schritt- und Ausführungsstatus, reward_bookings, combo_progress, stats, ggf. R1 Aufgabenstatus und über R11 und Z2/Z3 timer_sessions → bei Timeränderungen nach Commit Z4 → Ergebnis und RewardReceipt → aktualisierte Karten. Undo nutzt die Originalbuchung für die Gegenbuchung.
+
+**K-R5 Schritt ändern.** EditStep bzw. EditStepNote → R5 Zielauflösung → task_steps (bei reiner Notiz optional), je nach Änderung auch occurrence_steps oder flow_run_steps → EditStep.save meldet Aufschub auf künftige Ausführungen, EditStepNote.save hat keinen Rückgabewert. TodayStepDialogs schließt und meldet ggf. Aufschub. Details separat neu lesen. TransferTaskSteps → R6/R8 Vorlagen, offene Schritte, Konto und wirksame Buchungszuordnung → StepTransferResult → ggf. Hinweis oder Fehler über stepError. Katalog separat über getCatalogChanges.
+
+**K-R6 Rückweg.** R1/R3/R4/R7/R8 und Graphdaten → LoadDashboard.execute → Dashboard mit Karten, XP und Historie. Über LoadTodayQueue verzweigt der Rückweg. agenda → TodayAgenda → CurrentDayPreparation.readCurrent → AssistantDay.from für SecretaryConversation. focus → TodayAgenda.Focus → W1/W2.
+
+### G · Ablaufdefinition und Laufzustand (24)
+
+- G1 (8) `L/{RoomFlowGraphDefinitionRepository,FlowDefinitionDao,FlowDefinitionEdgeEntity,FlowStepWaitEntity,FlowEditorSaveEntity,FlowEntityMapper} U/{FlowEditorDraftTest,FlowGraphEditorPersistenceTest}`. Entwurf, Vorlagen, Definition und Auftragsschlüssel → Wartezeiten, Kanten, Ressourcenbindungen, Speicherbeleg und TaskId. U19, R2/R10, G2/G3. Mapper auch für Angebote und Kapazitäten.
+- G2 (4) `L/{RoomFlowOfferRepository,FlowOfferDao,FlowCandidateEntity,FlowTaskSheetPlacementEntity}`. Quellen, Tag, Wurzel-IDs → offene Starts, einmalige Blattplatzierung, fällige Kandidaten, Bedarf und sichtbare Laufzeilen. U10/U21/U23, G1/G3.
+- G3 (8) `L/{RoomFlowGraphRunRepository,FlowRunDao,FlowRunMapper,GraphRunEntity,GraphRunStepEntity,GraphRunEdgeEntity,GraphRunResourceEntity} U/data/local/GraphPersistenceContractTest`. Kandidat, Lauf, Zustandswechsel, IDs und Zeit → eingefrorener Graph, geprüfte Änderungen, Belegung, nächste Frist, Lauf oder Anzeigeauszug. U21–U23, R12, G2/G4.
+- G4 (1) `L/FlowExecutionAllocator`. Bedarf je Lauf, Zähler, Historie, belegte Schlüssel und Platzierung → freie Sequenzen, Sortierung und fortgeschriebener Zähler. G3, U22, Occurrence.
+- G5 (1) `U/FlowWaitPersistenceFixture`. Steuerbare Zeit, parallele oder einfache Läufe, AdjustFlowWait → persistierte Fristen, UI-Ketten, Aktionsliste und XP. TodayAction, FlowChainUiModel, ApplicationUseCaseComposition, G1–G3.
+- G6 (1) `U/GraphFlowRuntimePersistenceTest`. Room-Komposition, Befehle, Konkurrenz und Fehler → Zusicherungen zu Projektionen, Abfrageumfang, Rollback, Kapazität und einmaliger Vergütung. G1–G4, Dashboard, R3/R4/R8 und Timer.
+- G7 (1) `L/OrphanFlowRecovery`. DB-Öffnung → Anzahl archivierter Zeilen je Quellschema und Tabelle im Log. DatabaseFactory.onOpen, MigrationRecoveryEntity.
+
+**K-G1 Editor.** FlowEditorDraft.edit → SaveFlowGraph prüft Auftragsschlüssel, schreibt Aufgabe, Vorlagen und Kapazitäten (R1/R2/R10) → G1 aktualisiert flow_step_waits, step_transitions, step_resource_leases und flow_editor_saves in derselben Transaktion → TaskId bzw. bei Wiederholung gespeicherte ID → FlowEditorViewModel.savedTaskId → FlowSetupActivity liefert RESULT_OK mit TASK_ID, stößt Weckplanung an, schließt und verwirft die Sitzung. LoadFlowGraph liest beim Öffnen.
+
+**K-G2 Planung.** MaterializeDueOccurrences → FlowCandidatePlan → G2 prüft Quellen in flow_candidates und step_flow_runs, ergänzt Kandidat und ggf. flow_task_sheet_placements → LoadGraphFlowSheets kombiniert fällige Starts, G3.visibleRuns, offene Ausführungen, Kapazität und Prämienvorschau fürs Dashboard. Agenda nutzt G2.flowRows, offene IDs und nächste Wartefrist ohne Prämienvorschau. Reines Warten erzeugt keine Aktion. Laufende Abläufe bleiben unabhängig vom Startdatum sichtbar.
+
+**K-G3 Start und Abschluss.** GraphFlowRuntime prüft Kandidat, G1-Wurzel, Dauer und Kapazität → G3 schreibt step_flow_runs, flow_run_steps, flow_run_edges, flow_run_resources, G2 entfernt Kandidat → FlowOccurrences/G4 → occurrences und Schritte. Bei Abschluss G3-Zustandswechsel, ggf. G1-Dauer merken, abrechnen und abschließen, Angebote abgleichen → Ergebnis mit ggf. leerem Beleg und neu gelesene Anzeige. Explizites collect ist eine eigene Transaktion.
+
+**K-G4 Warten.** Dialog → GraphFlowRuntime.adjustWait oder FlowWakeWorker/Vordergrund → CurrentDayPreparation → activateReady und neu planen. G3 liest Lauf bzw. Kandidaten → U20/U21 prüfen Kapazität → G3 speichert Schritte und Bindungen → FlowOccurrences gleicht Angebote ab. Getrennte Lesewege über LoadFlowRuns und Dashboard. G5 versorgt FlowChainStripViewTest, G6 prüft die Laufzeit.
+
+### S · Datenbank, Einstellungen und Änderungssignale (35)
+
+P = main/J/data/preferences, O = main/K/data/observable, Q = test/K/data/observable. E liegt außerhalb von src unter app/schemas/de.thonktank.autosecretary.AppDatabase.
+
+- S1 (4) `main/J/{AppDatabase,DatabaseContract} L/{DatabaseFactory,MigrationRecoveryEntity}`. Kontext und Datei → Room 39, 14 DAOs und Archivbericht. AppContainer, DiagnosticBootstrap, G7, S2–S5.
+- S2 (1) `L/RewardLedgerMigration`. 36 → 37, optionale Zuordnung wird effectiveOccurrenceId, Kopie beidseitig und Fremdschlüssel geprüft. R8, S6–S8.
+- S3 (1) `L/StepPositionMigration`. 37 → 38, eindeutige Lücken bei normalen Vorlagen und geeigneten offenen Ausführungen schließen. StepPositionCompaction, S6, S8–S9.
+- S4 (1) `L/TimerBootMigration`. 38 → 39, bootCount zunächst NULL. Z1/Z3, S6, S9–S11.
+- S5 (1) `L/RoomTransactionRunner`. Verschachtelte Schreiboperationen und betroffene Timer → Ergebnis oder Rollback, nach Commit Timerabgleich. ApplicationUseCaseComposition, R11, Z4, S11.
+- S6 (1) `U/CurrentUpgradeSmokeRoomTest`. JSON für 36–38 bzw. direkt von Room angelegte 39 und upgrade.scenarios → Produktionsöffnung, Folgetag, Wiederöffnung, Historie, Undo, Rollback und Timerprüfungen. S1–S4, S7–S10.
+- S7 (1) `E/36.json`. Generierter Ausgangsstand mit reward_assignments → Testaufbau. S2, S6.
+- S8 (1) `E/37.json`. Generierter Stand mit effectiveOccurrenceId → Testaufbau. S2/S3, S6.
+- S9 (1) `E/38.json`. Generierter Stand mit gleicher Tabellenstruktur und Identität wie 37 → Testaufbau. S3/S4, S6.
+- S10 (1) `E/39.json`. Generierter Stand mit timer_sessions.bootCount → Zielversion für room_schema.py und current_upgrade_smoke.py. S1/S4, indirekt S6.
+- S11 (2) `L/TimerSession{Dao,Entity}`. Sitzung, Schritt oder Eigentümer → gespeicherte Fristen und Gültigkeit gegen Ausführungszustand. Z3, S4/S5.
+- S12 (4) `L/Agent{Dao,MessageEntity,ProposalEntity} U/AgentPersistenceRobolectricTest`. Nachricht, optionaler Vorschlag und erwarteter Entwurf → sequenzierte Historie und bedingter Statuswechsel. RoomAgentConversationStore, SecretaryConversation, S5.
+- S13 (5) `P/{DisplayPreferences,FocusStepLimit,UiPreferences,UiThemeMode} U/FocusStepLimitPreferencesTest`. Anzeige, Pause, Combo, Kalender → forest_ui, Standardwerte und Abonnements. OptionsViewModel, ComboPolicySource, S15.
+- S14 (2) `O/DatabaseInvalidationSource.kt Q/DatabaseInvalidationSourceTest.kt`. Room-Tracker → initiale Menge und Änderungen aus 22 Tabellen. PresentationInvalidationSource, S1/S5.
+- S15 (4) `O/{Calendar,Clock,Preference}InvalidationSource.kt Q/EnvironmentInvalidationSourcesTest.kt`. Kalender, Berechtigung, Uhr, Vordergrund und Einstellungen → Impulse und Momentaufnahmen mit Abmeldung. S13, PresentationInvalidationSource.
+- S16 (3) `U/{ExecutionDatabase,RoomRepositoryFixture,AssistantRoomFixture}`. Test-DB, Uhr, IDs → isolierte Anwendungsfälle, Testdaten und unabhängige Abfragen. Ausführungs- und Assistententests, S1/S5.
+- S17 (2) `U/{RoomTrace,RoomTraceTest}`. Room-QueryCallback → gefilterte SQL-Aufrufe, Bindungen und Abfragepläne. Repository- und Abfragetests, R1, G2.
+
+**K-S1 Start und Upgrade.** AppContainer → S1 registriert Migrationen und Callback, verdrahtet DAOs und ApplicationUseCaseComposition. Erste Öffnung → erforderliche S2–S4 → onOpen meldet über G7 vorhandene Archivgruppen aus migration_recovery ohne Rückschreiben → Tagesvorbereitung und Dashboard. S6 prüft zusätzlich Wiederöffnung und Fehlerfall.
+
+**K-S2 Schritt und Pause.** TodayExecution → S5 → Schrittänderung, ggf. R11 → Z2/Z3 → S11 → vor äußerem Commit gültige Sitzungen prüfen → bei Timeränderungen nach Commit TimerManager.executionCommitted → Alarme und Timerzustand. Fachänderung über S14 → PresentationInvalidationSource → DashboardInvalidationRouting → erneuter Dashboardabruf → TodayViewModel. timer_sessions selbst gehört nicht zu S14.
+
+**K-S3 Chat.** SecretaryConversation → RoomAgentConversationStore → S12 → letzte Frage prüfen, Antwort und optionalen Vorschlag atomar einfügen → chronologische Seite bzw. Review → SecretaryScreenState. Bei Bestätigung innerhalb S5 über U4 → K-R1. Bei erfolgreicher Entscheidung Statuswechsel nur aus PENDING und Systemnachricht → aktualisierter Verlauf. Chat-Tabellen laufen außerhalb S14.
+
+**K-S4 Einstellungen.** OptionsViewModel → S13 → S15 → PresentationInvalidationSource → Dashboard, Optionen, Widget. Kalender und Tageswechsel können Inhaltsabrufe auslösen. Reine Anzeigeänderungen aktualisieren die Darstellung. PreferenceInvalidationSource vergleicht Theme, Schrittlimit und Pausendauer, reine Combo-Änderungen werden dort unterdrückt. UiPreferences.current() liefert die Combo-Regeln direkt an die Fachlogik.
+
+### H · Lokaler Assistent (42)
+
+Für H, V und F relativ zu app/src gelten J und K wie oben. Ein abschließender Schrägstrich umfasst alle Nachfahren.
+
+- H1 (5) `main/J/presentation/secretary/{SecretaryScreenBinding,SecretaryViewModel} main/K/presentation/secretary/SecretaryComposeHostView.kt androidTest/K/SecretaryHistoryInstrumentationTest.kt test/K/SecretaryHostActionsRobolectricTest.kt`. Eingabe, Fokus, Scrollen und Zustand → Aktionen, sichtbarer Verlauf und Aufgabenöffnung. MainActivity, TodayUiModel, H2/H8.
+- H2 (3) `main/J/presentation/secretary/{SecretaryConversation,SecretaryScreenState} test/J/presentation/secretary/`. Senden, Wiederholen, Abbruch, Entscheidung → exklusive Verarbeitung, Seiten, Fortschritt, Ergebnis im StateFlow. AppContainer, H1, H3–H5, H8/H9, CatalogUseCases.
+- H3 (2) `main/J/agent/{AgentConversationStore,RoomAgentConversationStore}`. Nachrichten, Entwürfe und Entscheidungen ↔ chronologische Seiten und Vorschlagsstatus. H2, S12/S5.
+- H4 (8) `main/J/agent/{AgentInference,BundledAssistant,BundledModel,NativeInference} main/assets/assistant/ test/J/agent/BundledModelTest androidTest/J/agent/`. Anfrage, Modell und Lizenzen → geprüfte lokale Modellkopie, Antwort oder Vorschau und Fortschritt. H2, H5–H7, assistant-runtime.
+- H5 (3) `main/J/agent/{AssistantDay,AssistantPrompt} test/J/agent/AssistantPromptTest`. Verlauf, Agenda, Fokus und Katalogauszug → direkte Tagesauskunft oder Modellprompt und Antworttext. H2/H4/H6, CurrentDayPreparation.
+- H6 (2) `main/J/agent/{AssistantTaskLookup,RoomAssistantTaskLookup}`. Suchtext, IDs oder Titel → Kandidaten, Definitionen und Duplikate. R1, U4, H5/H7.
+- H7 (5) `main/J/agent/FormPrompt main/K/agent/{FormEvidence,FormInterpreter,FormValues}.kt test/K/agent/`. Freitext, frühere Vorschau und Modellfelder → Aufgaben- und Schrittentwürfe mit Rückfragen. H4/H6/H8, TaskEditorDraft.
+- H8 (4) `main/K/agent/{AssistantReview,ReviewCodec,ReviewEdit}.kt main/K/presentation/secretary/ReviewPanel.kt`. Auswahl und Korrekturen → versionierte Vorschau, gespeicherter Inhalt oder Änderungssatz. H1/H2/H7, TaskEditorValidator.
+- H9 (4) `main/J/agent/AgentJsonCodec test/J/agent/AgentJsonCodecRobolectricTest test/resources/agent/0.2.226/`. Älteres Vorschlagsformat ↔ validierter Änderungssatz mit Fingerabdruck. H2/H3, AgentTaskChangeSet.
+- H10 (6) `assistantTest/ androidTest/J/SignedAssistantProbe androidTest/K/agent/ test/K/AssistantParityTest.kt test/resources/agent/qwen35-parity.jsonl`. Geräteanfragen und aufgezeichnete Antworten → Vorschauzeit, Alltagsergebnisse und Vergleich mit manuellen Editorbuchungen in Room. H1/H4/H7/H8, Editor.
+
+**K-H1 Verlauf.** Öffnen → H1 → H2 → H3 → S12 agent_messages (41 lesen, letzte 40 anzeigen) und pendingProposal aus agent_proposals → StateFlow → H1. Beim Nachladen bis zu 40 ältere Nachrichten voranstellen, ohne Vorschläge erneut zu lesen.
+
+**K-H2 Senden.** Frage speichern → letzte 20 Nachrichten → H4. Direkte Tagesfrage → readCurrent mit K-R2 und K-R6 → H5. Sonst H7/H6 → Vorschau oder H5 → Antwort. H3 prüft letzte Frage, speichert Antwort und ggf. Vorschlag → H2 → H1.
+
+**K-H3 Entscheidung.** Korrigieren → H8 → H2 → H3 replaceDraft → Vorschau neu lesen. Bestätigen → Revision und Duplikate prüfen bzw. H9 → K-S3 und K-R1 → Status und Systemnachricht in derselben Transaktion → nach Commit mit Systemnachricht und Revision ≥ 0 Tagesvorbereitung (confirm(id) mit −1 überspringt sie) → StateFlow. Verwerfen überspringt Aufgabenbuchung und Tagesvorbereitung.
+
+### V · Verwaltung und gemeinsame Listen (41)
+
+Hier M = main/J/presentation/management, C = main/K/presentation/management, T = main/J/presentation/tasklist, A = androidTest.
+
+- V1 (4) `M/TaskManagement{Action,ActionSink,ScreenState,ViewModel}`. Katalog und Aktionen → StateFlow mit Inhalt, Ladeflag und Anfragen, Editorziele oder Schreibaufträge. MainActivity, T2, Y2, V2/V3.
+- V2 (3) `M/TaskManagement{Request,RequestHost,RequestSavedStateAdapter}`. Gesicherte Anfrage → Hinweis, Fehler mit Rücknahme der Verschiebevorschau oder Löschdialog → Quittung bzw. bestätigte ID an V1.
+- V3 (3) `M/TaskManagementSavedStateAdapter T/TaskListSavedControls test/J/presentation/management/TaskManagementSavedStateAdapterTest`. Filter und Sortiervorrang für T2, Modus, Wochentag und offene Karten für V1 ↔ Bundles einschließlich Altwerte.
+- V4 (2) `main/J/ui/today/TaskListControls test/J/presentation/tasklist/TaskListProjectionTest`. Listenwahl, Filterdialog und Priorität → T2, Verwaltung oder V1. Test prüft Y1/T1 mit künftigen Vorlagen.
+- V5 (1) `T/TaskListDrop`. T1-Zeilen und Ziel → Gruppenvorschau und Prioritäts- oder Tagesaktion. TaskRowDrag, TodayTaskDrag, V1, TodayViewModel.
+- V6 (3) `C/TaskManagement{ComposeHostView,ComposeScreen,RunningFlows}.kt`. DashboardRenderer mit Y2, Palette und Tagesläufen → LazyColumn, Rückrufe an V1 und Laufübersicht über OptionsAction.
+- V7 (3) `C/TaskManagementCompose{Controls,Primitives,Rows}.kt`. Zeilen und Filter → Suche, Auswahl, Karten, Menüs und barrierefreie Aktionen für V6/V8.
+- V8 (4) `C/TaskManagementCompose{Dispatcher,Drag}.kt test/K/presentation/management/TaskManagementCompose{Dispatcher,Drag}Test.kt`. Zeigergeste oder Bedienhilfe und Zeilenschlüssel → Randscrollen, Ziel und Verschiebeauftrag an V6.
+- V9 (1) `test/J/TaskManagementFeatureRobolectricTest`. Platzwechsel und Schritttransfers → Prüfung offener Ränge, Historie, Belohnungen und Rollback bei D5/D8 mit Room.
+- V10 (3) `debug/K/TaskManagementComposeHarnessActivity.kt debug/K/presentation/management/TaskManagementComposeFixture.kt A/K/TaskManagementComposeInstrumentationTest.kt`. Testkatalog und Gesten → Zustandswechsel, Wiederherstellung und aufgezeichnete Aktionen für V6–V8.
+- V11 (11) `test/K/TaskManagementComposeGoldenRobolectricTest.kt test/resources/golden/all-tasks/`. V10-Szenarien → Bildvergleich von V6/V7 mit zehn Referenzen.
+- V12 (3) `A/J/{TaskCatalogScaleTest,TaskListViewportTest} A/K/ComposeCatalogViewport.kt`. Großer Room-Katalog → Prüfung dreier SELECTs sowie Filter, Scrollposition und Rückkehr in beiden Tageslisten.
+
+**K-V1 Lesen.** PresentationInvalidationSource → V1 → LoadTaskCatalog → R1/R2 tasks, task_steps, task_schedule_entries → publishCatalog → Y2/Y1 → MainActivity → DashboardRenderer → V6 oder T1. Filter über T2 und V3, Wochentag lokal in SORT.
+
+**K-V2 Ordnen und löschen.** V4/V5 oder bestätigte V2-ID → V1 → TaskDefinitions → R1 CatalogDao → tasks → K-V1. Beim Löschen zuvor über S5 trackTasks Timer erfassen. DELETE kaskadiert laut S10 u. a. auf task_steps, task_schedule_entries, occurrences, occurrence_steps, reward_bookings und timer_sessions. Nach Commit ggf. Z4 executionCommitted. Tagesreihenfolge separat über TodayViewModel → K-Y1.
+
+**K-V3 Verschieben.** V8 → V6 → V1 → D5 über R1/R3 → task_schedule_entries und offene occurrences. D8 über R6/R8 → task_steps, ggf. occurrence_steps, combo_progress und reward_bookings.effectiveOccurrenceId. Änderungen → K-V1 und Tagesansicht, Ablehnung oder reine Zukunftswirkung → V2.
+
+### F · App-Start, Navigation, Optionen und Widget-Anbindung (57)
+
+- F1 (4) `main/J/{AutoSecretaryApplication,AppContainer,AppExecutors,ApplicationUseCaseComposition}`. Prozessstart → Room, Anwendungsfälle, Dienste und Widget-Abgleich. F2/F3/F7/F14, Timer, Assistent.
+- F2 (1) `main/J/CurrentDayPreparation`. Tagesanfrage → Abrechnung, Fälligkeiten, Combo-Verfall, Ablaufaktivierung, Weckplanung und stabiles Datum bzw. Agenda. Dashboard, Assistent, F14.
+- F3 (1) `main/J/MainActivity`. Lifecycle, Intents und Bildschirmzustände → Rendering, Dialoge, Berechtigungsrückgaben. F4/F5/F11, Heute, Verwaltung, Editor, Assistent.
+- F4 (6) `main/J/{FooterNavigationView,NavigationDestination} main/J/presentation/shell/ main/K/presentation/shell/`. Tab, gespeichertes Ziel, Zeit und Thema → Navigation, Palette, Editorziel. F3/F5/F7/F8.
+- F5 (3) `main/J/presentation/navigation/`. Ziel mit Aufgaben- oder Schritt-ID oder Neuanlage → Editoraktion bzw. Erstellungswahl. F3/F4, Editor, FlowSetupActivity.
+- F6 (3) `main/J/presentation/{HostRequest,PendingRequests,SavedRequests}`. Auftrag, Quittung oder Wiederherstellung → deduplizierte Warteschlange und gespeicherte IDs. F11, Editor, Verwaltung.
+- F7 (5) `main/K/presentation/observable/{PresentationInvalidationSource,DashboardInvalidationRouting,OptionsInvalidationRouting}.kt test/K/presentation/observable/{PresentationInvalidationSourceTest,DashboardInvalidationRoutingTest}.kt`. Room, Kalender, Einstellungen, Uhr oder Widget-Host → zielabhängige Ereignisse. S14/S15, F4/F8/F10/F14, Katalog, Abläufe.
+- F8 (4) `main/K/presentation/observable/{DayRefresh,LatestReadPipeline}.kt test/K/presentation/observable/{DayRefreshTest,LatestReadPipelineTest}.kt`. Ereignisse → gebündelter Lesebedarf, abgeschlossene Vorbereitung, jüngstes Ergebnis oder Fehler. F2/F7, Heute, F14.
+- F9 (4) `main/J/OptionsView main/J/presentation/options/{OptionsAction,OptionsActionSink} test/J/OptionsViewTest`. Zustand und Eingaben → sichtbare Werte und Aktionen. DashboardRenderer, F10.
+- F10 (3) `main/J/presentation/options/{OptionsViewModel,OptionsScreenState} test/J/presentation/options/OptionsViewModelTest`. Aktionen, Resume und Leseergebnisse → Einstellungen, Updateprüfung und Download, Zustand und Aufträge. F7–F9, F11–F13, UpdateRepository.
+- F11 (4) `main/J/presentation/options/{OptionsRequest,OptionsRequestHost,OptionsRequestSavedStateAdapter} test/J/presentation/options/OptionsActivityRecreationRobolectricTest`. Gespeicherter Auftrag → Systemdialog, Ablaufansicht oder Installation mit Rückmeldung. F3/F6/F10/F12.
+- F12 (3) `main/J/{AndroidUpdateDialogs,AndroidUpdatePlatform} test/J/AndroidUpdateDialogsRobolectricTest`. Update, Fehler oder APK → Dialogentscheidung, Einstellungen, Installer oder Releases. F11, UpdateInstaller.
+- F13 (5) `main/J/{CalendarPermissionStatus,CalendarRepository,CalendarUiState} test/J/{CalendarIntegrationRobolectricTest,RecordingCalendarProvider}`. Recht, Tag, Zone und Richtlinie → zwischengespeicherte Termine oder Fehlerstatus. CalendarContract, F7/F10, Heute, Widget.
+- F14 (3) `main/J/{TaskWidgetProvider,WidgetUpdateCoordinator} test/K/WidgetObservableUpdateTest.kt`. Installation, Größenwechsel oder Invalidierung → gemeinsamer Ladezyklus, Aktualisierung je Widget und Broadcast-Abschluss. F7/F8, W3, F15.
+- F15 (5) `main/J/{WidgetForestCache,WidgetRemoteViewsFactory,WidgetSizeClassifier} test/J/{WidgetRemoteViewsFactoryTest,WidgetSizeClassifierTest}`. Maße und Modell → Layout, Bitmaps und PendingIntents. F3/F14, TaskActionReceiver.
+- F16 (2) `test/J/{WidgetDashboardMapperTest,WidgetPresenterTest}`. Fokus, Kalender und Größe → geprüfte Reihenfolge, Termine und Aktionswahl. W2/W3, F14/F15.
+- F17 (1) `test/J/TimerSessionTest`. Fristen und Zustandswechsel → geprüfte Restzeit und Abschlussbeobachtung. Direkt Z1, indirekt Z2–Z4.
+
+**K-F1 Tageswechsel.** F2 → MaterializeDueOccurrences.executePrepared → K-R2 mit ggf. neuen occurrences und occurrence_steps → Weckplanung → LoadDashboard.execute → DashboardPresenter → TodayViewModel → F3.
+
+**K-F2 Widget.** Offenen einfachen Schritt abhaken (K-W, K-R4) → F15 → TaskActionReceiver → TaskActionHandler → StepExecutionService.toggleStep → StepCompletion → R4 ExecutionStepDao.setDone → occurrence_steps → S14 → F7/F8 → F14 → W1 → LoadDashboard.focus → R7 → W2 → W3 → F15 → AppWidgetManager. Abschlussbestätigung führt über F3 zu TodayAction.RequestClose.
+
+**K-F3 Optionen.** Thema → F9/F10 → S13/S15 → F7 → F4, F10 und F14. Kalenderfreigabe → F11 → F3 → F10 → Kalenderinvalidierung → F13 liest CalendarContract.Instances → Optionen, Heute und Widget. Beide ohne eigenen Room-Schreibzugriff.
