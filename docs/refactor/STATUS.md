@@ -9,7 +9,7 @@ Basis c3438959e659647c208fe7643bc40a7109910bb1. Vor Einstieg [Ablauf](README.md)
 | 0 | DONE | Messwerte und vier Änderungspfade unabhängig geprüft. #669 auf main integriert (347eb19f). |
 | 1 | DONE | [Inventur](COMPONENTS.md) am d7a467df. Beide Differenzen leer, Sonderbestände und korrigierter Basisvergleich unabhängig bestätigt. #671 auf ef146914 integriert. |
 | 2 | DONE | [Blätter und Ketten](COMPONENTS.md) · 2a #672 b8febbca, 2b #673 ebff7f4b, 2c/2d #674 005038eb, 2e/2f #675 3a1df3e3 integriert. 2g #676 auf 9cb64bee integriert und geprüft. |
-| 3 | OPEN | [A/B/C](COMPONENTS.md#3--blattprüfungen) · T1/T2 siehe Pilot. 3a Y1–Y10, N1–N3 und B1/B2 REVIEW · refactor/auto-review-y · Basis 9cb64bee7bbd152151713291688147ac837334fb. Einzelgegenproben eingearbeitet. Nach Integration mit M1 auf refactor/auto-review-model fortsetzen. |
+| 3 | OPEN | [A/B/C](COMPONENTS.md#3--blattprüfungen) · T1/T2 siehe Pilot. 3a Y1–Y10, N1–N3 und B1/B2 REVIEW · refactor/auto-review-y · Basis 9cb64bee7bbd152151713291688147ac837334fb. Einzelgegenproben eingearbeitet. M1–M15 liegen bereits bei #677 auf refactor/auto-review-n. Dort nach Integration von 3a den neuen main-Stand einschließlich Y/N/B beibehalten, keine zweite Erfassung. |
 
 ## Kontrolle zu Phase 2
 
