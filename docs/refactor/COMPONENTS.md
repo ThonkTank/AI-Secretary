@@ -1850,7 +1850,7 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 
 ### Q6 · Ziehen in der Vorschau
 
-- A. TodayTaskDrag 369–379 ruft auch beim Loslassen move und sofort drop auf. Beide berechnen bei Bewegung das Ziel (184–216, 330–334) samt Gruppenfiltern (219–238). Beim Loslassen reicht die Zielberechnung in move mit der letzten Zeigerposition, da drop unmittelbar folgt (374–376). Beim Randscrollen 107–110 bleibt er nötig.
+- A. TodayTaskDrag 369–379 ruft auch beim Loslassen move und sofort drop auf. Beide berechnen bei Bewegung das Ziel (184–216, 330–334) samt Gruppenfiltern (219–238). Beim Loslassen reicht die Zielberechnung in move mit der letzten Zeigerposition, da drop unmittelbar folgt (374–376). Beim Randscrollen 107–110 bleibt die Neuberechnung nötig.
 - B. c3438959 prüft beide Listen. Die Darstellung besitzt Gesten (architecture-map.md 77–78). Bei gleichem Umfang und Sortiermodus bricht die Vorschau bei geänderter Folge der Projektionsschlüssel ab (TodayTaskDrag 61–67, 124–135, TaskListProjection 88–95, Kalender null), die View prüft beim Binden nur Quelle und Ziel (TaskRowDrag 49–68). Gewünschte Reaktion bei weiterhin gültigem Paar offen.
 - C. TaskDragGroupBoundsTest 39–87 prüft Einfügung, Gruppenmitte und Auftrag. TodayProductInteractionScenario 343–366 belegt Randscrollen und Speicherung nach Neuanlage. Eine Umsortierung gleich vieler Zeilen während des Haltens mit gültigem Paar und anschließendem Loslassen würde einen ungewollten Auftrag aufdecken.
 
@@ -1893,5 +1893,5 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 ### Q13 · Bestätigte Sammeländerungen
 
 - A. AgentTaskIntegrationRobolectricTest 233–243, 311–313 lädt den gesamten Katalog zweimal für die beiden Fingerabdrücke. Beide vor der externen Änderung an Aufgabe zwei aus demselben Bestand nehmen. Das spart drei Mengenabfragen (LoadTaskCatalog 31–32) und bildet einen Vorschlag ab.
-- B. Der Testname staleOperationRollsBackEveryOperation (233) vermischt Vorprüfung und Rollback. ApplyAgentTaskChangeSet 49–73 meldet STALE vor TaskDefinitions.apply (seit 118797c5). Erst 251–264 erzwingt einen Abbruch beim Schreiben des Belegs. Getrennte Bezeichnungen erleichtern die Fehlersuche (teststrategie.md 93–95).
+- B. Der Testname staleOperationRollsBackEveryOperation (233) vermischt Vorprüfung und Rollback. 118797c5 ersetzte die Schreibschleife durch TaskDefinitions.apply. Die Prüfung auf STALE blieb davor (ApplyAgentTaskChangeSet 49–73). Erst 251–264 erzwingt einen Abbruch beim Schreiben des Belegs. Getrennte Bezeichnungen erleichtern die Fehlersuche (teststrategie.md 93–95).
 - C. 91–116 prüft IDs und Ränge in Reihenfolge, 181–201 nur das Vorkommen der Titel. In der bereits geladenen Liste zusätzlich „Bleibt, Erste, Zweite“ erwarten. So fällt ein Tausch der zwei sonst gleichen Neuanlagen trotz passender IDs und Ränge auf (TaskDefinitions 140–149).
