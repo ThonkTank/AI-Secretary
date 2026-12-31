@@ -668,18 +668,30 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 
 ### N1 · Modellbeschreibung
 
-- A. model.properties 1–5 liefert Quelle und Revision für die URL (model_contract.py 17–20), Dateiname, Länge und SHA-256 auch für App-Konstanten (app/build.gradle.kts 79–81). Die Altnamen in BundledModel 21–22, 55–65 ermöglichen Migration ohne zweite Modellkopie. Deskriptor beibehalten.
-- B. 4ec6924d beseitigte getrennte Konstanten in App, Download und APK-Prüfung. docs/assistant.md 24–50 beschreibt das. README.md 12 und releasing.md 293–297 nennen beide rund 639 MB. Größenänderungen erfordern doppelten Dokuabgleich.
-- C. test_assistant_model.py 49–145 nutzt kleine Ersatzdaten. Z. 54 vergleicht die Download-URL mit derselben Berechnung. Ein unabhängiger Solltext würde falsche Revisionspfade auch bei warmem Cache erkennen. Die APK-Prüfung liest je Paket 639.029.504 Modellbytes (check-assistant-apk.py 25–27).
+- A. model.properties 1–5 liefert Quelle und Revision für die URL (model_contract.py 17–20), Dateiname, Länge und SHA-256 auch für App-Konstanten (app/build.gradle.kts 79–81). Die Altnamen in BundledModel 21–22, 55–65 ermöglichen bei identischem Inhalt Migration ohne zweite Modellkopie. Deskriptor beibehalten.
+- B. 4ec6924d beseitigte getrennte Konstanten in App, Download und APK-Prüfung. docs/assistant.md 24–50 beschreibt das. README.md 12 und releasing.md 293–297 nennen rund 639 MB für APK-Inhalt bzw. privaten Zusatzspeicher. Größenänderungen erfordern doppelten Dokuabgleich.
+- C. test_assistant_model.py 49–145 nutzt kleine Ersatzdaten. Z. 54 vergleicht die Download-URL mit derselben Berechnung. Ein fester Solltext für den simulierten Download erkennt fehlerhafte URL-Bildung auch bei warmem CI-Cache, keine falsch gewählte Produktrevision. Bei gültigem Cache entfällt der Download (62–77). Die APK-Prüfung liest je Paket 639.029.504 Modellbytes (check-assistant-apk.py 25–27).
 
 ### N2 · Native Bibliothek
 
 - A. build.gradle.kts 3–4, 11–14, 20–24 akzeptiert mit assistantRuntimeDirectory eine vorhandene x86_64-Datei als Mindestnachweis für den alternativen Bezug statt des fixierten Builds (CMakeLists.txt 29–35). Zwei Bezugswege mit unterschiedlicher Prüfung. Externe Nutzung unbekannt, Entfernung offen. Manifest unauffällig.
-- B. b2e2151d führte Wiederverwendung ein, d850d596 entfernte die CI-Verbraucher. Gradle-Kommentar blieb stehen. verify.yml 196–226 prüft dasselbe APK-Paar per Hash, test_workflow_contract.py 251–258 sichert den Wechsel. docs/assistant.md 30–32 beschreibt die vier ABIs.
-- C. check-assistant-apk.py 28–37 prüft ABI-Pfade und Größe. Auch Platzhalter bestehen (test_assistant_model.py 45–46). BundledAssistantInstrumentationTest 26–40 prüft echte Inferenz im CI-Emulator nur auf x86_64 (verify.yml 217). Ladefähigkeit der anderen ABIs damit nicht belegt. Buildkostenanteil unbekannt.
+- B. b2e2151d führte Wiederverwendung ein, d850d596 entfernte die CI-Verbraucher. Gradle-Kommentar blieb stehen. verify.yml 196–226 vergleicht das Instrumentation-APK-Paar im Workspace vor und nach dem Lauf per Hash, test_workflow_contract.py 251–258 sichert den Wechsel. docs/assistant.md 30–32 verlangt vier ABIs.
+- C. check-assistant-apk.py 28–37 prüft ABI-Segment, Dateisuffix und komprimierte Gesamtsumme unter lib/. Auch Unterordner und Platzhalter bestehen (test_assistant_model.py 45–46). BundledAssistantInstrumentationTest 26–40 prüft echte Inferenz im CI-Emulator nur auf x86_64 (verify.yml 217). Ladefähigkeit der anderen ABIs damit nicht belegt. Buildkostenanteil unbekannt.
 
 ### N3 · Lokale Inferenz
 
 - A. inference.cpp 90–95, 143, 161–163 meldet Eingabe- und Antwortüberlauf identisch. FormInterpreter.kt 233–249 verlängert deshalb auch zu lange Prompts beim zweiten Versuch. Getrennte Ursachen könnten unnötige Tokenisierung vermeiden. Änderungen an Wiederholung oder sichtbarer Fehlermeldung wegen Verhaltenserhalt ausklammern.
 - B. docs/assistant.md 52 ordnet die zwei Caches nach Zweck zu. Tatsächlich entscheidet die Präfixlänge ab 1.024 Tokens (109–116). Die Auswahlregel erklärt mögliche Verdrängung bei Vorlagenänderungen. ce1f473e führte Fortschrittsmessung und Stillstandserkennung ein.
 - C. AssistantParityTest.kt 63 simuliert einen Budgetfehler. Zwei simulierte Ursachen könnten die Wiederholungsentscheidung ohne Modelllauf prüfen. BundledAssistantInstrumentationTest 14–40 prüft Vorschlag und 100 % auf API 35+, SignedAssistantProbe 42–66 wartet bis zu 180 Sekunden ohne Fortschritt, maximal 360 Sekunden.
+
+### B1 · Messaufbau
+
+- A. build.gradle.kts 15–37, Manifest 3–5 und app/build.gradle.kts 147–155 trennen den selbstinstrumentierenden Treiber vom optimierten Ziel. Der Treiber überlebt dessen Neustart. Keine Änderung erforderlich.
+- B. Seit c3438959 (#666) widerspricht README.md 26–28, 139 dem Treiber. TaskCardBenchmark.kt 102–106, 174–184 nutzt für list fünf Wischgesten je Richtung, bei Compose auf card_prototype_surface. Das dokumentierte card_prototype_scroll ist dort ausgeblendet (TaskCardComparisonActivity.kt 248–259). Die Ausnahme für reproduzierbare Messungen benennen.
+- C. card-benchmark.yml 4–15, 42–45, 57–87 erfasst auch reine README-Änderungen. Zwei APK-Builds und rechnerisch 160 Messiterationen prüfen den Wortlaut ebenso wenig wie Parser-Tests und Listenvergleich (TaskCardComparisonInstrumentationTest.kt 196–244). Bestehende Gerätepflichten erhalten.
+
+### B2 · Kartentreiber
+
+- A. TaskCardBenchmark.kt 174–176 wiederholt die Layoutentscheidung aus TaskCardComparisonActivity 248–263. Der Treiber muss jede Änderung am Scrollcontainer nachvollziehen. Eine gemeinsame Kennung für den aktiven Ausschnitt könnte diese Kopplung lösen. Bestehende Selektoren und Messbedingungen beachten.
+- B. c3438959 (#666) führte für list eine eingeklappte Fahrt ein. Abweichung zur beschriebenen Zahl der Durchgänge und zum Container siehe B1.
+- C. Z. 108–115 prüfen Projektionsänderung, 177–184 nur Gesten. TaskCardComparisonInstrumentationTest 229–233 scrollt programmatisch. Eine Positionsprüfung außerhalb der Messung würde wirkungslose Listengesten erkennen. Umfang siehe B1 und run_task_card.py 138–145.
