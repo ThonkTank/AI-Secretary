@@ -1235,3 +1235,51 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. StepPositionMigration 33–57 sammelt Änderungen vor dem Schreiben und nutzt StepPositionCompaction 12–21. Pro Tabelle ein vorbereitetes UPDATE mit neu gebundenen Werten spart wiederholte Vorbereitung und Argumentarrays. Laufzeitgewinn ungemessen.
 - B. dcfd2d2e, ADR-040 115–116 und today-placement-actions.md 35–44 erklären Datenreparatur und späteres Undo. S8/S9 unterscheiden sich nur in der Version. Keine weitere Dokumentation nötig.
 - C. CurrentUpgradeSmokeRoomTest 547–635 prüft beide Startversionen, Ausschlüsse und Wiederöffnung. Der positive Normalfall nutzt SCHEDULED (scenario.json 187–194). Eine offene CONDITION-Gruppe mit Positionen 2, 4 → 0, 1 im selben Aufbau erkennt den Verlust des zweiten zulässigen Typs in StepPositionMigration 26.
+
+### S4 · Timer nach Upgrade 38 → 39
+
+- A. TimerBootMigration 11–14 ergänzt bootCount ohne Tabellenkopie. NULL bewahrt die unbekannte Boot-Zuordnung (TimerSessionEntity 26). Keine Änderung nötig.
+- B. Seit 7528b608 gilt die Neuberechnung nur für laufende Altzeilen (TimerSession 54–61). „until first recovery“ in Zeile 7 für pausierte und fertige Zeilen einschränken.
+- C. CurrentUpgradeSmokeRoomTest 812–859 prüft 36–38, NULL, Neuberechnung und Pause. Der zweite Durchlauf kann trotz erneutem INSERT grün bleiben. TimerManager 116–134 fängt den Triggerfehler ab und behält den alten Snapshot. Fehler beim zweiten reconcile im Testlogger erfassen und ausschließen.
+
+### S5 · Transaktionen und Timerfolgen
+
+- A. RoomTransactionRunner 93–100 kopiert nach der Gültigkeitsabfrage die übrigen Schlüssel erneut, um einzelne Einträge zu entfernen. Iterator mit remove spart die zweite Liste. Nie veröffentlichte Neuerstellungen weiterhin herausfiltern.
+- B. bdb5c800 und 509d5d53 erklären die getrennten Mengen (24–31, 67–73). Nur vorbestehende Verluste stornieren und überlebende Starts nach dem äußeren Commit übernehmen (108–110, TimerManager 188–206). architecture-map.md 85–86 passt.
+- C. TodayActionIntegrationRobolectricTest 495–525 prüft äußeren Abbruch und Abschluss im selben Commit. Ein innen ausgelöster, außen gefangener Fehler prüft zusätzlich 76–83, 91–92. Äußeren Abbruch, unveränderte DB und leere Timerwarteschlange erwarten.
+
+### S6 · Upgradeprüfung mit Room
+
+- A. CurrentUpgradeSmokeRoomTest 221–245 und 328–354 pflegt Buchungsspalten und COALESCE-Join doppelt. Eine testinterne Projektion spart Doppelpflege und bleibt unabhängig von RewardLedgerMigration 23–32. Testzeilen 559–561, 684–692, 821 per ID statt Arrayposition wählen, damit Umsortieren die Fälle erhält.
+- B. 90060001 bündelt Szenarien (upgrade_scenario.py 27–65, app/build.gradle.kts 203–216, releasing.md 217–234). Zeile 833 fixiert 39 erneut trotz DatabaseContract.VERSION in 80. Den Umfang der Rollbackprüfung 484–543 auf Buchungstabellen, Belege, Zuordnungen, Kontostand und Wiederholung eingrenzen, ein Vergleich des gesamten Schemas fehlt.
+- C. 144–482 schützt auch inkonsistente Historie und Löschfolgen, 547–779 Ausnahmen, Undo und Transfer, 812–859 siehe S4. Am Folgetag überspringt continue (98–106) die Prüfungen 112–138. Positive XP und danach null schließen zusätzliche Buchungen beim Wiederholen nicht aus. Im vorhandenen Aufbau Buchungen vor und nach dem zweiten Abschluss vergleichen (vgl. UpgradePersistenceProbe 135–175).
+
+### S7 · Schema 36
+
+- A. 36.json 828–1037 trennt reward_assignments und Herkunft mit Löschkaskade. Den historischen Export mit 31 Tabellen unverändert als unabhängige Eingabe erhalten.
+- B. Textgleich mit 7a677c7e, Untergrenze laut upgrade-baseline.json 2–6. Direkter Leser aller vier Exporte auch CI16 (test_current_upgrade_smoke.py 271–303).
+- C. S6 144–201, 484–544 prüft Übertrag, Löschung und Rollback. Die reine SQLite-Befüllung in CI16 prüft diese Migration nicht.
+
+### S8 · Schema 37
+
+- A. 37.json 828–978 ersetzt die Zuordnung durch effectiveOccurrenceId mit Index und Löschkaskade, behält die Herkunft. 30 Tabellen. Ableiten aus 36 würde den Test an S2 koppeln.
+- B. Textgleich mit 4be59995, passt zu RewardLedgerMigration 16–40. Keine zusätzliche Beschreibung neben S2 nötig.
+- C. S6 547–635 prüft die Positionsreparatur ab 36 und 37. Die Callback-Version kommt aus dem Parameter (45–83, 879–903). Ein Vergleich mit database.version im JSON würde vertauschte Versionsfelder 37/38 erkennen.
+
+### S9 · Schema 38
+
+- A. In 38.json unterscheidet sich gegenüber 37 nur Zeile 4. Gleicher Hash, gleiches Setup. Beide Eingaben erhalten, da die Version über den Aufruf von S3 entscheidet.
+- B. Textgleich mit dcfd2d2e. upgrade_scenario.py 30–53 erzeugt Lücken nur für 36/37. Das erklärt die Trennung bereits.
+- C. Ab 38 läuft nur S4 (S6 812–859). Der gleiche Strukturhash erkennt keine erneut ausgeführte Datenreparatur. Die Versionsprüfung aus S8 deckt die Zuordnung der Eingabe ab.
+
+### S10 · Schema 39
+
+- A. Einzige fachliche Ergänzung gegenüber 38 ist timer_sessions.bootCount als optionales INTEGER (39.json 1121–1194). Generierten Export als Vergleichsstand erhalten.
+- B. Textgleich mit 7528b608, passt zu TimerSessionEntity 26 und releasing.md 209–234. Keine zweite Feldliste nötig.
+- C. S6 45–83 erzeugt 39 direkt mit Room. CI16 prüft Tabellen, Befüllung und Fremdschlüssel ohne Index- und Setup-SQL. room_schema.py 8–24 prüft Format und Nummer des höchsten Exports. Ein isolierter Fehler im exportierten Index-SQL bliebe in diesen Prüfungen unentdeckt.
+
+### S11 · Gültigkeit gespeicherter Timer
+
+- A. TimerSessionDao 44–46 ordnet gültige IDs, RoomTransactionRunner 93–96 entfernt sie nur aus einer Map. Ohne ORDER BY ts.id entfiele hier eine Ordnungsanforderung. Gemeinsames LIVE_OWNER für alle vier Prüfungen 18–46 erhalten.
+- B. Die Kaskade (TimerSessionEntity 9–13) greift nur bei Löschung. Für geschlossene Schritte liefert der DAO 31–39 seit 1274834a auch ungültige Zeilen zum Alarmstorno nach Commit. Kommentar und architecture-map.md 62–65 passen.
+- C. TaskWritePathTest 516–553 löscht zwei Aufgaben. Bei 999 erfassten Timer-IDs erkennt RoomTrace.bindCounts (72–73) mit [999, 2] für SELECT ts.id die verlorene Bindungsreserve für skippedOn (S5 45–46, DAO 20–21, 44–46).
