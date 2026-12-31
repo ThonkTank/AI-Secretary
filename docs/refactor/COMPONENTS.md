@@ -412,7 +412,7 @@ E, I, O relativ zu app/src mit J und K wie oben.
 
 **K-E3 Löschen.** TaskDefinitions.delete → Timer und Kaskaden wie K-V2 → E1 schließt. Room-Invalidierung → F7 → Dashboard, Katalog, Widgets und über flowRunChanges auch O3.
 
-**K-E4 Tagesdialog.** E13 → TodayStepDialogs → K-R5. Nur EditStep.save kann einen Aufschub melden. AddTodayStep.executeOnce schreibt Vorlage, Ausführung und Beleg. Bei Anlagefehler oder Wiederherstellung prüft TodayStepDialogs wasApplied, schließt bei Erfolg mit setDraft(null) und veröffentlicht den Zustand über TodayViewModel.
+**K-E4 Tagesdialog.** E13 → TodayStepDialogs. Bearbeiten → K-R5, nur EditStep.save kann einen Aufschub melden. Anlegen → U7 AddTodayStep.executeOnce → R2/R4/R1 (task_steps, occurrence_steps, task_write_receipts). false führt direkt zu error_step_add, nur Ausnahme oder Wiederherstellung zur Prüfung mit wasApplied. Bei Erfolg schließt TodayStepDialogs mit setDraft(null). TodayViewModel veröffentlicht den Zustand.
 
 ### I · Ablaufeditor (44)
 
@@ -459,7 +459,7 @@ Q, L, X relativ zu app/src mit J und K wie oben.
 - Q1 (5) `main/J/presentation/{DashboardPresenter,DashboardTexts,today/TodayContentReader} test/J/TestClockSignals test/K/presentation/today/TodayContentReaderTest.kt`. Tageswechsel, DB- und Kalenderänderungen → vorbereiteter Tag, Übersicht und Termine. F8, U11, Q2.
 - Q2 (3) `main/J/presentation/today/{TodayViewModel,TodayScreenState} test/J/TodayActionIntegrationRobolectricTest`. Aktionen, Ladeergebnisse, Timer → Befehle und StateFlow. TodayCoordinator, T2, Q1, Q3–Q9.
 - Q3 (3) `main/J/presentation/today/{TodayRequest,TodayRequestSavedStateAdapter} test/J/presentation/today/TodayRequestSavedStateAdapterTest`. Menü, Rückfrage, Fehler → wiederherstellbare Anfrage mit Ziel und ID. Q2, TodayDialogHost.
-- Q4 (5) `main/J/DashboardRenderer main/K/presentation/legacy/ test/J/{DashboardCharacterizationTest,DashboardFixtures}`. Zustand und Signale → lebenszyklusgebundene Beobachter und aktive Ansicht. F3, TodayOverviewView, Q5.
+- Q4 (5) `main/J/DashboardRenderer main/K/presentation/legacy/ test/J/{DashboardCharacterizationTest,DashboardFixtures}`. Zustand und Signale → lebenszyklusgebundene Beobachter und aktive Ansicht. F3, TodayOverviewView, Q5 und O3 (Binder).
 - Q5 (6) `main/K/presentation/today/{CalendarSheet,TodayComposeHostView,TodayComposeScreen}.kt test/J/{TodayActionRecorder,TodayScreenStateFixtures} test/K/TodayComposeHostRobolectricTest.kt`. Liste und Termine → Zeilen, Auswahl und Aktionen. Q2/Q4/Q6, Verwaltung.
 - Q6 (2) `main/K/presentation/today/TodayTaskDrag.kt test/K/presentation/today/TaskDragGroupBoundsTest.kt`. Zeigerposition und Gruppengrenzen → vorläufige Reihenfolge, Drop oder Abbruch. Q5, V5.
 - Q7 (8) `main/J/StepCadenceMode main/J/presentation/today/{StepCreateDraft,StepDialogDraft,StepEditDraft,StepNoteDraft,TodayStepDialogs} test/J/{AddTodayStepRobolectricTest,StepQuickEditRobolectricTest}`. Schritt anlegen, ändern oder kommentieren → Entwurf, Speicherung oder Fehlermeldung. E6, Q2, U7.
@@ -493,11 +493,11 @@ Q, L, X relativ zu app/src mit J und K wie oben.
 - L11 (4) `main/K/ui/today/compose/{PrototypeRemovalAnimation,StepReorderGesture}.kt test/K/ui/today/compose/PrototypeRemovalAnimationRobolectricTest.kt androidTest/K/ui/today/compose/PrototypeRecordingPixelProbe.kt`. Geste und Modellabgang → Reihenfolge bzw. eingefrorenes Ausblendbild. L2/L10/L12.
 - L12 (6) `cardPrototype/ androidTest/K/{TaskCardComparisonInstrumentationTest,TaskCardPrototypeInstrumentationTest}.kt test/K/CardPrototypeSessionRobolectricTest.kt`. Szenario und Rendererwahl → Vergleich beider Darstellungen mit eigener In-Memory-Room-Datenbank. L1/L10/L11.
 
-**K-L1 Anzeige.** K-Q1 → F3 → Q4 → L1/L4. F3 aktiviert Q5 mit L10 nur bei DEBUG, Testpaket und Intent-Extra PREVIEW_COMPOSE_TODAY. L12 hat eine separate Sitzung.
+**K-L1 Anzeige.** K-Q1 mit F3 und Q4 → L1/L4. F3 aktiviert Q5 mit L10 nur bei DEBUG, Testpaket und Intent-Extra PREVIEW_COMPOSE_TODAY. L12 hat eine separate Sitzung.
 
 **K-L2 Verschieben.** L2 → V5 → Q2 → K-R3 bei Tagesablage, bei Priorität über V1 → TaskDefinitions.reorderWithinPriority → R1 → K-V1. Schritt → TodayCoordinator → MoveTodayStep → R4 ExecutionStepDao → occurrence_steps → K-Q1. Erfolg oder Fehler auch zurück an TodayCoordinator.
 
-**K-L3 Eingabe.** L5 → K-Q3 → repetition_results und ggf. Abschluss, Belohnung und Satzpause → Q9 quittiert Effekt. L8 → Q7 → K-E4 → K-Q1.
+**K-L3 Eingabe.** L5 ändert Eingabe oder Index. Erst Bestätigen → K-Q3 → repetition_results und ggf. Abschluss, Belohnung und Satzpause. Quittung F3 → Q2 → Q9. L8 → E13 → Q2 → Q7 → K-E4 → K-Q1.
 
 ### X · Gestaltung und Bildvergleiche (79)
 
