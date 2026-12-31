@@ -1218,6 +1218,48 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - B. 0c6938c7 führte geteilte Lesezugriffe ein, 1acda6f3 Schreibgruppen innerhalb der Aufrufertransaktion. Kommentar 33 präzisieren. byId benötigt bei geordneten Listen zuerst die Filter-ID (CatalogDao 95–96). Für Mengen entfällt diese Bedingung (ExecutionStepDao 16–23, RoomExecutionStepRepository 98–103). Bindungsreserven für Timer und Planung erhalten (RoomTransactionRunner 44–46, RoomOccurrenceRepository 135–138).
 - C. UseCaseRobolectricTest 317–334 prüft zwei Abfragen und globale Zeitfensterfolge bei doppelter ID. TodayPlacementRoomTest 393–419 prüft Unicode ohne Gruppengrenze. Im bestehenden Room-Aufbau tasksFor mit 998 fehlenden ASCII-IDs und zwei vorhandenen IDs U+E000 und U+10000 lesen (RoomCatalogRepository 111–112). Diese Reihenfolge über beide Gruppen erkennt den Ersatz von compareText 53–62 durch Java-Stringordnung.
 
+### G1 · Ablaufdefinition und Speicherbeleg
+
+- A. RoomFlowGraphDefinitionRepository 56–65 kopiert bei jedem Speichern alle Vorlagen-IDs in ein HashSet. FlowDefinitionDao 20–21 liest eindeutige Primärschlüssel (R2 TaskStepEntity 13). Gleiche Größe und definition.nodes.keySet().containsAll(ids) nutzen den vorhandenen Index (M10 FlowGraphDefinition 22–28) und sparen die zweite Menge bei unveränderter Besitzprüfung.
+- B. architecture-map.md 55, 171 und 9d245c370 (#621) passen. Nach TaskTemplates 43–46 berücksichtigt der Abgleich bereits kaskadierte Kanten und Bindungen (Repository 68–107, R10 StepResourceLeaseEntity 9–17). G3 behält den Snapshot.
+- C. FlowGraphEditorPersistenceTest 99–108, 151–163, 309–315 zählt bei identischer Eingabe mit neuem Zufallsschlüssel keine Fachänderung. Der Trigger erfasst flow_editor_saves nicht. 410–420 wiederholt eine Neuanlage mit demselben Schlüssel. Im bestehenden Test mit explizitem frischem Schlüssel zusätzlich dessen Task-ID im Beleg prüfen. So fällt ein übersprungener Beleg bei unverändertem Graphen auf (U19 SaveFlowGraph 24–36).
+
+### G2 · Startangebote und Platzierung
+
+- A. FlowOfferDao 29–31, 76–78 wiederholt die Reihenfolge Rang, Erzeugungszeit und ID für fällige Starts aktiver Aufgaben bzw. sämtliche Kandidaten einer einzelnen Aufgabe. Gleicher Tabellenalias und eine lokale Sortierklausel verhindern abweichende Gleichstände (FlowSheetReader 17–18). Tages- und Aktivfilter nur bei dueCandidates belassen.
+- B. f6e72e51, ADR-033 29–37, 66–69 und FlowCandidateEntity 9–14 / FlowTaskSheetPlacementEntity 9–13 trennen offene Starts und Blattplatz. Seit 117944e1 teilen Agenda und Dashboard SHEET_TASK (FlowOfferDao 22–35, CatalogDao 73–77). Laufstatus kommt aus G3, Fälligkeit betrifft nur Starts.
+- C. GraphFlowRuntimePersistenceTest 338–359, 1788–1794 prüft abgeschlossene und offene Quellen sowie gespeicherten Platz. RoomIdQueries 38–48 sortiert beide source:… vor 1.000 unused-… in den ersten 999er-Block. Ein verlorener Folgeblock bliebe unbemerkt. Im selben Test die 1.000 unused-… durch 999 a-… ersetzen, beide Treffer im zweiten Block erwarten. Abgebrochene Läufe (FlowOfferRepository 14–15) bleiben dort ungeprüft.
+
+### G3 · Laufpersistenz und Konflikte
+
+- A. FlowCapacity 24–38 liefert eindeutige Ressourcen-IDs. RoomFlowGraphRunRepository 77–89 sammelt die Summen in einer Map. Über 999 IDs sortiert und dedupliziert RoomIdQueries 38–50 sie erneut. Die Teilung aus 25–31 genügt hier innerhalb der geprüften Transaktion und spart TreeSet und Zwischenlisten. Getrennte Zählweisen für Vorschau und Ausführung erhalten (FlowRunDao 101–107, GraphPersistenceContractTest 392–415).
+- B. GraphRunEntity 6 behauptet seit 06cd96b8, der Ausführungszustand liege ausschließlich am Schritt. Den Kommentar auf Schrittfortschritt eingrenzen. Abrechnung und Abschluss stehen am Lauf (24–26), Belegung und Zeitpunkte an GraphRunResourceEntity 20–23. Das erklärt die drei Schreibziele von GraphFlowRuntime 124 über FlowRunDao 123–144 und ergänzt architecture-map.md 105–108, 174.
+- C. GraphPersistenceContractTest 162–184 prüft veraltete Schritte und Zahlungen. Im gleichen Aufbau allein den gespeicherten Belegungsstatus vor Abschluss ändern. Ablehnung, unveränderte Belegung und Rücknahme des Schrittabschlusses prüfen. So fällt ein fehlender Vorzustandsvergleich in FlowRunDao 137 oder eine ignorierte Zeilenzahl in RoomFlowGraphRunRepository 126–130 auf.
+
+### G4 · Reservierung von Ausführungsnummern
+
+- A. FlowExecutionAllocator 61–70 bildet jeden Schlüssel zweimal und berechnet dieselbe Bereichsgrenze doppelt. Bei leerer Treffermenge spart occupied.isEmpty() || … die zweite Schlüsselbildung und Suche. Die Grenze mit Math.addExact an einer Stelle berechnen. Abfragebündelung und Reihenfolge für FlowOccurrences 77–105, 121–132 erhalten.
+- B. Seit 6c8ba3ec gemeinsame Reservierung. ADR-033 66–69, 85–87 trennt Blattplatz und Ausführung. FlowRunDao 156–166 liest Historienmaximum und prüft Schlüssel separat, weil Altschlüssel von der Sequenzspalte abweichen können (FlowExecutionAllocator 9, 26–27, OccurrenceEntity 15–16, 26–28). Begründung am Code genügt.
+- C. GraphPersistenceContractTest 339–390 schützt Lücken über 999 Bindungen, fehlende Läufe und Überlauf. GraphFlowRuntimePersistenceTest 405–455 prüft Abfragebudget und Rollback. Die Ersatznummern sind jeweils frei. Im bestehenden Einzelfall auch Schlüssel 11 belegen und 12, 13 sowie Folgezähler 14 erwarten. Das erkennt einen Abbruch nach nur einer Ersatzrunde ohne weiteren Testaufbau.
+
+### G5 · Wartezeiten im Dialog
+
+- A. FlowWaitPersistenceFixture 46–60, 72 lädt für Ketten, Fristen und XP jeweils das ganze Dashboard (LoadDashboard 58–60, 78–118). FlowChainStripViewTest 73–75, 81–83 liest so dreimal vor und zweimal nach der Auswahl. Je Stand einmal laden, die gebundenen Ketten wiederverwenden und nach dem Befehl frisch lesen. Das spart hier drei Room-Transaktionen.
+- B. Seit 83750722 prüft O5 den Dialog mit SQLite. flow-sheet-chain-vessels.md 54, 75–86 beschreibt die Abdeckung in zwei Abschnitten. Beim Testeintrag bündeln und die Grenze zu O6 verdeutlichen. Die Fixture 63–71 ruft U21 direkt auf (GraphFlowRuntime 147–160 → G3), FlowDeadlineIntegrationTest 75–84 prüft den Weg über das ViewModel.
+- C. FlowChainStripViewTest 71–84 prüft alle projizierten Fristen und XP, gewinnt die erwartete ID aber aus derselben Liste wie der Dialog (Y6 FlowChainUiModel 37–38, FlowChainStripView 153–167). Vertauschte Beschriftungen blieben grün. Im vorhandenen Fall „Lang“ über den angezeigten Titel wählen und die Frist am gleichnamigen Schritt des zweiten gestarteten Laufs prüfen (Fixture 28–29, 43–48, FlowRunSummary 9–18).
+
+### G6 · Laufprüfungen in Room
+
+- A. GraphFlowRuntimePersistenceTest 483–487, 509–513, 539–543, 809–813, 826–830, 1621–1626, 1653–1657 baut dieselbe Start-Ende-Kette ohne Wartezeit. Ein lokaler Erzeuger wie training (1689–1700) spart Entwurfspflege. Eigenes Setup 43–59 wegen RoomTrace und steuerbarem now sinnvoll (ExecutionDatabase 16–28 bietet beides nicht).
+- B. architecture-map.md 105–108, 173–175 und teststrategie.md 66–95 passen. 01e4bcb3 fügte Konkurrenztests mit produktiver Verdrahtung 1130–1238 ein, 117944e1 die datierten G2-Zugriffe 123–190. G3 GraphPersistenceContractTest 251–268 prüft die Speichergrenze separat.
+- C. Fehlertrigger 1288–1305, 1385–1401 und 1702–1744 treffen Start, Aktion und letzten Satz. Explizites collect nach Wartezeit prüft 1186–1201 konkurrierend, ohne Buchungsfehler. GraphFlowRuntime 132–145 und FlowOccurrences 116–126 legen dafür eine interne Ausführung an und vergeben eine Sequenz. Der Trigger 1740–1744 könnte prüfen, dass beides zurückgerollt wird, der Lauf sammelbar bleibt und ein erneuter Versuch genau einmal zahlt.
+
+### G7 · Archivbericht
+
+- A. DatabaseFactory 19–28 ruft beim regulären Öffnen OrphanFlowRecovery 11–16 auf. Eine gruppierte Abfrage über die ersten beiden Schlüsselspalten von MigrationRecoveryEntity 6–13 liefert je Quellschema und Tabelle eine Logzeile, bei leerem Archiv keine. Kein Schreibzugriff, kein Payload, kein eigener Zustand. Keine Vereinfachung mit belegtem Nutzen.
+- B. implementation/orphan-flow-recovery.md 3–13 und produktziele.md 62 bestätigen Bericht und Datenerhalt. Mit 2eb24974 entfielen createArchive, recover und encode des Vorgängers bc962bde, der Bericht blieb. Der historische Klassenname suggeriert noch eine Reparatur. Die eigenständige Diagnose sperrt Room (DiagnosticBootstrap 31–35, ADR-038 29–31).
+- C. release/current-smoke/scenario.json 424–434, 1049–1062 enthält einen Archiveintrag. CurrentUpgradeSmokeRoomTest 42–82, 112–139 und UpgradePersistenceProbe 118–127, 237–297 prüfen ihn einschließlich Payload bei Room-Wiederöffnung bzw. signiertem Upgrade. Entferntes Logging, falsche Gruppierung oder Ausgabe der Nutzdaten blieben in diesen Tests unbemerkt. Ein Mehrgruppenfall mit Logprüfung im vorhandenen Robolectric-Test könnte das ohne weiteren Gerätelauf erkennen.
+
 ### S1 · Datenbank öffnen
 
 - A. DatabaseFactory 12–21 ist final und zustandslos. AppContainer 86–99, 161 reicht die Instanz durch zwei Konstruktoren für einen Aufruf. Statisches create spart Objekt und Parameter. Gemeinsamen builder mit Diagnosesperre, Migrationen und Testdateien erhalten.
@@ -1239,8 +1281,8 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 ### S4 · Timer nach Upgrade 38 → 39
 
 - A. TimerBootMigration 11–14 ergänzt bootCount ohne Tabellenkopie. NULL bewahrt die unbekannte Boot-Zuordnung (TimerSessionEntity 26). Keine Änderung nötig.
-- B. Seit 7528b608 gilt die Neuberechnung nur für laufende Altzeilen (TimerSession 54–61). „until first recovery“ in Zeile 7 für pausierte und fertige Zeilen einschränken.
-- C. CurrentUpgradeSmokeRoomTest 812–859 prüft 36–38, NULL, Neuberechnung und Pause. Der zweite Durchlauf kann trotz erneutem INSERT grün bleiben. TimerManager 116–134 fängt den Triggerfehler ab und behält den alten Snapshot. Fehler beim zweiten reconcile im Testlogger erfassen und ausschließen.
+- B. Seit 7528b608 erhalten nur laufende Altzeilen mit positiver Restzeit eine Boot-ID. Abgelaufene wechseln zu FINISHED und behalten NULL (TimerSession 54–61, 76–87). „until first recovery“ in Zeile 7 für pausierte und fertige Zeilen einschränken.
+- C. CurrentUpgradeSmokeRoomTest 812–859 prüft 36–38, NULL, Neuberechnung und Pause. Der zweite Durchlauf kann trotz erneutem INSERT grün bleiben. TimerManager 116–134 fängt den Triggerfehler ab und behält den alten Snapshot. „Timer reconstruction failed“ beim zweiten reconcile im Testlogger erfassen und ausschließen.
 
 ### S5 · Transaktionen und Timerfolgen
 
@@ -1250,8 +1292,8 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 
 ### S6 · Upgradeprüfung mit Room
 
-- A. CurrentUpgradeSmokeRoomTest 221–245 und 328–354 pflegt Buchungsspalten und COALESCE-Join doppelt. Eine testinterne Projektion spart Doppelpflege und bleibt unabhängig von RewardLedgerMigration 23–32. Testzeilen 559–561, 684–692, 821 per ID statt Arrayposition wählen, damit Umsortieren die Fälle erhält.
-- B. 90060001 bündelt Szenarien (upgrade_scenario.py 27–65, app/build.gradle.kts 203–216, releasing.md 217–234). Zeile 833 fixiert 39 erneut trotz DatabaseContract.VERSION in 80. Den Umfang der Rollbackprüfung 484–543 auf Buchungstabellen, Belege, Zuordnungen, Kontostand und Wiederholung eingrenzen, ein Vergleich des gesamten Schemas fehlt.
+- A. CurrentUpgradeSmokeRoomTest 221–245 und 328–354 pflegt Buchungsspalten und COALESCE-Join doppelt. Eine testinterne Projektion spart Doppelpflege und bleibt unabhängig von RewardLedgerMigration 23–32. Testzeilen 559–578, 684–692, 821 per ID statt Arrayposition wählen, damit Umsortieren die Fälle erhält.
+- B. 90060001 bündelt Szenarien (upgrade_scenario.py 27–65, app/build.gradle.kts 203–216, releasing.md 217–234). Zeile 833 fixiert 39 erneut trotz DatabaseContract.VERSION in 80. Testnamen mit RestoresEntireSourceSchema (484–543) präzisieren. Geprüft werden Buchungsstruktur, Belege, Zuordnungen, stats, combo_progress und Wiederanlauf.
 - C. 144–482 schützt auch inkonsistente Historie und Löschfolgen, 547–779 Ausnahmen, Undo und Transfer, 812–859 siehe S4. Am Folgetag überspringt continue (98–106) die Prüfungen 112–138. Positive XP und danach null schließen zusätzliche Buchungen beim Wiederholen nicht aus. Im vorhandenen Aufbau Buchungen vor und nach dem zweiten Abschluss vergleichen (vgl. UpgradePersistenceProbe 135–175).
 
 ### S7 · Schema 36
@@ -1282,4 +1324,4 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 
 - A. TimerSessionDao 44–46 ordnet gültige IDs, RoomTransactionRunner 93–96 entfernt sie nur aus einer Map. Ohne ORDER BY ts.id entfiele hier eine Ordnungsanforderung. Gemeinsames LIVE_OWNER für alle vier Prüfungen 18–46 erhalten.
 - B. Die Kaskade (TimerSessionEntity 9–13) greift nur bei Löschung. Für geschlossene Schritte liefert der DAO 31–39 seit 1274834a auch ungültige Zeilen zum Alarmstorno nach Commit. Kommentar und architecture-map.md 62–65 passen.
-- C. TaskWritePathTest 516–553 löscht zwei Aufgaben. Bei 999 erfassten Timer-IDs erkennt RoomTrace.bindCounts (72–73) mit [999, 2] für SELECT ts.id die verlorene Bindungsreserve für skippedOn (S5 45–46, DAO 20–21, 44–46).
+- C. TaskWritePathTest 516–553 löscht zwei Aufgaben. Im bestehenden Aufbau 999 verschiedene Timerzeilen per SQL anlegen und trackExecution in einer Transaktion ausführen. Für SELECT ts.id mit RoomTrace.bindCounts (72–73) die Bindungszahlen [999, 2] erwarten (998 + 1 und 1 + 1). Das erkennt eine verlorene Bindungsreserve für skippedOn (S5 45–46, DAO 20–21, 44–46).
