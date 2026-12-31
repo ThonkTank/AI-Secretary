@@ -297,7 +297,7 @@ P = main/J/data/preferences, O = main/K/data/observable, Q = test/K/data/observa
 - S7 (1) `E/36.json`. Generierter Ausgangsstand mit reward_assignments → Testaufbau. S2, S6.
 - S8 (1) `E/37.json`. Generierter Stand mit effectiveOccurrenceId → Testaufbau. S2/S3, S6.
 - S9 (1) `E/38.json`. Generierter Stand mit gleicher Tabellenstruktur und Identität wie 37 → Testaufbau. S3/S4, S6.
-- S10 (1) `E/39.json`. Generierter Stand mit timer_sessions.bootCount → Zielversion für room_schema.py und current_upgrade_smoke.py. S1/S4, indirekt S6.
+- S10 (1) `E/39.json`. Generierter Stand mit timer_sessions.bootCount → Zielversion für room_schema.py und current_upgrade_smoke.py. S1/S4, indirekt S6. CI16 liest S7–S10, AA13 führt den aktuellen Export aus.
 - S11 (2) `L/TimerSession{Dao,Entity}`. Sitzung, Schritt oder Eigentümer → gespeicherte Fristen und Gültigkeit gegen Ausführungszustand. Z3, S4/S5.
 - S12 (4) `L/Agent{Dao,MessageEntity,ProposalEntity} U/AgentPersistenceRobolectricTest`. Nachricht, optionaler Vorschlag und erwarteter Entwurf → sequenzierte Historie und bedingter Statuswechsel. RoomAgentConversationStore, SecretaryConversation, S5.
 - S13 (5) `P/{DisplayPreferences,FocusStepLimit,UiPreferences,UiThemeMode} U/FocusStepLimitPreferencesTest`. Anzeige, Pause, Combo, Kalender → forest_ui, Standardwerte und Abonnements. OptionsViewModel, ComboPolicySource, S15.
@@ -1260,6 +1260,108 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - B. implementation/orphan-flow-recovery.md 3–13 und produktziele.md 62 bestätigen Bericht und Datenerhalt. Mit 2eb24974 entfielen createArchive, recover und encode des Vorgängers bc962bde, der Bericht blieb. Der historische Klassenname suggeriert noch eine Reparatur. Die eigenständige Diagnose sperrt Room (DiagnosticBootstrap 31–35, ADR-038 29–31).
 - C. release/current-smoke/scenario.json 424–434, 1049–1062 enthält einen Archiveintrag. CurrentUpgradeSmokeRoomTest 42–82, 112–139 und UpgradePersistenceProbe 118–127, 237–297 prüfen ihn einschließlich Payload bei Room-Wiederöffnung bzw. signiertem Upgrade. Entferntes Logging, falsche Gruppierung oder Ausgabe der Nutzdaten blieben in diesen Tests unbemerkt. Ein Mehrgruppenfall mit Logprüfung im vorhandenen Robolectric-Test könnte das ohne weiteren Gerätelauf erkennen.
 
+### S1 · Datenbank öffnen
+
+- A. DatabaseFactory 12–21 ist final und zustandslos. AppContainer 86–99, 161 reicht die Instanz durch zwei Konstruktoren für einen Aufruf. Statisches create spart Objekt und Parameter (weiterer Aufruf in DiagnosticFixtures 96). Gemeinsamen builder mit Diagnosesperre, Migrationen und Testdateien erhalten.
+- B. DatabaseContract 3–5 liefert nur die Zielversion für AppDatabase 54–55. Den Kommentar zur Upgradegrenze auf upgrade-baseline.json 2–6 und DatabaseFactory 22–23 verweisen lassen (2eb24974, releasing.md 209–226). Das trennt die Zuständigkeiten beim Versionswechsel.
+- C. CurrentUpgradeSmokeRoomTest 74–83, 112–138 prüft das Archiv, erkennt aber keinen fehlenden onOpen-Bericht (DatabaseFactory 24–28). G7 im selben Aufbau prüfen. Bei pass 1 die seit Wiederöffnung hinzugekommenen ShadowLog-Einträge für MigrationRecovery isolieren (Seed scenario.json 424–433, erwartete Zeile 1049–1060). Für den unveränderten Seed genau eine neue Meldung „Committed recovery: schema=24 table=flow_run_steps archivedRows=1“ ohne Nutzdaten erwarten.
+
+### S2 · Buchungszuordnung 36 → 37
+
+- A. RewardLedgerMigration 23–33 nutzt dieselbe Quelle für Kopie und zwei EXCEPT-Vergleiche. Trotz dreifachem Join beibehalten. Zeilenzahlen allein übersehen vertauschte Werte.
+- B. Seit 4be59995 unterscheiden sich Herkunft und löschwirksamer Besitzer (13–22, 34–41, RewardBookingEntity 11–26). ADR-010 45–66 erklärt auch getrennte Altstornos und fehlende Originale. Keine weitere Dokumentation nötig.
+- C. CurrentUpgradeSmokeRoomTest 144–200, 230–293 prüft Kopie, Altfehler und Löschfolgen. 504–532 erzwingt den Abbruch erst nach dem Umbau. Für Zeile 33 in einer isolierten 36er Testkopie nach gültiger Befüllung die FK-Erzwingung außerhalb der Transaktion abschalten (884–888, 36.json 981). Eine Zuordnung auf ein fehlendes Vorkommen setzen. Migration direkt in einer Testtransaktion ausführen und „Reward ledger foreign key violation“ sowie beide Quelltabellen vor Rollback prüfen. Sonst kann das INSERT zuerst scheitern oder der Rollback einen verfrühten Tabellenwechsel verdecken.
+
+### S3 · Schrittpositionen 37 → 38
+
+- A. StepPositionMigration 33–57 sammelt Änderungen vor dem Schreiben und nutzt StepPositionCompaction 12–21. Pro Tabelle ein vorbereitetes UPDATE mit neu gebundenen Werten ersetzt wiederholte execSQL-Aufrufe und spart Argumentarrays. Effekt des Statement-Caches und Laufzeitgewinn unbekannt.
+- B. dcfd2d2e, ADR-040 115–116 und today-placement-actions.md 35–44 erklären Datenreparatur und späteres Undo. S8/S9 unterscheiden sich nur in der Version. Keine weitere Dokumentation nötig.
+- C. CurrentUpgradeSmokeRoomTest 547–635 prüft beide Startversionen, Ausschlüsse und Wiederöffnung. Der positive Normalfall nutzt SCHEDULED (scenario.json 187–194). Eine offene CONDITION-Gruppe mit Positionen 2, 4 → 0, 1 im selben Aufbau erkennt den Verlust des zweiten zulässigen Typs in StepPositionMigration 26.
+
+### S4 · Timer nach Upgrade 38 → 39
+
+- A. TimerBootMigration 11–14 ergänzt bootCount ohne Tabellenkopie. NULL bewahrt die unbekannte Boot-Zuordnung (TimerSessionEntity 26). Keine Änderung nötig.
+- B. Seit 7528b608 erhalten nur laufende Altzeilen mit positiver Restzeit eine Boot-ID. Abgelaufene wechseln zu FINISHED und behalten NULL (TimerSession 54–61, 76–87). „until first recovery“ in Zeile 7 für pausierte und fertige Zeilen einschränken.
+- C. CurrentUpgradeSmokeRoomTest 812–859 prüft 36–38, NULL, Neuberechnung und Pause. Der zweite Durchlauf kann trotz erneutem INSERT grün bleiben. TimerManager 116–134 fängt den Triggerfehler ab und behält den alten Snapshot. „Timer reconstruction failed“ beim zweiten reconcile im Testlogger erfassen und ausschließen.
+
+### S5 · Transaktionen und Timerfolgen
+
+- A. RoomTransactionRunner 93–100 kopiert nach der Gültigkeitsabfrage die übrigen Schlüssel erneut, um einzelne Einträge zu entfernen. Iterator mit remove spart die zweite Liste. Nie veröffentlichte Neuerstellungen weiterhin herausfiltern.
+- B. bdb5c800 und 509d5d53 erklären die getrennten Mengen (24–31, 67–73). Nur vorbestehende Verluste stornieren und überlebende Starts nach dem äußeren Commit übernehmen (108–110, TimerManager 188–206). architecture-map.md 85–86 passt.
+- C. TodayActionIntegrationRobolectricTest 495–525 prüft äußeren Abbruch und Abschluss im selben Commit. Ein innen ausgelöster, außen gefangener Fehler prüft zusätzlich 76–83, 91–92. Äußeren Abbruch, unveränderte DB und leere Timerwarteschlange erwarten.
+
+### S6 · Upgradeprüfung mit Room
+
+- A. CurrentUpgradeSmokeRoomTest 221–245 und 328–354 pflegt Buchungsspalten und COALESCE-Join doppelt. Eine testinterne Projektion spart Doppelpflege und bleibt unabhängig von RewardLedgerMigration 23–32. Testzeilen 559–578, 684–692, 821 per ID statt Arrayposition wählen, damit Umsortieren die Fälle erhält.
+- B. 90060001 bündelt Szenarien (upgrade_scenario.py 27–65, app/build.gradle.kts 203–216, releasing.md 217–234). Zeile 833 fixiert 39 erneut trotz DatabaseContract.VERSION in 80. Testnamen mit RestoresEntireSourceSchema (484–543) präzisieren. Geprüft werden Buchungsstruktur, Belege, Zuordnungen, stats, combo_progress und Wiederanlauf.
+- C. 144–482 schützt auch inkonsistente Historie und Löschfolgen, 547–779 Ausnahmen, Undo und Transfer, 812–859 siehe S4. Am Folgetag überspringt continue (98–106) die Prüfungen 112–138. Positive XP und danach 0 XP schließen zusätzliche Buchungen beim Wiederholen nicht aus. Im vorhandenen Aufbau Buchungen vor und nach dem zweiten Abschluss vergleichen (vgl. UpgradePersistenceProbe 135–175).
+
+### S7 · Schema 36
+
+- A. 36.json 828–1037 trennt reward_assignments und Herkunft mit Löschkaskade. Den historischen Export mit 31 Tabellen unverändert als unabhängige Eingabe erhalten.
+- B. Textgleich mit 7a677c7e, Untergrenze laut upgrade-baseline.json 2–6. Direkter Leser aller vier Exporte auch CI16 (test_current_upgrade_smoke.py 271–303).
+- C. S6 144–201, 484–544 prüft Übertrag, Löschung und Rollback. Die reine SQLite-Befüllung in CI16 prüft diese Migration nicht.
+
+### S8 · Schema 37
+
+- A. 37.json 828–978 ersetzt die Zuordnung durch effectiveOccurrenceId mit Index und Löschkaskade, behält die Herkunft. 30 Tabellen. Ableiten aus 36 würde den Test an S2 koppeln.
+- B. Textgleich mit 4be59995, passt zu RewardLedgerMigration 16–40. Keine zusätzliche Beschreibung neben S2 nötig.
+- C. S6 547–635 prüft die Positionsreparatur ab 36 und 37. Die Callback-Version kommt aus dem Parameter (45–83, 879–903). Ein Vergleich mit database.version im JSON würde vertauschte Versionsfelder 37/38 erkennen.
+
+### S9 · Schema 38
+
+- A. In 38.json unterscheidet sich gegenüber 37 nur Zeile 4. Gleicher Hash, gleiches Setup. Beide Eingaben erhalten, da die Version über den Aufruf von S3 entscheidet.
+- B. Textgleich mit dcfd2d2e. upgrade_scenario.py 30–53 erzeugt Lücken nur für 36/37. Das erklärt die Trennung bereits.
+- C. Ab 38 läuft nur S4 (S6 812–859). Der gleiche Strukturhash erkennt keine erneut ausgeführte Datenreparatur. Die Versionsprüfung aus S8 deckt nur die Zuordnung der Eingabe ab. In einer separaten 38er Probe offene reguläre Schritte mit Positionen 2 und 4 nach S4 unverändert erwarten.
+
+### S10 · Schema 39
+
+- A. Einzige fachliche Ergänzung gegenüber 38 ist timer_sessions.bootCount als optionales INTEGER (39.json 1121–1194). Generierten Export als Vergleichsstand erhalten.
+- B. Textgleich mit 7528b608, passt zu TimerSessionEntity 26 und releasing.md 209–234. Keine zweite Feldliste nötig.
+- C. S6 45–83 erzeugt 39 direkt mit Room. CI16 prüft Tabellen, Befüllung und Fremdschlüssel ohne Index- und Setup-SQL. room_schema.py 8–24 prüft Format und Nummer des höchsten Exports. AA13 führt auch Index- und Setup-SQL aus (DiagnosticFixtures 35–62, app/build.gradle.kts 185, CI12 run-diagnostic-lifecycle.py 238–248). Das erkennt nicht ausführbares SQL. Der Vorher-Nachher-Vergleich (105–107, 201–203) hat keine unabhängige Referenz für eine ausführbare, aber falsche Indexdefinition.
+
+### S11 · Gültigkeit gespeicherter Timer
+
+- A. TimerSessionDao 44–46 ordnet gültige IDs, RoomTransactionRunner 93–96 entfernt sie nur aus einer Map. Ohne ORDER BY ts.id entfiele hier eine Ordnungsanforderung. Gemeinsames LIVE_OWNER für alle vier Prüfungen 18–46 erhalten.
+- B. Die Kaskade (TimerSessionEntity 9–13) greift nur bei Löschung. Für geschlossene Schritte liefert der DAO 31–39 seit 1274834a auch ungültige Zeilen zum Alarmstorno nach Commit. Kommentar und architecture-map.md 62–65 passen.
+- C. TaskWritePathTest 516–553 löscht zwei Aufgaben. Im bestehenden Aufbau 999 Timer mit verschiedenen IDs für denselben offenen Schritt per SQL anlegen und trackExecution(Owner.STEP, stepId) in einer Transaktion ausführen. Für SELECT ts.id mit RoomTrace.bindCounts (72–73) die Bindungszahlen [999, 2] erwarten (998 + 1 und 1 + 1). Das erkennt eine verlorene Bindungsreserve für skippedOn (S5 45–46, DAO 20–21, 44–46).
+
+### S12 · Gesprächsspeicher
+
+- A. Der eindeutige Sequenzindex (AgentMessageEntity 9) passt zu AgentDao 16–26. Der Quellenindex (AgentProposalEntity 9) hilft bei der Suche nach dem ersten offenen Vorschlag nach Zeit und ID nicht (AgentDao 31–35). Ein Index über Status, Zeit und ID könnte die Suche verkürzen. Nutzen gegenüber Schemawechsel und Schreibkosten unbelegt.
+- B. „immutable proposal“ (AgentProposalEntity 8, 2a737160) beschreibt nur den gelesenen Stand. Seit d5398278 ersetzt AgentDao 49–50 offene Entwürfe unter derselben ID (SecretaryConversation 234–239, assistant.md 11). Kommentar präzisieren.
+- C. AgentPersistenceRobolectricTest 26–62 prüft Status und verspätete Antwort im RAM. Wiederöffnen deckt SecretaryViewModelRobolectricTest 494–529, 542–565 ab. Im ersten Test nach einem Entwurfswechsel den alten Stand erneut anbieten und nach Abschluss sowohl erneut entscheiden als auch replaceDraft mit dem aktuellen Inhalt versuchen. Je null geänderte Zeilen und unveränderter Inhalt, Status und Zeitpunkt prüfen die SQL-Sperren ohne weitere DB.
+
+### S13 · Einstellungen
+
+- A. UiPreferences 110–126, 150–162 verwendet je Abo einen eigenen Listener mit Startwert und idempotenter Abmeldung. Gemeinsamer Ablauf spart doppelte Abmeldelogik. Getrennte Schlüsselfilter erhalten.
+- B. Seit b3fa628a speichert UiPreferences 84–107 die drei Werte aus ADR-024 30–38, 47–48 und liefert sie der Fachlogik (AppContainer 101–107). Der Name FocusStepLimitPreferencesTest verdeckt die Kombo- und Kalenderfälle (49–65, 94–107).
+- C. Robolectric schützt Fokus-Fallback, Kombo aus neuer Instanz und Abmeldung (41–107), DependencyBoundaryRobolectricTest 61–67 den Theme-Fehler. UpgradePersistenceProbe 79–82, 299–303 prüft in forest_ui nur Theme und Kalender. Umbenannte Kombo-Schlüssel könnten trotz grünem Schreib-/Lesetest alte Werte verlieren.
+
+### S14 · Datenbankänderungen
+
+- A. DatabaseInvalidationSource 8–38 meldet Änderungen an 22 von 30 Tabellen des Schemas 39 ohne Nachladen. Erst PresentationInvalidationSource 214–232 trennt Ziele. Unabhängige Änderungen erhalten, sonst kann stats ein tasks-Signal verdecken.
+- B. a18efba2 entfernte dafür conflate. Kommentar 8–9 und architecture-map.md 97–99 passen. Die Auswahl schließt etwa Timer und Chat aus.
+- C. DatabaseInvalidationSourceTest 31–65, 73–115, 122–214 prüft Startmenge, Commit, Rollback, unveränderten Abschluss und Transfer mit In-Memory-Room und direkten Executoren. Die identische Zweitliste entdeckt Abweichungen, keine beidseits fehlende Tabelle. Schnelle Folgen bei langsamem Leser bleiben hier ungeprüft. PresentationInvalidationSourceTest 88–101 speist Änderungen selbst ein.
+
+### S15 · Kalender, Uhr und Einstellungsänderungen
+
+- A. CalendarInvalidationSource 19–29 und ClockInvalidationSource 35–47, 105–119 bündeln Impulse bzw. Zeit aus einem Moment. PreferenceInvalidationSource 17–21 vergleicht nur drei von vier Feldern (DisplayPreferences 7–10). Reine Komboänderungen gehen im Signalweg verloren. Ein vollständiger Wertvergleich würde sie erkennen. ComboPolicy 4–24 hat keine Wertgleichheit.
+- B. 3718e38c ergänzte den Vergleich um die Pause. b3fa628a erweiterte Snapshot und Listener (UiPreferences 79–82, 110–120), ließ den Vergleich unverändert. ADR-023 17–24 beschreibt den gemeinsamen Rückweg nur allgemein.
+- C. EnvironmentInvalidationSourcesTest 50–78, 107–210 schützt Abmeldung, Berechtigungssignal, Tageswechsel, doppelte Stunde und Ticker. 81–105 und OptionsViewModelTest 107–126 lassen reine Komboänderung und Folgeklick aus. OptionsView 268–304 bindet die ganze Regel, OptionsViewModel 145–146 schreibt sie. Bis die Ansicht neu eingelesene Einstellungen bindet, können Gewinn und danach Verfall im Speicher aus (+2, −1) über (+3, −1) zu (+2, −2) führen (OptionsInvalidationRouting 17–22, OptionsViewModel 328–339). Statisches Risiko für die Kettenprüfung. Keine Verhaltensänderung ableiten.
+
+### S16 · Room-Testaufbau
+
+- A. RoomRepositoryFixture 50–57, 97–105 liest erledigte Pflichten direkt beim DAO, offene über die Testmethode RoomRewardRepository 258–261. Beide Kontrollen über RewardDao 191–192, 243–246 führen, auch den Gesamtbestand (XpComboRobolectricTest 123–128). So entfällt ein Testzugang im Produktivcode.
+- B. 73570852 beseitigte den Testpfad ohne Ablaufsteuerung. teststrategie.md 51–79 trennt App-Befehle und unabhängige Kontrolle. AssistantRoomFixture 11–27 öffnet dem Nachbarpaket die interne Verdrahtung (AssistantPromptTest 35–42, 232–257). Keine zweite Befehlslogik.
+- C. CompletionRoomTest 277–295 schützt Rollback, GraphFlowRuntimePersistenceTest 483–507 einmalige XP nach Neuverdrahtung. ExecutionDatabase 22–27 und AssistantRoomFixture 23–24 setzen keine Satzpause (ApplicationUseCaseComposition 64–72, 128–130). TaskWritePathTest 48–60, 839–888 prüft mit Timer. Eigener Aufbau hier begründet.
+
+### S17 · SQL-Aufzeichnung
+
+- A. RoomTrace 58–69 baut für readSql() nach dem Snapshot zwei Ergebnislisten. Filtern und Abbilden im selben Stream spart die Zwischenliste. AgentTaskIntegrationRobolectricTest 79–82, 307–308 wertet dieselbe Messung fünfmal aus. Eine SQL-Liste reicht.
+- B. teststrategie.md 81–95 trennt Versuch und Commit seit b12448eb. 117944e1 erklärt den veralteten Präfix nach Aliaswechsel. RoomTrace 17–22 unterscheidet beide Abfragen über die DAO-Texte (CatalogDao 73–76, FlowOfferDao 25–34). Keine Änderung nötig.
+- C. RoomTraceTest 38–50 schützt Nullwerte und Reihenfolge. bindings() 76–77 liefert auch bei einer Abfrage ohne Parameter eine leere Liste. UseCaseRobolectricTest 765–766 filtert zudem auf den Präfix mit WHERE stepId IN. Ein separater Vollscan auf repetition_results fällt bereits durch diesen Filter. In denselben reads() jeden separaten Zugriff ausschließen, die Unterabfrage des LEFT JOIN in ExecutionStepDao 32–46 zulassen. Kein neuer Room-Aufbau.
+
 ### H1 · Chatoberfläche
 
 - A. SecretaryComposeHostView 123, 131–133 wiederholt den Retry-Knopf samt ID in Vorschau und Verlauf. Gemeinsame Darstellung bei getrennter Platzierung spart Doppelpflege. Die Eingabelänge wird in 175–187 vor trim geprüft, in SecretaryConversation 123–130 danach. Den Unterschied erhalten, Zählzeitpunkt in assistant.md 5 offen.
@@ -1268,12 +1370,12 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 
 ### H2 · Gesprächssteuerung
 
-- A. SecretaryConversation 379–396 baut je Seite oder Nachricht den sichtbaren Verlauf neu auf. SecretaryScreenState 62–79 kopiert ihn nochmals. Eine gemeinsam genutzte unveränderliche Momentaufnahme spart die zweite lineare Kopie. Seitengrenzen erhalten.
-- B. architecture-map.md 58, 181 verlinkt für die gemeinsame Transaktion AgentTaskIntegrationRobolectricTest 181–266 zu Fachauftrag und Quittung. Den Rollback bei gescheitertem Gesprächsstatus belegt SecretaryViewModelRobolectricTest 351–366. Ein direkter Verweis erspart Suche. #548 erklärt Prozessbesitz, #660 Textantworten.
-- C. Derselbe ViewModel-Test 129–148, 275–349, 568–618, 693–711, 760–770 schützt Hostwechsel, Revision, Abbruch, SQL und Index. Auch 10.000 Einträge und 248 weitere Seitenschritte erkennen keine zusätzlichen Listenkopien im Speicher.
+- A. SecretaryConversation 379–396 baut je Seite oder Nachricht den sichtbaren Verlauf neu auf. SecretaryScreenState 62–79 kopiert ihn nochmals. Eine gemeinsam genutzte unveränderliche Momentaufnahme spart die zweite lineare Kopie. Bei Verkleinerung die letzten 40 vom alten Speicher lösen, damit subList keinen ganzen Verlauf festhält (74–85, 394–395).
+- B. Zur gemeinsamen Transaktion in architecture-map.md 58 siehe U4 B. Die getrennten Einstiege 181–182 stimmen. #548 erklärt Prozessbesitz, #660 Textantworten.
+- C. SecretaryViewModelRobolectricTest 129–148, 275–349, 568–618, 693–711, 760–770 schützt Hostwechsel, Revision, Abbruch, SQL und Index. messageQueries filtert nur SELECT * FROM agent_messages. Trotz 248 Seitenschritten bliebe ein zusätzlicher Zugriff auf agent_proposals beim Nachladen unentdeckt. Vor assertReads und trace.clear beim ersten Nachladen (575–577) ausschließen.
 
 ### H3 · Gesprächsspeicher anbinden
 
 - A. AgentConversationStore 47 liefert für replaceDraft standardmäßig false (Testadapter in SecretaryViewModelRobolectricTest 773–816). RoomAgentConversationStore 78–80 und AgentDao 49–50 melden so auch echte Konflikte. Eine Pflichtmethode macht fehlende Umsetzung beim Kompilieren sichtbar.
 - B. AgentProposalEntity 8 siehe S12. Seit #612 kann sich bei unveränderter ID der offene Entwurf ändern (assistant.md 9–11). Eine Korrektur am gemeinsamen Beleg reicht.
-- C. AgentPersistenceRobolectricTest 50–63 verhindert zweite Antwort. Der ViewModel-Test 325–344 prüft erfolgreiche Ersetzung und veraltete Revision vor SQL. Den SQL-Fall mit falschem altem Inhalt bei gleichem PENDING in S12 prüfen.
+- C. AgentPersistenceRobolectricTest 50–63 verhindert zweite Antwort. Der ViewModel-Test 325–344 prüft erfolgreiche Ersetzung und veraltete Bestätigung nach SELECT, vor dem Schreiben (SecretaryConversation 261–268). Den SQL-Fall mit falschem altem Inhalt bei gleichem PENDING in S12 prüfen.
