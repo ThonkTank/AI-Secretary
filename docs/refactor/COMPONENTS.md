@@ -1325,3 +1325,33 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. TimerSessionDao 44–46 ordnet gültige IDs, RoomTransactionRunner 93–96 entfernt sie nur aus einer Map. Ohne ORDER BY ts.id entfiele hier eine Ordnungsanforderung. Gemeinsames LIVE_OWNER für alle vier Prüfungen 18–46 erhalten.
 - B. Die Kaskade (TimerSessionEntity 9–13) greift nur bei Löschung. Für geschlossene Schritte liefert der DAO 31–39 seit 1274834a auch ungültige Zeilen zum Alarmstorno nach Commit. Kommentar und architecture-map.md 62–65 passen.
 - C. TaskWritePathTest 516–553 löscht zwei Aufgaben. Im bestehenden Aufbau 999 verschiedene Timerzeilen per SQL anlegen und trackExecution in einer Transaktion ausführen. Für SELECT ts.id mit RoomTrace.bindCounts (72–73) die Bindungszahlen [999, 2] erwarten (998 + 1 und 1 + 1). Das erkennt eine verlorene Bindungsreserve für skippedOn (S5 45–46, DAO 20–21, 44–46).
+
+### S12 · Gesprächsspeicher
+
+- A. Der eindeutige Sequenzindex (AgentMessageEntity 9) passt zu AgentDao 16–26. Der Quellenindex (AgentProposalEntity 9) hilft bei der Suche nach dem ersten offenen Vorschlag nach Zeit und ID nicht (AgentDao 31–35). Ein Index über Status, Zeit und ID könnte die Suche verkürzen. Nutzen gegenüber Schemawechsel und Schreibkosten unbelegt.
+- B. „immutable proposal“ (AgentProposalEntity 8, 2a737160) beschreibt nur den gelesenen Stand. Seit d5398278 ersetzt AgentDao 49–50 offene Entwürfe unter derselben ID (SecretaryConversation 234–239, assistant.md 11). Kommentar präzisieren.
+- C. AgentPersistenceRobolectricTest 26–62 prüft Status und verspätete Antwort im RAM. Wiederöffnen deckt SecretaryViewModelRobolectricTest 494–529, 542–565 ab. Im ersten Test nach einem Entwurfswechsel den alten Stand erneut anbieten und nach Abschluss erneut entscheiden. Je null geänderte Zeilen und unveränderter Inhalt, Status und Zeitpunkt prüfen die SQL-Sperren ohne weitere DB.
+
+### S13 · Einstellungen
+
+- A. UiPreferences 110–126, 150–162 registriert zweimal, liefert den Startwert und schließt einmalig. Gemeinsamer Ablauf spart doppelte Abmeldelogik. Getrennte Schlüsselfilter erhalten.
+- B. Seit b3fa628a speichert UiPreferences 84–107 die drei Werte aus ADR-024 30–38, 47–48 und liefert sie der Fachlogik (AppContainer 101–107). Der Name FocusStepLimitPreferencesTest verdeckt die Kombo- und Kalenderfälle (49–65, 94–107).
+- C. Robolectric schützt Fokus-Fallback, Kombo aus neuer Instanz und Abmeldung (41–107), DependencyBoundaryRobolectricTest 61–67 den Theme-Fehler. UpgradePersistenceProbe 79–82, 299–303 prüft in forest_ui nur Theme und Kalender. Umbenannte Kombo-Schlüssel könnten trotz grünem Schreib-/Lesetest alte Werte verlieren.
+
+### S14 · Datenbankänderungen
+
+- A. DatabaseInvalidationSource 8–38 meldet Änderungen an 22 von 30 Tabellen des Schemas 39 ohne Nachladen. Erst PresentationInvalidationSource 214–232 trennt Ziele. Unabhängige Änderungen erhalten, sonst kann stats ein tasks-Signal verdecken.
+- B. a18efba2 entfernte dafür conflate. Kommentar 8–9 und architecture-map.md 97–99 passen. Die Auswahl schließt etwa Timer und Chat aus.
+- C. DatabaseInvalidationSourceTest 31–65, 73–115, 122–214 prüft Startmenge, Commit, Rollback, unveränderten Abschluss und Transfer mit In-Memory-Room und direkten Executoren. Die identische Zweitliste entdeckt Abweichungen, keine beidseits fehlende Tabelle. Schnelle Folgen bei langsamem Leser bleiben hier ungeprüft. PresentationInvalidationSourceTest 88–101 speist Änderungen selbst ein.
+
+### S15 · Kalender, Uhr und Einstellungsänderungen
+
+- A. CalendarInvalidationSource 19–29 und ClockInvalidationSource 35–47, 105–119 bündeln Impulse bzw. Zeit aus einem Moment. PreferenceInvalidationSource 17–21 vergleicht nur drei von vier Feldern (DisplayPreferences 7–10). Reine Komboänderungen gehen im Signalweg verloren. Ein vollständiger Wertvergleich würde sie erkennen. ComboPolicy 4–24 hat keine Wertgleichheit.
+- B. 3718e38c ergänzte den Vergleich um die Pause. b3fa628a erweiterte Snapshot und Listener (UiPreferences 79–82, 110–120), ließ den Vergleich unverändert. ADR-023 17–24 beschreibt den gemeinsamen Rückweg nur allgemein.
+- C. EnvironmentInvalidationSourcesTest 50–78, 107–210 schützt Abmeldung, Berechtigungssignal, Tageswechsel, doppelte Stunde und Ticker. 81–105 und OptionsViewModelTest 107–126 lassen reine Komboänderung und Folgeklick aus. OptionsView 268–304 bindet die ganze Regel, OptionsViewModel 145–146 schreibt sie. Ohne erneutes Binden können Gewinn und danach Verfall aus (+2, −1) über (+3, −1) zu (+2, −2) führen (OptionsInvalidationRouting 17–22, OptionsViewModel 328–339). Statisches Risiko für die Kettenprüfung. Keine Verhaltensänderung ableiten.
+
+### S16 · Room-Testaufbau
+
+- A. RoomRepositoryFixture 50–57, 97–105 liest erledigte Pflichten direkt beim DAO, offene über die Testmethode RoomRewardRepository 258–261. Beide Kontrollen über RewardDao 191–192, 243–246 führen, auch den Gesamtbestand (XpComboRobolectricTest 123–128). So entfällt ein Testzugang im Produktivcode.
+- B. 73570852 beseitigte den Testpfad ohne Ablaufsteuerung. teststrategie.md 51–79 trennt App-Befehle und unabhängige Kontrolle. AssistantRoomFixture 11–27 öffnet dem Nachbarpaket die interne Verdrahtung (AssistantPromptTest 35–42, 232–257). Keine zweite Befehlslogik.
+- C. CompletionRoomTest 277–295 schützt Rollback, GraphFlowRuntimePersistenceTest 483–507 einmalige XP nach Neuverdrahtung. ExecutionDatabase 22–27 und AssistantRoomFixture 23–24 setzen keine Satzpause (ApplicationUseCaseComposition 64–72, 128–130). TaskWritePathTest 48–60, 839–888 prüft mit Timer. Eigener Aufbau hier begründet.
