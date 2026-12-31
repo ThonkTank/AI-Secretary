@@ -170,12 +170,12 @@ Unter core-domain/src gilt M = main/J, T = test/J, F = testFixtures/J und d = do
 - D1 (1) `core-domain/build.gradle.kts`. Java 17, JUnit 4 und Fixtures → Bibliothek und Tests für app, API für today-core.
 - D2 (7) `M/{Clock,MomentSource,ZoneIdProvider,SystemClock,SystemMomentSource,SystemZoneIdProvider}`, `F/testing/MidnightClock`. Systemzeit und Zone → lokaler Tag, Uhrzeit bzw. EpochMillis für U1/U21 und Tageswechseltests.
 - D3 (1) `M/d/transaction/TransactionRunner`. Operation und IDs → atomarer Rückgabewert und Erfassung betroffener Ausführungen für RoomTransactionRunner und Timer.
-- D4 (3) `M/ScheduleCalculator`, `T/ScheduleCalculatorTest`, `T/d/usecase/DuePlanningTest`. Kalender, Anker und Grenzen → Fälligkeiten und zulässige Schritte für U3/U8/U9.
+- D4 (3) `M/ScheduleCalculator`, `T/ScheduleCalculatorTest`, `T/d/usecase/DuePlanningTest`. Kalender, Anker und Grenzen → Fälligkeiten und zulässige Schritte für U3/U8/U9 und E12.
 - D5 (5) `M/d/schedule/{DefinitionOrder,MoveScheduleEntry,ScheduleMoveRequest,ScheduleMoveResult}`, `T/d/schedule/MoveScheduleEntryTest`. Definition oder Ziel → Einträge und Ränge offener Ausführungen oder Ablehnung über U3/U5.
 - D6 (2) `T/DomainModelTest`, `T/d/usecase/LoadTaskCatalogTest`. Titel, Schritte, Slots und Katalogdaten → geprüfte Modellgrenzen und Sortierung bei M4/U2.
 - D7 (2) `M/d/schedule/ScheduleProjector`, `T/CompletionArchitectureTest`. Offene Ausführungen und letzte Ernte → Archivstatus und Historie bei unverändertem Planungstermin in U16. Test prüft auch Zustandswechsel und Belohnungen.
 - D8 (8) `M/d/steps/{OpenStepOrder,StepMoveRequest,StepSwapRequest,StepTransferPlan,StepTransferResult,TemplatePlacement,TransferTaskSteps}`, `T/d/steps/TransferTaskStepsTest`. Verschieben/Tauschen und offene Reihenfolgen → Vorlagen, Ausführungsschritte, Konten und Buchungszuordnungen oder Ablehnung über U6.
-- D9 (1) `M/d/steps/StepPositionCompaction`. Sortierte Positionen → zu verdichtende Indizes, bei Mehrdeutigkeit keine Änderungen. StepPositionMigration 37→38 und RoomExecutionStepRepository.
+- D9 (1) `M/d/steps/StepPositionCompaction`. Sortierte Positionen → zu verdichtende Indizes, bei Mehrdeutigkeit keine Änderungen. StepPositionMigration 37→38, RoomStepTemplateRepository und RoomExecutionStepRepository.
 - D10 (5) `M/d/today/{DayResumptions,TaskResumption,TodayMove,TodayQueue}`, `T/d/today/TodayQueueTest`. Tagesdaten, ausgeblendete Einträge, Rückkehr und Anker → vollständige und sichtbare Reihenfolge, Platzierungen und ggf. Wiedervorlage für U11–U13.
 - D11 (1) `M/d/today/TodayAgenda`. Sichtbare Aufgaben, Flow-Angebote und Schritte → Tagesliste oder Fokus mit Folgetitel und nächster Frist über U11/U12/U23.
 - D12 (4) `M/d/today/{TodayStepMoveResult,TodayStepOrder,TodayStepPositionUpdate}`, `T/d/today/TodayStepOrderTest`. Ausführung, offene Schritte und Ziel → Status, Reihenfolge und Positionsänderungen bei festen erledigten Plätzen für U13/U14.
@@ -923,3 +923,105 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. LoadGraphFlowSheets 184–205 hängt je Blatt erst Laufaktionen, dann Starts in zugesicherter Reihenfolge an (FlowRunReader 10–11, FlowSheetReader 17–18). FlowRunDao 34–37, 52 und FlowOfferDao 30, 51 ordnen bereits. Die erneute Sortierung 203–204 entfiele, wenn auch die Reihenfolge bei Gleichständen stabil bleibt.
 - B. Seit 29105e60 teilen Monitor und Dashboard die Laufübersicht (LoadFlowRuns 18–19, LoadGraphFlowSheets 32). Die kompakte Agenda liest Zeilen, die Vorschau berücksichtigt auch verdeckte Belegung ohne Reservierung (77–94, 120–129, FlowCapacity 24–28). Das entspricht architecture-map.md 99–108 und spart Graphzugriffe.
 - C. GraphFlowRuntimePersistenceTest 675–679, 1657–1683, 1788–1794 prüft Starts und Läufe getrennt mit steigenden Rängen. 1677–1682 übernimmt die Dashboard-Reihenfolge als Soll. Gegenprobe mit drei ranggleichen Starts b und a zum Zeitpunkt 2, z zum Zeitpunkt 1. In Dashboard, Agenda und Fokus trotz höherer Rangzahl zuerst die Laufaktion erwarten, dann z, a, b. Damit fallen gemeinsame Fehler bei Vorrang, Zeit und ID auf.
+
+### D1 · Modulbau
+
+- A. core-domain/build.gradle.kts 1–17 und today-core/build.gradle.kts 1–18 unterscheiden sich nur im API-Export. Für zwei kurze Dateien kein klarer Gewinn durch zusätzliche Buildlogik.
+- B. architecture-map.md 43–46 entspricht der Modultrennung seit a419524a. Seit e378243e nutzen Domain und App gemeinsame Testdaten (CompletionArchitectureTest 84, TodayStepExecutionTest 157–164, app/build.gradle.kts 255–256).
+- C. build.gradle.kts 17–51 prüft beim Test Produktionsabhängigkeiten und API. test_quality_runners.py 36, 59–75 zählt Aufrufe. verify.yml 140–149 sammelt alle Module gemeinsam. Eine fehlende Domain-XML fiele bei vorhandenen App-Ergebnissen im Upload nicht auf. Ergebnis je Modul prüfen.
+
+### D2 · Ortszeit und Fristen
+
+- A. AppContainer 112, 159–160 reicht dieselbe dynamische Zone zweimal zum Kalender. SystemClock 26–27 bestimmt damit die Ortszeit, CalendarRepository 131–143 liest die Zone erneut. Ein Wechsel dazwischen kann Tag und Abfragefenster verschiedener Zonen koppeln. Eine gemeinsame zonierte Zeit pro Cacheprüfung spart den zweiten Zugriff. Die Nachprüfung nach dem Lesen (152–153) bleibt nötig.
+- B. #587 und DatedCommands 9–12 erklären den festen Buchungstag bei laufenden Fristen (GraphFlowRuntime 57, 70). „Monotonic-enough“ in MomentSource 3 suggeriert Schutz vor Rücksprüngen, den System.currentTimeMillis() (SystemMomentSource 4) nicht bietet. Als verstellbare Systemzeit in EpochMillis benennen.
+- C. GraphFlowRuntimePersistenceTest 64–103 prüft mit MidnightClock 14 den Buchungstag. CalendarIntegrationRobolectricTest 359–386 schützt Rücksprung und Tageslängen mit fester Zone. Bei wechselnder Zone und festem Zeitpunkt nahe Mitternacht jedes abgefragte Fenster erfassen, da die Nachprüfung das erste Ergebnis verwerfen kann. EnvironmentInvalidationSourcesTest 169–190 zählt Zonenlesungen nur für ClockSnapshot.
+
+### D3 · Transaktionen und Timer
+
+- A. Die Schleifen in TransactionRunner 18–26 sind Rückfallpfade. RoomTransactionRunner 49–59 bündelt die Abfragen über RoomIdQueries 34–50. Einzelmeldungen würden je ID eine Abfrage auslösen. Beibehalten.
+- B. Seit 118797c5 beschreibt Z. 23 nur Löschungen (TaskDefinitions 136, 152–153). MaterializeDueOccurrences 155–159 erfasst auch vor Archivierung. Beide Fälle nennen, damit die Timererfassung beim Archivieren erkennbar bleibt.
+- C. UseCaseRobolectricTest 242–244 prüft nur einen konstanten Rückgabewert. Z. 382–400 nutzt bereits das Ergebnis desselben Runners als Startschlüssel. Eine falsche Wurzel scheitert an GraphFlowRuntime 54 und dem Laufvergleich. Der Einzeltest samt Room-Aufbau (77–100) erscheint verzichtbar. TaskWritePathTest 306–318, 516–553 schützt Rollback und Alarmabgleich nach Commit.
+
+### D4 · Kalenderregeln
+
+- A. ScheduleCalculator 40–44, 59–65 berechnet dasselbe Wochentagsbit zweimal. Nach der Prüfung auf die leere Maske genügt in der Suche appliesOn(mask, candidate). Die Ausnahme für Aufgaben und die freie Tageswahl für Schritte bleiben erhalten.
+- B. Seit ff427041 bleibt der Schrittanker bei Änderungen erhalten (TaskCalendar 14–15, 50–52, produktziele.md 41–43). Auch E12 hängt daran. TaskWeek 27–30, 55–59 nutzt dieselbe Schrittregel wie DueDatePlanner 35–37, 114–119.
+- C. ScheduleCalculatorTest 30–35 prüft den Wechsel von Sonntag auf Mittwoch, DuePlanningTest 17–35 tägliche Termine. Als zusätzlichen JVM-Fall nur Montag zulassen und prüfen, ob firstDue am Montag und nextDue genau sieben Tage später liegen. Das erkennt einen übersprungenen Starttag oder eine zu kurze Suche (ScheduleCalculator 22–23, 36–38, 61).
+
+### D5 · Planplätze und offene Ränge
+
+- A. MoveScheduleEntry 47–56 lädt und sortiert vor der Aktivitätsprüfung bis zu zwei vollständige Slots (CatalogDao 113–114, TaskSchedule 31–49). findTask unmittelbar nach der Eintragsprüfung spart bei inaktiven Aufgaben diese Abfragen und den Indexaufbau. Vorrang vor der Duplikatprüfung erhalten.
+- B. Seit 4849dd1c liegt die Quellwahl in der Verschiebetransaktion. Bei null gilt die erste Platzierung nach Slotrang (MoveScheduleEntry 35–42, TaskSchedule 22–25, 40–49, MoveScheduleEntryTest 88–101). Ein Hinweis an moveToEnd erklärt den Unterschied zur expliziten Eintrags-ID. DefinitionOrder 12–16, 39–53 dokumentiert die getrennte Stapelverarbeitung in TaskDefinitions 138–154, 175 bereits.
+- C. MoveScheduleEntryTest 39–119 und TaskManagementFeatureRobolectricTest 80–105, 181–215 schützen Auswahl, Duplikat, Zielkonflikt und Rollback. Im JVM-Test je eine archivierte und eine bedingungserledigte Aufgabe mit bereits beplantem Ziel verschieben. REJECTED_INACTIVE_TASK und leere written prüfen, nach Vorziehen der Aktivitätsprüfung auch leere readSlots (144–145, 193–206, 218–220). Das erkennt vertauschte Ablehnungen und unnötige Slotabfragen ohne Room-Aufbau.
+
+### D6 · Modellgrenzen und Katalog
+
+- A. DomainModelTest 146–157 mischt leeren Titel, fehlenden Wochentag und Schrittmengen. Die ersten beiden Fälle passen zu 27–39 und 108–119. Nach geprüfter Regel gruppieren, damit Fehlschläge leichter zuzuordnen sind.
+- B. f96b8b08 führte RepetitionProgressTest ein. D14 prüft dort 14–52 Grenz- und Altwerte direkt, DomainModelTest 121–144 zusätzlich über OccurrenceStep (M9) samt Abschluss. Diese Unterscheidung erklärt die Überschneidung. teststrategie.md 57–61 nennt den schnellen JVM-Einstieg.
+- C. LoadTaskCatalogTest 15–41 schützt die Sortierung unveränderlicher Eingaben und verwirft Einzel- und Vollabfragen. Snapshot ignoriert IDs und liefert weder Schritte noch Plätze. Falsche IDs oder ausgelassene Nebenabfragen in LoadTaskCatalog 45–58 blieben grün. Ein JVM-Fall mit geprüften IDs und je einer zugeordneten Vorlage und Platzierung schließt die Lücke. TaskCatalogScaleTest 29–66 prüft seit #401 den Vollkatalog.
+
+### D7 · Abschlussprojektion
+
+- A. ScheduleProjector 15–20 prüft viermal dasselbe Erntedatum. Ein lokales hasHarvest verdeutlicht, wann das Datumspaar und der Abschlussmerker aus M1 erhalten bleiben. U16/CompletionBatch 82–89 lädt den Stand gebündelt aus R3 und schreibt über R1.
+- B. Architekturkarte 91–95 erklärt den Erhalt der Historie nach Löschungen. Seit 94d098f7 vergleicht CatalogDao 31–37 alle fünf Abschlussfelder nullsicher. Ein zweiter Änderungsvergleich im Projektor würde diese Regel duplizieren.
+- C. CompletionArchitectureTest 126–143 setzt Fälligkeit und Abschluss beide auf TODAY. Eine Übernahme des Abschlussdatums bliebe dort unbemerkt, Room schreibt den Kalender ohnehin nicht. Im JVM-Test auf morgen planen und nach Abschluss und Undo prüfen. CompletionRoomTest 194–236 schützt Schreibzahl und Archivwechsel. Für ONCE mit Ernte und weiterer offener Ausführung die Archivierung separat ausschließen (ScheduleProjector 15–16).
+
+### D8 · Übertragung offener Schritte
+
+- A. StepTransferPlan 97–104, 146–149, 172–174 validiert Positionen als Listenindizes, sucht den gefundenen Schritt beim Entfernen aus der Kopie erneut. remaining.remove(step.position) spart je betroffener Quelle die zweite lineare Suche.
+- B. ADR-017 53–61 beschreibt die seit f79a9bed bei aufgabenübergreifenden Transfers begrenzte Nachsortierung korrekt, nennt aber alte Klassen und Repositories. Auf architecture-map 164 und TransferTaskSteps 15–25, 65–79 verweisen. So bleiben U6 und die getrennten Schreibwege R6/R8 auffindbar.
+- C. TransferTaskStepsTest 61–76 prüft den vollständigen Abbruch bei Slotkonflikt, TaskManagementFeatureRobolectricTest 726–744 nur fehlerhafte Vorlagenränge. In einem reinen Plantest eine Lücke in offenen Schritten und eine doppelte Schritt-ID über zwei Ausführungen prüfen. Damit fällt der Wegfall von validOrders vor der Indexnutzung ohne Room-Aufbau auf.
+
+### D9 · Schrittpositionen
+
+- A. StepPositionCompaction 12–21 verwirft bei negativen oder nicht streng steigenden Positionen alle vorgemerkten Änderungen. Diese Regel für S3, R2 und R4 behalten. RoomExecutionStepRepository 149–155 kann nach dem Flow-Ausschluss alle geänderten IDs vor dem ersten Schreiben wie TodayStepPositionUpdate 8–12 auf null und leere Werte prüfen und dann die Indizes wie RoomStepTemplateRepository 69–72 direkt schreiben. Das spart eine zweite Liste und ein Objekt je Änderung.
+- B. today-placement-actions.md 35–44 und #525 (dcfd2d2e) erklären getrennte Reihenfolgen nach Entfernen, Migration 37→38 und Verdichtung geschlossener Historie erst bei Undo. R2 als direkten Nutzer neben StepPositionMigration 55–57 und R4 ergänzt.
+- C. CurrentUpgradeSmokeRoomTest 547–635, 674–779 schützt Altgruppen, Wiederöffnung und Undo, TodayActionIntegrationRobolectricTest 902–927, 999–1017 Löschung und Rollback. Endwerte zeigen unnötige Schreibzugriffe nicht. Ein JVM-Test [0,2,4] → [1,2], [0,2,2] → [] prüft Präfix und Abbruch an der Indexliste. Die Zahl der SQL-Schreibzugriffe bleibt offen.
+
+### D10 · Verdeckte Schritte und Rückkehr
+
+- A. TodayQueue 250–260 prüft für jede offene ID mit held und deferred dieselbe Menge zweimal (DayResumptions 49–52). Einmal deferred, sonst skipped prüfen spart den zweiten Zugriff. Nur übersprungene Schritte lassen normale Ausführungen einsammelbar, leere Flow-Blätter bleiben verborgen.
+- B. Seit aee16d88 gruppiert TodayQueue 286–297 Rückkehrer nach Abschnitt. today-placement-actions.md 12–16, 46–48 beschreibt das Abschnittsende, lässt den leeren Zielabschnitt offen. Die Regel aus TodayQueue 158–166 ergänzen – hinter dem letzten niedrigeren Rang, sonst an den Anfang. Sie gilt auch für „Später“ (TodayMove 47–65).
+- C. Beide 500er-Serien in TodayQueueTest 41–110 verwenden für den Sollwert selbst sectionEnd. TodayPlacementRoomTest 484–505 prüft eine Einzelkarte und einen belegten Rückkehrabschnitt. Ein JVM-Fall mit [MORNING, EVENING] und zurückkehrendem MIDDAY samt fest erwarteter Mitte erkennt irrtümliches Anhängen ohne weiteren Room-Lauf.
+
+### D11 · Agenda und Fokus
+
+- A. TodayAgenda 13–15, 30–52 übernimmt intern erzeugte Aufgabenschritte direkt und kopiert fremde Listen vor der Freigabe. FlowAgenda 61–79 baut die Angebote frisch auf, die öffentliche Fabrik muss auch veränderliche Eingaben abfangen. Beibehalten. Pfad ebenfalls in #502.
+- B. 7ad28325 löste die Projektion von TodayQueue.Entry, c342e537 verlagerte die Angebotsauswahl zu FlowAgenda. TodayAgenda 8, 76 und architecture-map.md 99–102 passen. „Sichtbar“ umfasst erledigte Schritte für das Widget (WidgetDashboardMapper 28–36), erst AssistantDay 34–40 entfernt sie.
+- C. AgendaReference 21–27 nutzt ebenfalls Step.offer, GraphFlowRuntimePersistenceTest 1607–1618 vergleicht done nicht. Im Fall 1570–1573 für „Start: Sätze“ direkt done=false und den Titel unter AssistantDay.from(...).items[0].openSteps prüfen. Sonst kann ein fälschlich erledigtes Angebot (TodayAgenda 71–72) aus der Auskunft fallen. Keine zusätzliche Room-Abfrage.
+
+### D12 · Heutige Schritte verschieben
+
+- A. TodayStepOrder 61–74 erzeugt die Gesamtfolge auch bei Ablehnung, TodayStepMoveResult 23–29 kopiert sie erneut. MoveTodayStep 26–32, StepExecutionService 217–220 und TodayReducer 81–89 benötigen nur Status, Änderungen bzw. offene IDs. Entfall von orderedStepIds nach vollständiger Verwendungsprüfung spart beide Listen. Im geprüften Pfad liest nur TodayStepOrderTest 28–37 die Gesamtfolge.
+- B. produktziele.md 27, today-placement-actions.md 20–25 und 7af12bae trennen Vorschau und Speicherung je Ausführung. ExecutionStepDao 70–72, 96–97 liefert die sortierten Plätze und schreibt nur Positionen. Keine zusätzliche Dokumentation nötig.
+- C. TodayStepOrderTest 24–55, 71–74 prüft Änderungs-IDs, TodayStepOrderRoomTest 69–84 die Anzahl. Im JVM-Test a vor c verschieben und die Änderungen b → 0, a → 2 auf die Ausgangsfolge anwenden. Das prüft Vorwärtsbewegung vor einem konkreten Ziel, unveränderte erledigte Plätze und korrekte Zielwerte auch ohne Gesamtfolge im Ergebnis.
+
+### D13 · Schrittergebnisse
+
+- A. AdvanceTodayStepResult 23–32 und StepExecutionResult 20–35 speichern XP zusätzlich zum unveränderlichen RewardReceipt 13–29. Direkter Zugriff über rewardReceipt.xp spart zwei Felder und Zuweisungen. Testzugriffe wie TodayStepExecutionTest 72 und XpComboRobolectricTest 627–636 beachten. TodayViewModel 488–500 nutzt bereits den Beleg.
+- B. Seit 509d5d53 meldet restStarted die gespeicherte Satzpause, keine erfolgreiche Alarmplanung (RoomSetRest 34–41, ADR-041 7–10, 34–39). Ein Verweis bei StepExecutionResult 22 klärt die Grenze. Planwert und Korrektur starten keine Pause.
+- C. XpComboRobolectricTest 696–718 prüft beim Nullabschluss und erneuten Versuch jeweils 0 XP. Im selben Room-Test COMPLETED mit changed() und OCCURRENCE_CLOSED ohne Änderung unterscheiden (StepExecutionService 99–113, StepExecutionResult 38–40). So fällt eine falsche Erfolgsmeldung trotz korrekter Buchungen auf.
+
+### D14 · Schrittprüfungen und Testdaten
+
+- A. StepTestFixtures 20–151 enthält für Definition, Vorlage und Ausführung je fünf, sieben und sechs Varianten. Delegation an die vollständigen Varianten spart wiederholte Feldlisten. Altwerte weiterhin über SetResult.restore einlesen (153–154, DomainModelTest 139–144).
+- B. Seit e378243e teilen Kern und App die Fixtures. RestTimerPolicyTest 18–26 verspricht Ablehnung, prüft aber Standardwerte (M5). Entsprechend umbenennen. Die Ablehnung prüft StepPrescriptionTest 13–16. StepEditPlanTest 11–37 prüft Erhalt und Übernahme der Pause (ADR-040 107–109). Der Wechsel einer ungeschützten Satzausführung zu einer anderen Mengenart mit restFor(true) == OFF bleibt dort ungeprüft (ADR-040 110, StepEditPlan 39–43).
+- C. RepetitionProgressTest 87–96 prüft nur den Schreibschutz der Zahlenprojektion. Im selben JVM-Test nach restoreResults die veränderliche Eingabeliste leeren, unveränderte results und abgelehntes results.clear() prüfen. Das erkennt fehlende Kopie und fehlenden Schreibschutz getrennt (M9, RepetitionProgress 38–49, 76–80).
+
+### D15 · Kombo, Rundung und Buchungsreferenz
+
+- A. RewardLedgerTest 20–26, 35–47 benötigt aus ReferenceLedger.completion 64–70 nur Saldo und afterSteps (RewardLedger 17–21, 48–57). Leere Maps für Schrittsalden und Buchungstage sparen das Befüllen und Kopieren der Einträge. Die unabhängige Vollauswertung für den Room-Vergleich erhalten.
+- B. aabc8552af verlagerte die Vollhistorie nach testFixtures. RewardLedgerTest 50–102 prüft vorwiegend diese Referenz. In teststrategie.md 51–63 auf StepExecutionReadTest 368–402 verweisen, damit der Vergleich mit den echten Room-Salden und Originalen (RewardDao 68–85, 140–162) auffindbar ist.
+- C. ComboRulesTest 15–44 und RewardBreakdownTest 10–21 schützen Schwellen und Rundung. RewardLedgerTest 46–47 ändert bei Teilernte Ziel und Art zugleich, 107–108 setzt beide Besitzer gleich. Ein VESSEL-Storno und eine STEP_EARNED mit getrennter Herkunft und wirksamem Besitzer würden auf der JVM fehlende Artprüfung und falsche Besitzerwahl in RewardLedger 52–54 aufdecken.
+
+### D16 · Aufgabenart und Graphkanten
+
+- A. In FlowTileGraphTest 47–52 schließt der exakte Mengenvergleich s bereits aus. Set.of wie in Zeile 122 vereinfacht den Aufbau. Die zweite Traversierung (FlowTileGraph 135–146) im Test kann entfallen.
+- B. 06cd96b8 führte Aufgabenart und Kacheltests ein. f65f04cd korrigierte die gemeinsame Fortsetzung. ADR-036 25, 30–37 und 64–68 stimmt mit TaskKind 3–4 und FlowTileGraphTest 55–81 überein.
+- C. FlowTaskKindTest 21–35 lässt withPriority(HIGH) und withPlanningProgress aus (Task 102–119). Beide passen in die JVM-Prüfschleife. FlowTileGraphTest 104–112 erkennt bei AFTER eine verbliebene Direktkante a→b über die topologische Reihenfolge allein nicht. Ein Vergleich der Kantenmengen würde sie erkennen.
+
+### D17 · Graphlauf und Schrittidentität
+
+- A. FlowGraphExecutionTest 311–319 baut edited nur für den Vergleich zweier Testwerte. Der Lauf erhält diese Definition nie (FlowGraphExecution 31–42, 103–113). Zweiten Graphen streichen, ursprüngliche Regel und gewählte Dauer prüfen. GraphFlowRuntimePersistenceTest 1004–1026 ändert die Wartevorlage per SQL und prüft, dass der zweite Lauf die neuen Vorlagenwerte nicht überschreibt. Die gewählte Laufdauer prüft er danach nicht direkt.
+- B. architecture-map.md 105–108 und f123be9c passen zu FlowGraphExecutionTest 114–137 und FlowGraphRun 124–132. Nach Fristablauf kann eine Verlängerung Angebote bis zur Aktion eines direkten Nachfolgers zurückziehen. Room prüft erhaltene IDs in GraphFlowRuntimePersistenceTest 1307–1331.
+- C. FlowOccurrenceIdentityTest 37–40, 52–55 prüft nur BLOCKED und WAITING_RESOURCE als Ablehnungen. Ließe StepSnapshotFactory 36–42 bereits ausgeführte Schritte zu, bliebe der Test grün. Gültige WAITING_TIME- und DONE-Schritte mit Aktionszeit, Dauer und ggf. Frist vor dem assertThrows bauen (FlowGraphRun 160–169), damit der Konstruktor die Prüfung nicht versehentlich erfüllt.

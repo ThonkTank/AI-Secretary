@@ -9,7 +9,7 @@ Basis c3438959e659647c208fe7643bc40a7109910bb1. Vor Einstieg [Ablauf](README.md)
 | 0 | DONE | Messwerte und vier Änderungspfade unabhängig geprüft. #669 auf main integriert (347eb19f). |
 | 1 | DONE | [Inventur](COMPONENTS.md) am d7a467df. Beide Differenzen leer, Sonderbestände und korrigierter Basisvergleich unabhängig bestätigt. #671 auf ef146914 integriert. |
 | 2 | DONE | [Blätter und Ketten](COMPONENTS.md) · 2a #672 b8febbca, 2b #673 ebff7f4b, 2c/2d #674 005038eb, 2e/2f #675 3a1df3e3 integriert. 2g #676 auf 9cb64bee integriert und geprüft. |
-| 3 | OPEN | [A/B/C](COMPONENTS.md#3--blattprüfungen) · T1/T2 siehe Pilot. 3a Y1–Y10, N1–N3 und B1/B2 mit Gegenproben integriert (#678, 3f050f7b). 3b M1–M15 mit Gegenproben aller 78 Pfade integriert (#677, 235adace). 3c U1–U23 REVIEW · refactor/auto-review-u · Basis U1–U6 3f050f7b, U7–U23 235adace. Acht unabhängige Gegenproben und Pfadkontrolle eingearbeitet. Nach Integration weiter mit D1–D3 auf refactor/auto-review-d. |
+| 3 | OPEN | [A/B/C](COMPONENTS.md#3--blattprüfungen) · T1/T2 siehe Pilot. 3a Y1–Y10, N1–N3 und B1/B2 mit Gegenproben integriert (#678, 3f050f7b). 3b M1–M15 mit Gegenproben aller 78 Pfade integriert (#677, 235adace). 3c U1–U23 #679 auf 10c0aae8 integriert. 3d D1–D17 REVIEW · refactor/auto-review-d · Basis 10c0aae85a82e4377231ff813d986b13f11ae277. Danach A1–A8 auf refactor/auto-review-a. |
 
 ## Kontrolle zu Phase 2
 
@@ -19,7 +19,9 @@ Unabhängige Kontrollen der unveränderten Bereiche auf 3a1df3e3 (vier Module, 7
 
 ## Kontrolle zu Phase 3
 
-Statische Befunde. Testlücken beziehen sich auf die genannten Prüfungen. Gegenproben U1–U23 in Listenreihenfolge in Dreiergruppen, zuletzt U22/U23, an 6c286b22, bf794639, da97381c, 3cfbaca9, 0215ffb9, 25556e26, 4b4b972d und e335705a. Unabhängiger Abgleich am ungekürzten Git-Baum 4b4b972d und Nachkontrolle an e335705a. Alle 220 Dateien von core-domain genau einmal zugeordnet (M 78, U 87, D 55), beide Differenzen leer. D bleibt fachlich offen. Seit 9cb64bee nur COMPONENTS und STATUS geändert.
+Statische Befunde. Testlücken beziehen sich auf die genannten Prüfungen. Gegenproben U1–U23 in Listenreihenfolge in Dreiergruppen, zuletzt U22/U23, an 6c286b22, bf794639, da97381c, 3cfbaca9, 0215ffb9, 25556e26, 4b4b972d und e335705a. Unabhängiger Abgleich am ungekürzten Git-Baum 4b4b972d und Nachkontrolle an e335705a. Alle 220 Dateien von core-domain genau einmal zugeordnet (M 78, U 87, D 55), beide Differenzen leer. Seit 9cb64bee nur COMPONENTS und STATUS geändert.
+
+D1–D17 an 4d0fb70b, 7536c594, f59f182e, b14be5fc, e283409f und 8ba4e236 in Dreiergruppen, zuletzt D16/D17, unabhängig geprüft. D9-A an b14be5fc, Präzisierungen D14/D15/D17 an 1ee61fbe nachgeprüft. 17 vollständige A/B/C, alle 55 Pfade eindeutig. #502 berührt D11. Keine Laufzeitaussagen aus den statischen Befunden ableiten.
 
 ## Fortsetzung
 
