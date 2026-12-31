@@ -1895,3 +1895,75 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. AgentTaskIntegrationRobolectricTest 233–243, 311–313 lädt den gesamten Katalog zweimal für die beiden Fingerabdrücke. Beide vor der externen Änderung an Aufgabe zwei aus demselben Bestand nehmen. Das spart drei Mengenabfragen (LoadTaskCatalog 31–32) und bildet einen Vorschlag ab.
 - B. Der Testname staleOperationRollsBackEveryOperation (233) vermischt Vorprüfung und Rollback. 118797c5 ersetzte die Schreibschleife durch TaskDefinitions.apply. Die Prüfung auf STALE blieb davor (ApplyAgentTaskChangeSet 49–73). Erst 251–264 erzwingt einen Abbruch beim Schreiben des Belegs. Getrennte Bezeichnungen erleichtern die Fehlersuche (teststrategie.md 93–95).
 - C. 91–116 prüft IDs und Ränge in Reihenfolge, 181–201 nur das Vorkommen der Titel. In der bereits geladenen Liste zusätzlich „Bleibt, Erste, Zweite“ erwarten. So fällt ein Tausch der zwei sonst gleichen Neuanlagen trotz passender IDs und Ränge auf (TaskDefinitions 140–149).
+
+### L1 · Übersicht und Verlauf
+
+- A. CompletedTodayView 52–62, 94–95 baut auch eingeklappt alle Undo-Zeilen neu und behält bei leerer Liste die alten Kinder. DashboardRenderer 330–345 ruft dies bei geändertem Listenstand auf. Aufbau erst beim Öffnen wie in TodayOverviewView 256–270 spart unsichtbare Views und Listener.
+- B. Seit 5be850e1 (#428) montiert ViewportColumn 208–269 nur ein Fenster plus Auswahl. TodayOverviewView 36 suggeriert alle Blätter. Der Hinweis auf das Fenster erklärt fehlende Kopf-Views (222–224). Einklappen und exaktes Undo siehe produktziele.md 14.
+- C. ViewportColumnTest 25–70 schützt Anker, Fokus und begrenzte Kinderzahl für 300 Zeilen. DashboardCharacterizationTest 181–201 prüft Sichtbarkeit und Undo einer Ausführung. Ein großer geschlossener Verlauf und Wechsel auf leer würden unnötig gehaltene Kinder aufdecken.
+
+### L2 · Aufgaben ziehen und am Rand scrollen
+
+- A. TaskRowDrag 61–77, 183–200 hält bei geänderter Schlüsselfolge weiter, solange Quelle und Ziel zulässig bleiben. TodayTaskDrag 62–68, 129–135 bricht dann ab (Q6). Eine gemeinsame Entscheidung verhindert unterschiedliche Ablagen bei einem Einschub unter dem Finger. Gewünschtes Verhalten offen.
+- B. 2fe956a6 (#454) erklärt die sofortige Vorschau bis zur Rückmeldung. today-placement-actions.md 20–25 beschreibt den Schrittauftrag. Ein Verweis auf TaskRowDrag 221–235 und TaskListDrop 31–41 trennt davon Tages- und Prioritätsablage.
+- C. EdgeAutoScrollerTest 12–44 prüft Weg und Stopp. FakeHost 59–62 setzt pendingFrames immer auf 1. Mehrfachplanung bliebe grün. Aufrufe zählen. TaskDragGroupBoundsTest 39–45 erkennt Einschub nur im Vergleich, TodayProductInteractionScenario 377–397 prüft Fensterwechsel ohne gezielte Umordnung während des Haltens.
+
+### L3 · Wischaktionen und Menü
+
+- A. TaskHeaderActions 16–33 bündelt Kopfaktionen. Die Sonderfälle der Schrittbeschriftung und SubmitNextRepetition stehen doppelt in FocusStepRowView 353–363 und StepRowPrototype 117–130. Eine gemeinsame Zuordnung spart Abgleich und wahrt die Korrektur per Tippen auf Tau (StepActionDispatch 42–44). Die Rechtsaktion hängt auch an Menü und Bedienungshilfe (FocusStepRowView 389–392, 463–465, StepRowPrototype 153, 404).
+- B. StepActionDispatch 11 verspricht dieselbe Aktion. Seit c7d22541 (#419) erfasst Wischen den nächsten Satz auch bei Korrekturauswahl. Diese Ausnahme erklärt den Unterschied zum Tippen. Gemeinsame Kopfaktionen seit 75fdaf62 (#637) auch in TodayDialogHost 82–99.
+- C. TodayProductInteractionScenario 429–462 prüft Rückziehen, Abschluss und Morgen in Heute und Alle an Schritten ohne Menge. TaskCardPrototypeInstrumentationTest 223–238 wischt erst nach gespeicherter Korrektur. Direkt bei aktiver Korrektur wischen und alten sowie neuen Satz prüfen (Q8, RepetitionInputReducer 47–50 wechselt schon bei Abgabe zu idle).
+
+### L4 · Fokuskarte und Schritte
+
+- A. DashboardRenderer 330–355 → TodayOverviewView 237–247 bindet bei Timerticks auch den ausgeblendeten Kopf (FocusCardView 144–173) und baut selbst zugeklappte Erledigt-Zeilen neu (FocusStepListLayout 182–207). Beides zu überspringen spart Bindungen und TextViews. rowIds und reorderIds erhalten dieselben IDs (43–44, 95–100).
+- B. Seit 7e600728 sitzt der Kopf im Tagesblatt. architecture-map.md 167 verweist für das Layout auf FocusTaskViewTest 53–68. Die dort gemessenen 12 dp gelten beim Testhost, inline ist der obere Schritt-Rand 0 (FocusCardView 138–139).
+- C. DashboardCharacterizationTest 244–291 sichert Timertext, Kartenidentität, Fokus, Scrollstand und eine Listenprojektion, zählt keine inneren Neubauten. FocusStepGrainVisibilityRobolectricTest 30–57, 93–101 schützt seit d836c36d die Ankerzahl bei Höhenwechsel, lässt falsche Anker gleicher Anzahl durch.
+
+### L5 · Wiederholungen und Satzringe
+
+- A. SetBarsView 75–79, 88–107, 112–119, 195–199, 234–237 und StepRowPrototype 249–250 verteilen dieselbe Geometrie auf Größe, Zeichnung und Treffer. 44 dp breite virtuelle Ziele überlappen bei 30 dp Abstand um 14 dp. Ein gemeinsames Raster spart doppelte Trefferrechnung. Grenzverhalten erhalten.
+- B. Seit bab13383 hat jeder gespeicherte Satz einen virtuellen Knoten. Der Kommentar „point wrapping“ (SetBarsGoldenRobolectricTest 29) widerspricht der horizontalen Zeile (FocusStepRowView 110–117, golden-risks.tsv 33–36).
+- C. Vier RGBA-PNG dekodiert. Golden-Test 70–97 vergleicht den Anfang pixelgenau. Im ausgewählten Dreiersatz ist der linke Rand des ersten Rings bereits angeschnitten (SetBarsView 105). SetBarsViewTest 54–126 prüft Scrollende, Knoten und Enter, keine Touchgrenzen. RepStepperViewTest 31–71 prüft Halten und Detach, keinen ACTION_CANCEL.
+
+### L6 · Tau und Füllstand
+
+- A. XpVesselView 73–85, 93–99, 143–156 plant beim Kettenbinden die Uhr zweimal, jeweils mit Entfernen des vorigen Callbacks. Ein Aufruf über bindAppearance spart die zweite Sichtprüfung und erneutes Einreihen.
+- B. 5e03b00a erklärt Sichtbarkeitsprüfung und Beobachter für Puls und Countdown. Die Bildverträge FV-01/02 (golden-risks.tsv 27–28, seit b9058d00 entsprechende Aufnahmen) betreffen Textmasken und Füllstände.
+- C. Beide RGBA-PNG dekodiert (420 × 340, 440 × 120), pixelgenauer Vergleich (FocusRenderingGoldenRobolectricTest 78–101, 119–134). XpVesselLifecycleTest 36–44, 95–122 prüft Wiederanheften beim Puls und den Sollfüllstand. Beim Abhängen während der Füllung kann displayedFill ohne Neubindung auf einem Zwischenwert bleiben (XpVesselView 101–107, 166–180, 193, 219, 325–336).
+
+### L7 · Testkarte und Bildvergleich
+
+- A. FocusTaskViewGoldenRobolectricTest 78–133 baut Fenster, Messung und Vergleich zweimal. Nur 86–93 sichert die Höhe nach dem Leerlauf. Ein gemeinsamer Aufbau mit fester Fenstergröße verhindert abweichende Ausschnitte. Der Parameter allowDefer 105 bleibt ungenutzt (FocusCardView 191).
+- B. Seit 7e600728 öffnet TodayOverviewView 229–247 die Karte inline. FocusTaskView 14–52 dekoriert nur den Test. architecture-map.md 167 verweist für Bilder auf den Layout- und Aktionstest FocusTaskViewTest. HomescreenGoldenRobolectricTest 73 zeigt den eingebetteten Zustand.
+- C. Alle sechs RGBA-PNG dekodiert. GoldenAssertions 129–144, 204–205 erkennt bei Toleranz null jedes andere Pixel. In hygiene-unequal-rings sind die letzten 66 von 1.850 Zeilen komplett transparent (54.384 Pixel). Die Zeilenzahl wird vor dem Leerlauf geprüft (Golden-Test 67, 115–132), die Endhöhe bleibt offen. Statischer Bildbefund.
+
+### L8 · Dialoge und Geräteeingaben
+
+- A. StepNoteDialogInstrumentationTest 44–74, 184–223, 272–280 und StepQuickEditInstrumentationTest 45–75, 263–301, 320–328 wiederholen 79 Zeilen bis auf eine zusätzliche Notiz-ID. Gemeinsame Testeinrichtung hält Paketprüfung, Room-Daten und Rücksetzen der Tastatur synchron.
+- B. bc74b8dc erklärt die Fensterreihenfolge, 91f4f83e und e4b137b9 den gemeinsamen Editor. architecture-map.md 138–139 trennt Entwurf und Fenster zutreffend. Die gesicherte sichtbare ID (TodayDialogHost 47–71, 165–168) hält die Bestätigung vor einem spät geladenen Entwurf.
+- C. 15 Gerätetests schützen Eingabe, Activity-Wechsel und Room, StepEditorHostRobolectricTest 104–185 die Fensterfolge. TodayDialogHost 89–99 quittiert vor Priorität und Gesten ohne Gültigkeitsprüfung, anders als 145–162. Ein alter Menürückruf könnte noch handeln. PresentationStateRobolectricTest 1220–1222 prüft eine veraltete Quittung, keinen verspäteten Menüklick.
+
+### L9 · Gesten auf dem Gerät
+
+- A. TodayInteractionInstrumentationTest 449–471 und TodayProductInteractionScenario 574–588 prüfen Fokus, Sichtbarkeit und Fensterschnitt bis zur selben 3-Pixel-Grenze doppelt. Eine gemeinsame Prüfung vermeidet verschiedene Berührungsziele. Scrollen und Diagnose bleiben fallspezifisch.
+- B. Seit 7e600728 prüft das Produktszenario 136–154 Tagesabschluss und Undo. today-placement-actions.md 78–79 und Testname 90 nennen Wiederherstellung versteckter Aufgaben. Dafür ist TodayActionIntegrationRobolectricTest 758–772, 1481–1495 der belastbare Einstieg.
+- C. Der bedingte Soak wiederholt 16 Methoden fünfmal (a2e95992, run-instrumentation-soak.sh 4–15). Der native Schritt-Drag prüft nur einen Auftrag für a, kein Ziel und kein Room (Test 130–147, 539–556). Auch eine falsche Einfügeposition bestünde. Der Produktfall 100–134 liest Room nach Bedienungshilfe. TodayInteractionInstrumentationTest 184–205 löst den Abbruch durch manuelles rebind am alten Koordinator aus.
+
+### L10 · Kartenprototyp
+
+- A. StepRowPrototype 177–178, 460–480 und FocusStepRowView 237–248 wählen die Ansage getrennt. In der Inhaltsbeschreibung der Belohnung fehlt bei *_WITH_DELAY der Wartezeithinweis, obwohl StepActionDispatch 24–41 die Wartezeit abfragt (strings.xml 43, 439). Gemeinsame Textwahl könnte die Abweichung vermeiden. Bestehende Ansagen getrennt erfassen.
+- B. #475 erklärt den isolierten Vergleich. Bereits #664 fügte den Aufruf in TodayComposeScreen hinzu (139–161), #665 erweiterte ihn. architecture-map.md 167 nennt beim Zeilenlayout nur den nativen Einstieg.
+- C. TodayComposeHostRobolectricTest 99–158 prüft Kopf, Auswahl und Laufziel, TaskCardPrototypeInstrumentationTest 210–259 Korrektur, Folgesatz und Timer. Die Wartezeitansage bleibt offen.
+
+### L11 · Verschieben und Ausblenden
+
+- A. StepReorderGesture 280, 344 wiederholt für Anzeige und Freigabe das Minimum aus 96 dp und 32 % Breite. SwipeHeader 61 definiert es einmal für 138 und 196. Eine gemeinsame Funktion mit aktueller Breite verhindert Drift.
+- B. today-placement-actions.md 20–25 trennt Gesten und gespeicherte Reihenfolge zutreffend. #490 erklärt den Intercept-Schutz 102–105.
+- C. PrototypeRemovalAnimationRobolectricTest 43–88, 98–164 prüft Alpha und abgelöste native Pixel, PrototypeRecordingPixelProbe 86–112 zusätzlich Hardwaretext. TaskCardPrototypeInstrumentationTest 74–125, 262–284 prüft Abbruch, Drop und Schrittabgang. Ablauf nach 2 s und Rückkehr derselben ID (PrototypeRemovalAnimation 116, 170, 227–230) bleiben offen.
+
+### L12 · Kartenvergleich
+
+- A. TaskCardComparisonActivity 144–152, 338, 385, 519–529 erzeugt auch für Timer-Updates und im Listenszenario für Verwaltungsupdates einen Text aus allen offenen Aufgaben und Schritten. Der Änderungsnachweis (TaskCardBenchmark 108–115) trägt so selbst zur Messlast bei. Wiederverwendung bei unveränderter Projektion spart Durchläufe, Zeitanteil unbekannt.
+- B. #475 und #666 erklären Sitzung und Listenvergleich. app/build.gradle.kts 170–181 bindet cardPrototype nur in Debug, Instrumentierung und Benchmark ein.
+- C. CardPrototypeSessionRobolectricTest 27–79 schützt Isolation und Abbau. TaskCardComparisonInstrumentationTest 36–64, 134–194, 196–244 prüft Wechsel, Scrollposition, 16 Bildaufnahmen und sichtbare Zeilen. Farbgrenze nur für drei Routinebilder, kein automatischer Paarvergleich.
