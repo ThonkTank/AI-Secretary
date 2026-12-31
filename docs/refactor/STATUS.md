@@ -9,7 +9,7 @@ Basis c3438959e659647c208fe7643bc40a7109910bb1. Vor Einstieg [Ablauf](README.md)
 | 0 | DONE | Messwerte und vier Änderungspfade unabhängig geprüft. #669 auf main integriert (347eb19f). |
 | 1 | DONE | [Inventur](COMPONENTS.md) am d7a467df. Beide Differenzen leer, Sonderbestände und korrigierter Basisvergleich unabhängig bestätigt. #671 auf ef146914 integriert. |
 | 2 | DONE | [Blätter und Ketten](COMPONENTS.md) · 2a #672 b8febbca, 2b #673 ebff7f4b, 2c/2d #674 005038eb, 2e/2f #675 3a1df3e3 integriert. 2g #676 auf 9cb64bee integriert und geprüft. |
-| 3 | OPEN | [A/B/C](COMPONENTS.md#3--blattprüfungen) · T1/T2 siehe Pilot. 3a Y1–Y10, N1–N3 und B1/B2 mit Gegenproben integriert (#678, 3f050f7b). 3b M1–M15 mit Gegenproben aller 78 Pfade integriert (#677, 235adace). 3c U1–U23 REVIEW · refactor/auto-review-u · Basis U1–U6 3f050f7b, U7–U23 235adace. Acht unabhängige Gegenproben und Pfadkontrolle eingearbeitet. Nach Integration weiter mit D1–D3 auf refactor/auto-review-d. |
+| 3 | OPEN | [A/B/C](COMPONENTS.md#3--blattprüfungen) · T1/T2 siehe Pilot. 3a Y1–Y10, N1–N3 und B1/B2 mit Gegenproben integriert (#678, 3f050f7b). 3b M1–M15 mit Gegenproben aller 78 Pfade integriert (#677, 235adace). 3c U1–U23 #679 auf 10c0aae8 integriert. 3d D1–D17 ACTIVE · refactor/auto-review-d · Basis 10c0aae85a82e4377231ff813d986b13f11ae277 · Lauf D-2219, 2026-12-31 22:19 UTC. |
 
 ## Kontrolle zu Phase 2
 
