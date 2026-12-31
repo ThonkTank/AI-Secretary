@@ -1412,7 +1412,7 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 
 ### H9 · Ältere Vorschläge
 
-- A. SecretaryConversation 198–203 schreibt ReviewCodec, 280 und 372 lesen altes JSON. AgentJsonCodec 14–19, 28–40, 67–85, 105–122 bildet das Altformat für Tests nochmals schreibend ab (AgentTaskIntegrationRobolectricTest 208–223). Testdaten statt eines Produktionsschreibers könnten Feldpflege im Hauptcode sparen. Vor Entfernung alle Aufrufer prüfen.
+- A. SecretaryConversation 198–203 schreibt ReviewCodec, 280 und 372 lesen altes JSON. AgentJsonCodec 14–19, 28–40, 67–85, 105–122 bildet das Altformat für Tests nochmals schreibend ab (AgentTaskIntegrationRobolectricTest 208–223). AssistantPromptTest 266–267, 281–283, 340–341 nutzt definition für Vergleiche. SecretaryViewModelRobolectricTest 667–675 erzeugt CREATE mit dem aktuellen Schreiber. Testhilfe und feste CREATE-Datei könnten Feldpflege im Hauptcode sparen und die Eingabe vom Schreiber lösen. Vor Entfernung alle Aufrufer prüfen.
 - B. assistant.md 11, 13–17 und ac5d6c7c trennen Antwort und Altleser zutreffend. delete.json und rename.json aus bb8dc8e3 bewahren 0.2.226-Fingerabdrücke (SecretaryViewModelRobolectricTest 494–566). Keine Doppelpflege.
 - C. AgentJsonCodecRobolectricTest 45–74 schützt große Schritte und Textfehler. 76–81 prüft trotz Namen nur einen kurzen DELETE-Fingerabdruck. Ein sonst gültiges UPDATE mit Folgeschritt würde den Wegfall der Sperre in AgentTaskOperation 47–50 erkennen.
 
