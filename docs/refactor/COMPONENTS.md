@@ -236,3 +236,32 @@ T/ steht für test, sonst main.
 - C3 (2) `infrastructure/{AppLogger,AndroidAppLogger}`. Tag, Text und ggf. Ausnahme → Android Log.i/e. AutoSecretaryApplication → AppContainer, CalendarRepository, UiPreferences, TodayViewModel und WidgetUpdateCoordinator.
 
 **K-C Kalenderzugriff.** OptionsView → OptionsViewModel → MainActivity (Berechtigung/App-Einstellungen) → geänderter Status → CalendarInvalidationSource.materializeExternalChange. Provideränderung → CalendarRepository.invalidate leert Cache und meldet über C2 an dieselbe Quelle. PresentationInvalidationSource bündelt auch Richtlinienänderungen → erneutes Lesen. CalendarRepository prüft Tag, Zone, Richtlinie und Recht → Cache oder lesender Zugriff auf CalendarContract.Instances mit C1 → C2 → Heute (withCalendar), Optionen (CalendarUiState), Widget (nextCalendar je Ladezyklus, Anzeige nur mit Fokus bei TALL/LARGE). Abgefangene Ausnahmen in CalendarRepository.query → C3 → Android-Log und C2-Status zurück. Ein null-Cursor ergibt ProviderUnavailable ohne Log. Kein Room-Schreibzugriff im Kalenderpfad.
+
+### R · Aufgaben, Ausführungen und Konten (51)
+
+Für R, G und S relativ zu app/src gilt L = main/J/data/local, U = test/J, K = kotlin/de/thonktank/autosecretary. U mit Zahl bezeichnet weiter das Fachblatt.
+
+- R1 (9) `L/{CatalogDao,RoomCatalogRepository,TaskEntity,TaskScheduleEntity,TaskEntityMapper,StoredPrescription,RoomTaskWriteReceipts,TaskWriteReceiptEntity} U/TaskEntityMappingTest`. Definition, Kalender, Reihenfolge, Request-ID → Aufgaben, Zeitfenster und Schreibbeleg. U3/U4, R2–R5, R12.
+- R2 (3) `L/{RoomStepTemplateRepository,StepTemplateDao,TaskStepEntity}`. Aufgaben-ID und Änderungen → sortierte Vorlagen, verdichtete Positionen. TaskTemplates, R1, R4–R6, R10.
+- R3 (4) `L/{OccurrenceDao,OccurrenceEntity,RoomOccurrenceRepository,ComboObligationEntity}`. Tag, Aufgabe, Slot, Status → Ausführungen, Rang, Planungsstand und Combo-Pflichten. U5/U8/U15, R1, R4, R7–R9.
+- R4 (6) `L/{ExecutionStepDao,OccurrenceStepEntity,RepetitionResultEntity,RoomExecutionStepRepository} U/{TodayStepOrderRoomTest,StepExecutionReadTest}`. Ausführungs-ID, Fortschritt, Position → offene Schritte, Satzfolge, Reihenfolge und Flow-Angebote. U13/U14, R3, R7, R8, R11.
+- R5 (4) `L/{RoomStepEditRepository,StepEditDao,StepDetailsUpdate} U/data/local/PersistedStepNotesTest`. Schritt-ID, Änderungsplan → editierbares Ziel oder reine Notiz, aktualisierte Vorlage und betroffene Ausführungs- oder Flow-Schritte. U7, R2, R4.
+- R6 (2) `L/{RoomStepTransferRepository,StepTransferDao}`. Quelle, Ziel, Position → Vorlagenzuordnung und offene Ausführungsreihenfolge. U6, R2, R4, R8.
+- R7 (7) `L/{RoomTodayPlacementRepository,RoomTodayQueueReader,TaskResumptionEntity,TodayHiddenItemEntity,TodayPlacementDao,TodayPlacementEntity} U/TodayPlacementRoomTest`. Tag, Ziel, Aktion → Anzeigeplätze, verborgene Einträge, Wiederaufnahme und offene IDs. U11–U13, R3, R4, Flow-Blätter.
+- R8 (6) `L/{RewardDao,RoomRewardRepository,RewardBookingEntity,StatsEntity,ComboEntity} U/CompletionRoomTest`. Abrechnung, Storno, Besitzer → Buchungen, Salden, XP, Konten und Verlauf. U2/U17, R3, R4, R6, R9.
+- R9 (3) `L/{ComboDecayEventEntity,RoomDecayPeriods} U/ComboDecayRoomTest`. Pflichtzeiträume und Tagesbelege → ungeprüfte Tage, Verfallsbelege auch bei null Punkten. U18, R3, R8.
+- R10 (4) `L/{CapacityDao,CapacityResourceEntity,RoomCapacityCatalog,StepResourceLeaseEntity}`. Ressourcenänderungen, Erwerbs- und Freigabeschritt → Kapazitäten und Bindungen. U19, FlowDefinitionDao, RoomFlowGraphDefinitionRepository, R2.
+- R11 (2) `L/RoomSetRest U/TaskWritePathTest`. Schritt, Pausenvorgabe → Eingabesperre oder gespeicherter Pausentimer. R4, R8, Z2, RoomTransactionRunner. Test umfasst auch Editor, Agent, Widget und Wiederherstellung.
+- R12 (1) `L/RoomIdQueries`. IDs, reservierte Parameter, DAO-Abfrage → Teilabfragen bis 999 Bindungen, bei großen Lesemengen deduplizierte IDs und ggf. nachsortierte Ergebnisse. R1–R4, R7–R10, Flow, Timer.
+
+**K-R1 Speichern.** Editor oder Agent → SaveTaskConfiguration bzw. ApplyAgentTaskChangeSet → TaskDefinitions → R1/R2 tasks, task_schedule_entries, task_steps und ggf. task_write_receipts → IDs bzw. Wiederholung aus Beleg → LoadTaskCatalog → Aufgabenliste.
+
+**K-R2 Tag vorbereiten.** CurrentDayPreparation → MaterializeDueOccurrences mit vorheriger Teilabrechnung → R1/R3/R4/R7 occurrences, occurrence_steps, combo_obligations, Planungsfortschritt und ggf. Flow-Kandidaten → gesondert ApplyComboDecay R9/R8 combo_decay_events, ggf. Buchung und Konto → Flow-Aktivierung und Weckplanung → Tagesansicht.
+
+**K-R3 Verschieben.** MoveTodayItem → LoadTodayQueue und Flow-Blätter → R7 today_placements, today_hidden_items oder task_resumptions → Annahmestatus → LoadDashboard → Tagesansicht. MoveTodayStep ändert separat R4 occurrence_steps.position.
+
+**K-R4 Satz und Abschluss.** U14/U15 → R3/R4/R8 repetition_results, Schritt- und Ausführungsstatus, reward_bookings, combo_progress, stats, ggf. R1 Aufgabenstatus und R11 timer_sessions → nach Commit TimerManager → Ergebnis und RewardReceipt → aktualisierte Karten. Undo nutzt die Originalbuchung für die Gegenbuchung.
+
+**K-R5 Schritt ändern.** EditStep bzw. EditStepNote → R5 Zielauflösung → task_steps, occurrence_steps, ggf. flow_run_steps → neu gelesene Details. TransferTaskSteps → R6/R8 Vorlagen, offene Schritte, Konto und wirksame Buchungszuordnung → StepTransferResult → Katalog.
+
+**K-R6 Rückweg.** R1/R3/R4/R7/R8 und Graphdaten → LoadDashboard.execute → Dashboard mit Karten, XP und Historie. agenda und focus über LoadTodayQueue → TodayAgenda bzw. Focus → W1/W2.
