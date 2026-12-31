@@ -9,7 +9,7 @@ Basis c3438959e659647c208fe7643bc40a7109910bb1. Vor Einstieg [Ablauf](README.md)
 | 0 | DONE | Messwerte und vier Änderungspfade unabhängig geprüft. #669 auf main integriert (347eb19f). |
 | 1 | DONE | [Inventur](COMPONENTS.md) am d7a467df. Beide Differenzen leer, Sonderbestände und korrigierter Basisvergleich unabhängig bestätigt. #671 auf ef146914 integriert. |
 | 2 | DONE | [Blätter und Ketten](COMPONENTS.md) · 2a #672 b8febbca, 2b #673 ebff7f4b, 2c/2d #674 005038eb, 2e/2f #675 3a1df3e3 integriert. 2g #676 auf 9cb64bee integriert und geprüft. |
-| 3 | OPEN | [A/B/C](COMPONENTS.md#3--blattprüfungen) · T1/T2 siehe Pilot. 3a Y1–Y10, N1–N3 und B1/B2 mit Gegenproben integriert (#678, 3f050f7b). 3b M1–M15 mit Gegenproben aller 78 Pfade integriert (#677, 235adace). 3c U1–U23 #679 auf 10c0aae8 integriert. 3d D1–D17 #680 auf ca310fba integriert. 3e A/W/Z/C #681 auf 79af6ea1 integriert. 3f R1–R12 REVIEW · refactor/auto-review-r · Basis R1–R6 ca310fba, R7–R12 79af6ea110482810af6e5558648f981ad4539e77 · Danach G1–G7 auf refactor/auto-review-g. |
+| 3 | OPEN | [A/B/C](COMPONENTS.md#3--blattprüfungen) · T1/T2 siehe Pilot. 3a Y1–Y10, N1–N3 und B1/B2 mit Gegenproben integriert (#678, 3f050f7b). 3b M1–M15 mit Gegenproben aller 78 Pfade integriert (#677, 235adace). 3c U1–U23 #679 auf 10c0aae8 integriert. 3d D1–D17 #680 auf ca310fba integriert. 3e A/W/Z/C #681 auf 79af6ea1 integriert. 3f R1–R12 #682 auf 62e6321a integriert. 3g G1–G7 ACTIVE · refactor/auto-review-g · Basis 79af6ea110482810af6e5558648f981ad4539e77 · Lauf G-2250, 2026-12-31 22:50 UTC. |
 
 ## Kontrolle zu Phase 2
 
@@ -25,7 +25,7 @@ D1–D17 an 4d0fb70b, 7536c594, f59f182e, b14be5fc, e283409f und 8ba4e236 in Dre
 
 A1–A8 in drei Gruppen an 437cf019, W1–W3 an 8438c0b1, Z1–Z3 an 65d116a3, Z4–Z6 an c3e46382 und C1–C3 an 136046aa unabhängig geprüft. Nachproben zu A/W an 89519926 und 65d116a3, zu Z6 an 136046aa. Pfadabgleich am ungekürzten Git-Baum ca310fba (1.212 Dateien) für diese 20 Blätter, 38 + 9 + 14 + 7 = 68 eindeutige Primärpfade, beide Differenzen leer. #545 berührt A1/A3/A4/A8, #502 W2. W3 „später setzen“ bleibt ungeklärt, Ist-Verhalten erhalten. Keine Änderung an Update-Freigaben oder Fehlerverhalten ableiten.
 
-R1–R12 in Dreiergruppen an c31e6de8, ef7a1eb8, 1a4b428b und 6ee1f1e4 unabhängig geprüft. Nachproben zu R2/R5 an 1a4b428b, zu U19 und R7–R9 an 6ee1f1e4. Letzte Präzisierungen an 32877ec2 bestätigt. Git Trees an 1a4b428b ungekürzt, 51 eindeutige Primärpfade (43 main, 8 test), beide Differenzen leer. #630 berührt R9, #502 R11. Strukturkontrolle an 32877ec2 gegen 10c0aae8 bestätigt 104/294 Blätter mit A/B/C einschließlich Pilot. 190 Blätter, Ketten und Eltern noch offen. Seit 9cb64bee nur Arbeitsunterlagen geändert.
+R1–R12 in Dreiergruppen an c31e6de8, ef7a1eb8, 1a4b428b und 6ee1f1e4 unabhängig geprüft. Nachproben zu R2/R5 an 1a4b428b, zu U19 und R7–R9 an 6ee1f1e4. Letzte Präzisierungen an 32877ec2 bestätigt. Git Trees an 1a4b428b ungekürzt, 51 eindeutige Primärpfade (43 main, 8 test), beide Differenzen leer. #630 berührt R9, #502 R11. Seit 9cb64bee nur Arbeitsunterlagen geändert.
 
 ## Fortsetzung
 
