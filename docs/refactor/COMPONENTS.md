@@ -1462,22 +1462,34 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 
 - A. TaskManagementComposeControls 284–301 und TaskManagementComposeRows 345–360, 448–470 pflegen dieselben Slot- und Rhythmusressourcen doppelt. Eine Zuordnung verhindert abweichende Anzeige und Ansage.
 - B. 7e5e4882 benannte AllTasks in TaskManagement um. ADR-034 21–38 nennt die Verwaltung weiter Alles-Tab, produktziele.md 3 trennt beide. Das erschwert das Auffinden der zuständigen Karten.
-- C. TaskManagementComposePrimitives 109–124 übergibt Auswahl über Stil und Fettdruck. MobileComposePrimitives 135–145 meldet eine Taste ohne Auswahlzustand. TaskManagementComposeInstrumentationTest 28–64 prüft Filterwirkung, 224–245 Schrittaktionen, nicht die Auswahlansage. Bei Schritttreffern fehlt der Zuklappversuch (70–83). Rows 151–173, 437–445 bietet ihn an, Y2 TaskManagementUiState 79–80 erzwingt offen, V1 126–128 ändert den manuellen Kartenstand.
+- C. TaskManagementComposePrimitives 109–124 übergibt Auswahl über Stil und Fettdruck. MobileComposePrimitives 135–145 meldet eine Taste ohne Auswahlzustand. TaskManagementComposeInstrumentationTest 28–64 prüft Filterwirkung, 224–245 Schrittaktionen, nicht die Auswahlansage der Filterchips. Bei Schritttreffern fehlt der Zuklappversuch (70–83). Rows 151–173, 437–445 bietet ihn an, Y2 TaskManagementUiState 79–80 erzwingt offen, V1 126–128 ändert den manuellen Kartenstand.
 
 ### V8 · Gesten und Zielwahl
 
-- A. TaskManagementComposeDrag 83–95 nimmt außer der Quelle jeden Schlüssel, auch Slotköpfe. TaskManagementComposeScreen 74–76, 193 markiert Ziele, TaskManagementComposeDispatcher 36–65 verwirft ungeeignete. Gemeinsame Zielprüfung könnte wirkungslose Markierungen und temporäre Filterkopien je Bewegung vermeiden. Tatsächliche Anzeige am Gerät offen.
+- A. TaskManagementComposeDrag 83–95 nimmt außer der Quelle jeden Schlüssel, auch Slotköpfe. TaskManagementComposeScreen 74–76, 193–199 erfasst und markiert auch diese (TaskManagementComposeRows 57–76, 292–300, 472–481), TaskManagementComposeDispatcher 36–65 verwirft ungeeignete. Gemeinsame Zielprüfung könnte wirkungslose Markierungen und temporäre Filterkopien je Bewegung vermeiden. Tatsächliche Anzeige am Gerät offen.
 - B. 856ecd54 erklärt geteilte Zeilenindizes (Dispatcher 68–87, 130–131). produktziele.md 34–35 nennt ausschließlich Drag, tatsächlich sind auch Bedienhilfen aktiv (TaskManagementComposeRows 315–352, ADR-034 45–47).
 - C. TaskManagementComposeDragTest 20–40 und DispatcherTest 13–39, 72–104 prüfen Geometrie, Schlüssel, Such- und Slotgrenzen getrennt. TaskManagementComposeInstrumentationTest 147–220 belegt Tausch und Randscrollen. Übereinstimmung von Markierung und Auftrag bei ungültigen Zielen bleibt offen.
 
 ### V9 · Verwaltungsbefehle mit Room
 
 - A. TaskManagementFeatureRobolectricTest 236–244, 451–456, 778–781, 836–840 verwirft die von TaskDefinitions.create 43–48 gelieferte ID und liest pro Titel alle Aufgaben. Direkte IDs sparen Abfragen und die Annahme eindeutiger Titel.
-- B. Seit #645 ruft der Test die App-Befehle auf (63–75). architecture-map.md 159, 164 trifft Platzierung und Transfer, für Filter führt der Verweis ins Leere. TaskManagementUiStateTest 62–78, 175–198 prüft sie.
+- B. Seit 73570852 (#645) bezieht der Test die Befehle aus ApplicationUseCaseComposition (63–75). architecture-map.md 159, 164 trifft Platzierung und Transfer, für Filter führt der Verweis ins Leere. TaskManagementUiStateTest 62–78, 175–198 prüft sie.
 - C. Trigger und RoomTrace belegen Rangkorrektur, Wiederholung und Rollback bis zur Buchung (148–215, 746–814), zusätzlich zu D5/D8. Beim Rangabbruch 199–205 genügt jede RuntimeException. Ein früher Fehler lässt den Rollback unbewiesen. Die Ursache wie in 759–760 prüfen.
 
 ### V10 · Verwaltungsinteraktion
 
 - A. TaskManagementComposeHarnessActivity 22–41 baut den Katalog zweimal (TaskManagementComposeFixture 29–32) und ersetzt den ersten Zustand sofort. 63–90 führt Aktionen lokal nach, während TaskManagementViewModel 108–128 den gemeinsamen Listenbesitzer nutzt. Das kostet Aufbau und lässt Filterpfade auseinanderlaufen.
 - B. Fixture 20–35 speist DispatcherTest 15, Goldens 37–47 und Gerätefälle 96–122. Die Phasenkommentare (auch Harness 15) verdecken diese Mehrfachnutzung seit #466. all-tasks-characterization.md 3–16 nennt keinen Verwaltungsgestentest.
-- C. TaskManagementComposeInstrumentationTest 146–167, 169–220, 223–246 prüft echten Tauschauftrag, Randscrollen, Stopp und Bedienhilfen. Am Rand reicht „drop“, das TaskManagementComposeScreen 160–168 auch bei handled=false meldet. Der Auftrag kann dort ausbleiben. X13 1368–1460 prüft ViewModel und Room getrennt.
+- C. TaskManagementComposeInstrumentationTest 146–167, 169–220, 223–246 prüft echten Tauschauftrag, Randscrollen, Stopp und Bedienhilfen. Am Rand reicht „drop“, das TaskManagementComposeScreen 160–168 auch bei handled=false meldet. Der Auftrag kann dort ausbleiben. X13 1447–1460 prüft ViewModel, Room und Rückprojektion zusammen, getrennt vom Gestentest.
+
+### V11 · Bildvergleiche der Verwaltung
+
+- A. TaskManagementComposeGoldenRobolectricTest 39–55 baut dieselbe offene Morgenkarte viermal. Ein benannter Zustand vermeidet Drift zwischen Standard-, Größen- und Nachtfällen. Zehn separate Activity-Aufbauten bleiben (58–113).
+- B. d850d596 entfernte vier Szenarien samt Bildern und Registereinträgen. golden-risks.tsv 12 (AT-04) nennt einen leeren Bestand. Test 47–48 und TaskManagementComposeFixture 35–62 zeigen ein leeres Archiv bei vier aktiven Aufgaben. AT-10 (17) siehe V6. Test 46, 94 setzt nur die Quelle, ohne Zeigerhöhe fehlt der Zielstrich.
+- C. Alle zehn PNG dekodiert. Paarvergleich der acht hellen Referenzen mit 824 × 1404 Pixeln nach Test 67–68 und GoldenAssertions 129–144, 204–208. Pixel zählen bei maximaler absoluter RGB-Kanaldifferenz über 64, Fehler erst über 10 %. 26 von 28 Paaren bleiben darunter. standard gegen empty-status 31.856 von 1.156.896 (2,75 %), gegen filters-dropdown 38.104 (3,29 %), gegen sort-drag-targets 76.586 (6,62 %). Ein Standardbild als Ersatz würde jeden anderen gleich großen hellen Fall bestehen. Statischer Bildvergleich, keine Neudarstellung.
+
+### V12 · Großer Katalog und Rückkehr
+
+- A. TaskCatalogScaleTest 33–35 zählt nur SELECT am Stringanfang. Anders als RoomTrace 85–95 (Host) übersieht die eigene Geräteauswertung zusätzliche WITH-Lesezugriffe. Einheitliche Erkennung macht den Abfragevergleich belastbarer.
+- B. all-tasks-characterization.md 14–16 nennt nur den nativen Pfad. Seit #666 durchläuft TaskListViewportTest 46–68 auch Compose. ComposeCatalogViewport 59–68 zählt zudem für TaskCardComparisonInstrumentationTest 197–214. Der zweite Nutzer erklärt den separaten Helfer.
+- C. TaskCatalogScaleTest 38–66 sichert drei SELECTs für 1.200 Aufgaben (#401). Slotfolge und Anzahl allein erkennen keine vertauschten Platzierungs-IDs bei gleicher Belegung. TaskListViewportTest 139–155, 169–225 vergleicht beide Rückkehrpositionen mit 3 px Toleranz. Nur Views begrenzen montierte Zeilen. Die Zeit bis OnPreDraw steht im Log, der 90-s-Wächter prüft Ankunft ohne eigenes Framebudget.
