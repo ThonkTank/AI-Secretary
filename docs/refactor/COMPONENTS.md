@@ -1264,7 +1264,7 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 
 - A. DatabaseFactory 12–21 ist final und zustandslos. AppContainer 86–99, 161 reicht die Instanz durch zwei Konstruktoren für einen Aufruf. Statisches create spart Objekt und Parameter. Gemeinsamen builder mit Diagnosesperre, Migrationen und Testdateien erhalten.
 - B. DatabaseContract 3–5 liefert nur die Zielversion für AppDatabase 54–55. Den Kommentar zur Upgradegrenze auf upgrade-baseline.json 2–6 und DatabaseFactory 22–23 verweisen lassen (2eb24974, releasing.md 209–226). Das trennt die Zuständigkeiten beim Versionswechsel.
-- C. CurrentUpgradeSmokeRoomTest 74–83, 112–138 prüft das Archiv, erkennt aber keinen fehlenden onOpen-Bericht (DatabaseFactory 24–28). G7 im selben Aufbau prüfen. Bei pass 1 die seit Wiederöffnung hinzugekommenen ShadowLog-Einträge für MigrationRecovery isolieren (Seed scenario.json 424–433, erwartete Zeile 1049–1060).
+- C. CurrentUpgradeSmokeRoomTest 74–83, 112–138 prüft das Archiv, erkennt aber keinen fehlenden onOpen-Bericht (DatabaseFactory 24–28). G7 im selben Aufbau prüfen. Bei pass 1 die seit Wiederöffnung hinzugekommenen ShadowLog-Einträge für MigrationRecovery isolieren (Seed scenario.json 424–433, erwartete Zeile 1049–1060). Für den unveränderten Seed genau eine neue Meldung „Committed recovery: schema=24 table=flow_run_steps archivedRows=1“ ohne Nutzdaten erwarten.
 
 ### S2 · Buchungszuordnung 36 → 37
 
@@ -1312,7 +1312,7 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 
 - A. In 38.json unterscheidet sich gegenüber 37 nur Zeile 4. Gleicher Hash, gleiches Setup. Beide Eingaben erhalten, da die Version über den Aufruf von S3 entscheidet.
 - B. Textgleich mit dcfd2d2e. upgrade_scenario.py 30–53 erzeugt Lücken nur für 36/37. Das erklärt die Trennung bereits.
-- C. Ab 38 läuft nur S4 (S6 812–859). Der gleiche Strukturhash erkennt keine erneut ausgeführte Datenreparatur. Die Versionsprüfung aus S8 deckt die Zuordnung der Eingabe ab.
+- C. Ab 38 läuft nur S4 (S6 812–859). Der gleiche Strukturhash erkennt keine erneut ausgeführte Datenreparatur. Die Versionsprüfung aus S8 deckt nur die Zuordnung der Eingabe ab. In einer separaten 38er Probe offene reguläre Schritte mit Positionen 2 und 4 nach S4 unverändert erwarten.
 
 ### S10 · Schema 39
 
@@ -1355,3 +1355,9 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. RoomRepositoryFixture 50–57, 97–105 liest erledigte Pflichten direkt beim DAO, offene über die Testmethode RoomRewardRepository 258–261. Beide Kontrollen über RewardDao 191–192, 243–246 führen, auch den Gesamtbestand (XpComboRobolectricTest 123–128). So entfällt ein Testzugang im Produktivcode.
 - B. 73570852 beseitigte den Testpfad ohne Ablaufsteuerung. teststrategie.md 51–79 trennt App-Befehle und unabhängige Kontrolle. AssistantRoomFixture 11–27 öffnet dem Nachbarpaket die interne Verdrahtung (AssistantPromptTest 35–42, 232–257). Keine zweite Befehlslogik.
 - C. CompletionRoomTest 277–295 schützt Rollback, GraphFlowRuntimePersistenceTest 483–507 einmalige XP nach Neuverdrahtung. ExecutionDatabase 22–27 und AssistantRoomFixture 23–24 setzen keine Satzpause (ApplicationUseCaseComposition 64–72, 128–130). TaskWritePathTest 48–60, 839–888 prüft mit Timer. Eigener Aufbau hier begründet.
+
+### S17 · SQL-Aufzeichnung
+
+- A. RoomTrace 58–69 baut für readSql() nach dem Snapshot zwei Ergebnislisten. Filtern und Abbilden im selben Stream spart die Zwischenliste. AgentTaskIntegrationRobolectricTest 79–82, 307–308 wertet dieselbe Messung fünfmal aus. Eine SQL-Liste reicht.
+- B. teststrategie.md 81–95 trennt Versuch und Commit seit b12448eb. 117944e1 erklärt den veralteten Präfix nach Aliaswechsel. RoomTrace 17–22 unterscheidet beide Abfragen über die DAO-Texte (CatalogDao 73–76, FlowOfferDao 25–34). Keine Änderung nötig.
+- C. RoomTraceTest 38–50 schützt Nullwerte und Reihenfolge. bindings() 76–77 liefert auch bei einer Abfrage ohne Parameter eine leere Liste. UseCaseRobolectricTest 765–766 würde etwa einen separaten Vollscan auf repetition_results übersehen. In denselben reads() jeden separaten Zugriff ausschließen, die Unterabfrage des LEFT JOIN in ExecutionStepDao 32–46 zulassen. Kein neuer Room-Aufbau.
