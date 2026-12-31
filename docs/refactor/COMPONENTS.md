@@ -2025,7 +2025,7 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 ### X10 · Startbildschirm und Vorschauen
 
 - A. DebugPreviewFixtures 185–200, 268–289 erzeugt offene Schritte immer mit Toggle und kopiert sie mit derselben Aktion. Direktes Weiterreichen und Zählen spart die zweite Aktionswahl und neue Objekte.
-- B. HomescreenPreviewActivity 43 zählt noch die zehn Vorlagen aus 6f9f766e. Seit #422 umfasst die Galerie auch Chat. HomescreenGoldenRobolectricTest 36–105 und golden-risks.tsv 38–49, 77–83 führen 19 Bildreferenzen. Diese zählen keine Galerieoptionen. Der Test nutzt in 67, 73 Szenarien erneut und prüft in 107–149 weitere ohne Golden. Ein Registerverweis erspart eine weitere Zählung.
+- B. HomescreenPreviewActivity 43 zählt noch die zehn Vorlagen aus 6f9f766e. Seit #422 umfasst die Galerie auch Chat. HomescreenGoldenRobolectricTest 36–105 und golden-risks.tsv 38–49, 77–83 führen 19 Bildreferenzen. Diese zählen keine Galerieoptionen. Der Test rendert `overview` in zwei Breiten (41, 67), vergleicht `grown-leaf` mit `expanded-320` (73) und prüft weitere Szenarien ohne Golden (107–149). Ein Registerverweis erspart eine weitere Zählung.
 - C. Alle 19 PNG vollständig dekodiert, Maße wie im Test, keine Neudarstellung. Pixelvergleich exakt (222–226). HS-01 verspricht die erledigte Aufgabe. complete.png zeigt nur den eingeklappten Zähler (CompletedTodayView 52–62, 94–96). Eine fehlende Zeile bei gleichem Zähler bleibt im Bild unentdeckt.
 
 ### X11 · Bildprüfung und Register
