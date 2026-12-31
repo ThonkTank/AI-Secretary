@@ -1935,20 +1935,20 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 ### L7 · Testkarte und Bildvergleich
 
 - A. FocusTaskViewGoldenRobolectricTest 78–133 baut Fenster, Messung und Vergleich zweimal. Nur 86–93 sichert die Höhe nach dem Leerlauf. Ein gemeinsamer Aufbau mit fester Fenstergröße verhindert abweichende Ausschnitte. Der Parameter allowDefer 105 bleibt ungenutzt (FocusCardView 191).
-- B. Seit 7e600728 öffnet TodayOverviewView 229–247 die Karte inline. FocusTaskView 14–52 dekoriert nur den Test. architecture-map.md 167 verweist für Bilder auf den Aktionstest. HomescreenGoldenRobolectricTest 73 zeigt den eingebetteten Zustand.
+- B. Seit 7e600728 öffnet TodayOverviewView 229–247 die Karte inline. FocusTaskView 14–52 dekoriert nur den Test. architecture-map.md 167 verweist für Bilder auf den Layout- und Aktionstest FocusTaskViewTest. HomescreenGoldenRobolectricTest 73 zeigt den eingebetteten Zustand.
 - C. Alle sechs RGBA-PNG dekodiert. GoldenAssertions 129–144, 204–205 erkennt bei Toleranz null jedes andere Pixel. In hygiene-unequal-rings sind die letzten 66 von 1.850 Zeilen komplett transparent (54.384 Pixel). Die Zeilenzahl wird vor dem Leerlauf geprüft (Golden-Test 67, 115–132), die Endhöhe bleibt offen. Statischer Bildbefund.
 
 ### L8 · Dialoge und Geräteeingaben
 
 - A. StepNoteDialogInstrumentationTest 44–74, 184–223, 272–280 und StepQuickEditInstrumentationTest 45–75, 263–301, 320–328 wiederholen 79 Zeilen bis auf eine zusätzliche Notiz-ID. Gemeinsame Testeinrichtung hält Paketprüfung, Room-Daten und Rücksetzen der Tastatur synchron.
 - B. bc74b8dc erklärt die Fensterreihenfolge, 91f4f83e und e4b137b9 den gemeinsamen Editor. architecture-map.md 138–139 trennt Entwurf und Fenster zutreffend. Die gesicherte sichtbare ID (TodayDialogHost 47–71, 165–168) hält die Bestätigung vor einem spät geladenen Entwurf.
-- C. 15 Gerätetests schützen Eingabe, Activity-Wechsel und Room, StepEditorHostRobolectricTest 104–185 die Fensterfolge. TodayDialogHost 89–99 quittiert vor Priorität und Gesten ohne Gültigkeitsprüfung, anders als 145–162. Ein alter Menürückruf könnte noch handeln. PresentationStateRobolectricTest 1194–1229 prüft nur die alte Quittung.
+- C. 15 Gerätetests schützen Eingabe, Activity-Wechsel und Room, StepEditorHostRobolectricTest 104–185 die Fensterfolge. TodayDialogHost 89–99 quittiert vor Priorität und Gesten ohne Gültigkeitsprüfung, anders als 145–162. Ein alter Menürückruf könnte noch handeln. PresentationStateRobolectricTest 1220–1222 prüft eine veraltete Quittung, keinen verspäteten Menüklick.
 
 ### L9 · Gesten auf dem Gerät
 
 - A. TodayInteractionInstrumentationTest 449–471 und TodayProductInteractionScenario 574–588 prüfen Fokus, Sichtbarkeit und Fensterschnitt bis zur selben 3-Pixel-Grenze doppelt. Eine gemeinsame Prüfung vermeidet verschiedene Berührungsziele. Scrollen und Diagnose bleiben fallspezifisch.
 - B. Seit 7e600728 prüft das Produktszenario 136–154 Tagesabschluss und Undo. today-placement-actions.md 78–79 und Testname 90 nennen Wiederherstellung versteckter Aufgaben. Dafür ist TodayActionIntegrationRobolectricTest 758–772, 1481–1495 der belastbare Einstieg.
-- C. Der bedingte Soak wiederholt 16 Methoden fünfmal (a2e95992, run-instrumentation-soak.sh 4–15). Der native Schritt-Drag prüft nur einen Auftrag für a, kein Ziel und kein Room (Test 130–147, 539–556). Auch eine falsche Einfügeposition bestünde. Der Produktfall 100–134 liest Room nach Bedienungshilfe. 184–205 löst den Abbruch durch manuelles rebind am alten Koordinator aus.
+- C. Der bedingte Soak wiederholt 16 Methoden fünfmal (a2e95992, run-instrumentation-soak.sh 4–15). Der native Schritt-Drag prüft nur einen Auftrag für a, kein Ziel und kein Room (Test 130–147, 539–556). Auch eine falsche Einfügeposition bestünde. Der Produktfall 100–134 liest Room nach Bedienungshilfe. TodayInteractionInstrumentationTest 184–205 löst den Abbruch durch manuelles rebind am alten Koordinator aus.
 
 ### L10 · Kartenprototyp
 
