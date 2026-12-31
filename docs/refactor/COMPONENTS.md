@@ -520,3 +520,31 @@ Q, L, X relativ zu app/src mit J und K wie oben.
 **K-X2 Maserung.** Header oder Karte → X5/X6 → X8 request → Cache oder X7 im Worker → View.post → Generation und Schlüssel prüfen → invalidateGrain → Canvas.
 
 **K-X3 Prüfungen.** X10 → DashboardRenderer.render oder WidgetRemoteViewsFactory.create().apply → awaitIdleForTest und Hauptthread → Bitmap → X11 → Bericht und Testergebnis. X13 definitions.create → In-Memory-Room → refreshDatabase → Aufgabe in Heute und Verwaltung.
+
+### AA · App-Build, Ressourcen, Hilfen und Geräteprüfungen (81)
+
+Relativ zu app/src mit J und K wie oben, außer AA1. Sterne ersetzen Zeichen im selben Verzeichnis.
+
+- AA1 (3) `app/{build.gradle.kts,proguard-debug.pro,proguard-release.pro}`. Modell, Releasevertrag, Signierung, Varianten → APKs, BuildConfig, Testassets. N, Room, CI.
+- AA2 (5) `{androidTest,debug,cardBenchmark}/AndroidManifest.xml androidTest/AndroidManifest-upgrade.xml debug/res/`. Variante → Runner, Zielpaket, Test-Activities, Diagnoseprovider. AA1, AA14–AA16.
+- AA3 (5) `main/AndroidManifest.xml main/res/{drawable/ic_launcher_foreground.xml,drawable/ic_timer_notification.xml,mipmap-anydpi/,xml/update_file_paths.xml}`. Systemereignis → Activities, Receiver, Widget oder APK-URI. F1, Timer, UpdateInstaller.
+- AA4 (3) `main/J/{BundleValues,Utf16,ValidationIssue}`. Titel, Entwurf, Validierung → zeichensicherer Text, Bundle-Rückweg, Fehler je Seite und Schritt. E4–E7.
+- AA5 (1) `main/J/EmptyStateView`. Palette und Platzhalterstatus → Leeransicht, optionaler onAdd-Callback. X3, AA11. Produktiver Aufrufer unbestätigt.
+- AA6 (1) `main/J/UiCommand`. Aktion und ID → Gleichheitsschlüssel und Belohnungsanker. E2, V1, Q2/Q9.
+- AA7 (4) `main/J/presentation/{AndroidUiTextProvider,UiTextProvider,StepTextFormatter} test/J/presentation/StepTextFormatterTest`. Menge, Notiz, Ressourcen → lokalisierter Schritttext. E11, W2.
+- AA8 (10) `main/res/drawable-nodpi/ main/res/drawable/{ic_drag_handle,ic_expand_less,ic_expand_more,journal_*,nav_*,template_edit}.xml`. Bild- und Symbolressourcen → Hintergrund, Navigation und Bearbeitungszeichen. Dashboard, Editor.
+- AA9 (16) `main/res/{layout/,drawable/widget_*.xml,xml/task_widget_info.xml,xml-v31/}`. Launchergröße und Modell → vier Widgetlayouts, Schrittzeilen und Aktionen. F14/F15.
+- AA10 (7) `main/res/{font/,raw/}`. Schriften und Lizenzen → Typografie und vor Ressourcenbereinigung geschützte Lizenztexte. X1, AA1.
+- AA11 (6) `main/res/values/{colors,dimens,ids,strings,styles,task_sheet}.xml`. Ressourcen-ID → Texte, Maße, Stil, View- und Aktionskennungen. AA5–AA10, Aufgabenblatt.
+- AA12 (3) `main/J/DiagnosticBootstrap androidTest/J/{EarlyDiagnosticInstrumentation,DiagnosticProbeInstrumentation}`. Protokoll 1 → geschützter Prozessstart, SQLite-Lesebericht. S1, AA13.
+- AA13 (5) `androidTest/assets/ androidTest/J/{DiagnosticFixtureInstrumentation,DiagnosticFixtures,NormalDiagnosticRecoveryInstrumentation} debug/J/DiagnosticWitnessProvider`. Isoliertes Emulatorschema → Testdaten, Ereignisnachweise, Wiederanlaufprüfung. WorkManager, Timer.
+- AA14 (3) `androidTest/J/{UpgradeExpectationInstrumentationTest,UpgradePersistenceProbe,UpgradeProbeInstrumentation}`. Installationsphase und Fixture → DB-, Einstellungs- und Fortsetzungsprüfung. H10, Q10.
+- AA15 (5) `{debug,release}/J/PresentationTrace test/J/PresentationTraceTest androidTest/J/{PresentationAwaiter,PresentationAwaiterTest}`. Debug-Ereignis oder Frame → Bedingungsprüfung oder Fehlerbericht. Release ohne Aufzeichnung. F3, AA16.
+- AA16 (2) `androidTest/K/Native*.kt`. Selektor → sichtbare Zielgrenzen, einmaliger Klick oder Fehler. UI Automator, AA15.
+- AA17 (2) `test/J/{ArchitectureBoundaryTest,DependencyBoundaryRobolectricTest}`. Quellen, Einstellungen, Debug-Container → Grenzprüfungen. Editorprimitiven, S13, Updates.
+
+**K-AA1 Produktion.** Editor → AA4 → E2 → K-E2. Widgetabschluss → Q10 → completeOccurrence → R3/R8 → Invalidierung → F14 → AA7/AA9 → Launcher.
+
+**K-AA2 Diagnose.** AA12 → Geschäftsstart blockiert → SQLite OPEN_READONLY → Status-Bundle. AA13 prüft getrennt Datenbestand, Worker-Retry und normalen Neustart.
+
+**K-AA3 Upgrade.** AA14 → Seed → APK-Wechsel → F3 → Schema- und Zeilenprüfung → COMPLETE-Broadcast → Flowzweige und Buchungen bei Wiederholung vergleichen.
