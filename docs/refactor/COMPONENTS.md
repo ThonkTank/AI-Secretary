@@ -695,3 +695,123 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. TaskCardBenchmark.kt 174–176 wiederholt die Layoutentscheidung aus TaskCardComparisonActivity 248–263. Szenario und Renderer bestimmen an beiden Stellen die sichtbare Wischfläche. Ob das vorhandene card_prototype_surface für beide identische Grenzen liefert, ist offen. Messbedingungen bewahren.
 - B. c3438959 (#666) führte für list eine eingeklappte Fahrt ein. Abweichung zur beschriebenen Zahl der Durchgänge und zum Container siehe B1.
 - C. Z. 108–115 prüfen Projektionsänderung, 177–184 nur sichtbare Fläche und Swipe-Rückgaben. TaskCardComparisonInstrumentationTest 229–233 scrollt programmatisch. Eingeklappte Position außerhalb der Messung je Renderer nach Hinweg und nach Rückweg prüfen. Der Gesamtvergleich allein erkennt Stillstand nicht. Umfang siehe B1 und run_task_card.py 138–145.
+
+### M1 · Katalograng
+
+- A. TaskOrdering 30–53 sortiert nach Rang und ID. Benachbarte Ränge beim Gruppenaufbau zu vergleichen spart distinct().count() samt zusätzlicher Menge. Gleichstände im gesamten Katalog beachten, nur bei Bewegung normalisieren und nur geänderte Ränge schreiben.
+- B. aee16d88 trennte Katalog-, Platz- und Tagesordnung. Seit daf64e2b genügen ID, Priorität und Rang (TaskDefinitions 185–188, RoomCatalogRepository 61–68, CatalogDao 45–48). Entry hält die Abfrage schmal.
+- C. UseCaseRobolectricTest 556–580 schützt Abfrage und Kalenderdaten bei verschiedenen Rängen. DomainModelTest 62–73 betrifft Tagesplätze. Ein JVM-Fall mit Ranggleichheit außerhalb der bewegten Gruppe könnte ID-Reihenfolge, Fremdpositionen und leere Änderungen ohne Bewegung sichern.
+
+### M2 · Gleichzeitige Änderungen
+
+- A. TaskDefinitionMerge 33–41, 69–75 klont bei leerer Konfliktmenge die Feldwahl und prüft dieselbe Kombination bei negativem erstem Ergebnis zweimal. Bei ONCE genügt dann ein Schrittdurchlauf. Die erste Prüfung und bei Konflikt beide Varianten erhalten.
+- B. architecture-map.md 120–121 schreibt den Vergleich SaveTaskConfiguration zu, 157 verlinkt TaskDefinitions und TaskEditorSaveBoundaryRobolectricTest. Dort 36–45 liegen Beleg und Basis, erst TaskDefinitions 58–65 ruft TaskDefinitionMerge aus bb8dc8e3 auf. Ein direkter Verweis samt Konflikttest verkürzt die Suche.
+- C. TaskEditorWriteOwnershipTest 147–168 prüft ONCE bei strittigem Zeitplan mit Robolectric und DB. Ein JVM-Fall mit ONCE nur im Entwurf und neuem Schrittrhythmus nur im Bestand sollte SCHEDULE und STEPS melden. Sonst kann TaskDefinition 82–86 den Rhythmus still löschen.
+
+### M3 · Kalender
+
+- A. TaskCalendar 33 garantiert mindestens einen Intervalltag. Die gleiche Begrenzung bei jedem Folgetermin in ScheduleCalculator 20–21 ist damit überflüssig.
+- B. daf64e2b trennt Kalender und Abschluss. Präzisierung zu M3 oben. DueDatePlanner 60–83 ermittelt Folgetermin und zählt freie Plätze. MaterializeDueOccurrences 141–145 übergibt beides an TaskCalendar 64–74. CatalogDao 52–53 schreibt nur Termin und Restzahl.
+- C. DuePlanningTest 17–64 prüft Kollisionen und Rückstandsmodi, UseCaseRobolectricTest 658–685 Rollback und Restzahl. TaskEntityMappingTest 22–36 erfasst leere Rhythmus- und Grenzcodes nicht. Ein JVM-Fall könnte den Unterschied zwischen FOREVER als Ersatz (TaskBoundKind 13–19) und Ablehnung (Recurrence 15–21) sichern.
+
+### M4 · Zeitmaske und Plätze
+
+- A. TaskSchedule 109–115 kopiert über ein EnumSet zurück in eine Liste. TimeOfDay 7–13, 30–35 liefert bereits eindeutige, geordnete, unveränderliche Plätze. TaskDefinition 54–55, 93 sichert nichtleere Wiederholungsmasken, TaskSlot 3–7 die gleiche Ordnung. Direkte Nutzung spart beide Kopien. Ersatzplatz bei ONCE und Reihenfolge der ID-Vergabe in DefinitionOrder 47–49 erhalten.
+- B. 7b821833 und 00b0ac66 bündelten Plätze und Ränge in TaskSchedule 14–19, 40–49, 71–74 für OccurrencePlanner 141 und MoveScheduleEntry 62–87. TaskScheduleEntity 9–18 schützt zusätzlich die Eindeutigkeit in Room.
+- C. DomainModelTest 41–106 prüft Ränge, Duplikate und Codes. UseCaseRobolectricTest 187–240 sortiert erneut. Ein JVM-Test von desiredSlots für alle 15 Wiederholungsmasken, NIGHT → LATER und ONCE würde auch vertauschte Reihenfolgen erkennen.
+
+### M5 · Schrittvorlage
+
+- A. TaskTemplates 40, 54–56 zerlegt eine geprüfte Definition. TaskStepTemplate 24–42 baut sie zur Prüfung erneut auf, kopiert Felder und rekonstruiert sie zum Vergleich. Direkte Weitergabe spart Feldlisten und Validierung. ID-Grenze beachten. Reine Leerzeichen bleiben in der Vorlage, werden in TaskStepDefinition 23 zu null und in TaskStepId 9–11 abgelehnt. Bestandsdaten unbekannt.
+- B. 22a9ac17 bündelte Menge und Pause in StepPrescription. architecture-map.md 48, 133–134 und StepSnapshotFactory 20–42 erklären die getrennten Lebenszyklen von Vorlage, Ausführung und Lauf. Gemeinsamen Wert und getrennte Identitäten bewahren.
+- C. RestTimerPolicyTest 12–26, StepPrescriptionTest 13–40 und TaskEntityMappingTest 38–62 schützen Standards, Pausen und gültige Mengen. DomainModelTest 146–157 scheitert bei 0 bereits in StepTestFixtures 25–29. Ein JVM-Fall über StepPrescription.draft mit 0 Sätzen könnte die getrennte Grenze prüfen. Entwurf erlaubt (14–20), Übernahme abgelehnt (TaskStepDefinition 33).
+
+### M6 · Schnelländerung
+
+- A. StepEditPlan 14–35 erzeugt auch ohne Änderung eine Vorlage, RoomStepEditRepository 23–25 schreibt sie vor der Ausführungsprüfung. Ein Vergleich der Definitionen (TaskStepDefinition 43–49) könnte bei unveränderter Live-Vorlage allein updateTemplate sparen. Die Ausführung kann trotzdem abweichen (EditableStep 20–23). changesExecution() allein übersieht Rhythmus und aufgeschobene Vorgaben. Ziel und Fortschritt weiterhin frisch prüfen.
+- B. 55f88017 bündelte Zielauflösung und Abgleich. ADR-040 82–110 erklärt die Grenze, 126–128 nennt noch API 26/35. Seit d850d596 läuft StepQuickEditRobolectricTest 33–35 nur auf SDK 35. Nachweis berichtigen.
+- C. StepEditPlanTest 11–37 schützt Pausen und Aufschub, StepQuickEditRobolectricTest 368–394 Zielverlust, Rollback und konkurrierende Notiz. Ein JVM-Fall je abweichender Vorlagen-ID bei vorhandener Ausführung könnte beide Vergleiche in StepEditPlan 15–16 absichern.
+
+### M7 · Assistentenvorschläge
+
+- A. AgentTaskSnapshot 40–84 ruft pro Fingerabdruck 32-mal String.format auf. Direkte Hexausgabe spart Formatierarbeit. Feldfolge, UTF-8 und 64 kleingeschriebene Hexzeichen müssen für gespeicherte Vorschläge identisch bleiben (ApplyAgentTaskChangeSet 62–64).
+- B. 2a737160 führte die Modelltypen ein, 65cc9ab6 ergänzte die Wiederholung per Beleg. In assistant.md 11 die Upgradegrenze präzisieren. Bei STALE oder REJECTED bleibt die neue Vorschau offen, Altvorschläge erhalten den Ergebnisstatus (SecretaryConversation 280–296).
+- C. AgentTaskIntegrationRobolectricTest 168–179, 233–249 prüft Titelwechsel und Veraltung. AgentJsonCodecRobolectricTest 23–42, 76–81 nutzt einen künstlichen Fingerabdruck und einen zu kurzen Wert. Ein JVM-Fall mit festem Erwartungswert und isolierter Pausenänderung könnte Formatdrift erkennen.
+
+### M8 · Ausführung und Abrechnung
+
+- A. Occurrence 65–96 wiederholt bei fünf Zustandswechseln neun unveränderte Felder. Eine gemeinsame Kopiermethode für Zustand und Datum senkt das Risiko, Herkunft oder Laufdaten zu verlieren. OPEN-Prüfungen 78–86 und CompletionStateMachine 25–43 erhalten.
+- B. Zur Übersicht in architecture-map.md 160–161. 0742b6d4 führte die gezielte ID-Abfrage ein, a2bacbb4 den Abrechnungskandidaten mit Schutzmerkmal, 05dda3b9 OpenWork. OpenWork 9–24 verdichtet auch Flows, SettlementCandidate 3–12 schließt sie aus. Bei Wiedervorlage bleibt die Arbeit geschützt, die Timerprüfung läuft weiter (SettlePreviousPartialOccurrences 53–66). Beide Formen sinnvoll.
+- C. CompletionArchitectureTest 81–92, 115–123 prüft Ernte und Wiederöffnung, CompletionRoomTest 489–519 einmaligen Übertrag. OccurrenceDao.updateOccurrenceState 15–16 schreibt nur Zustand und Datum. Ein JVM-Vergleich der fünf Kopien könnte verlorene Herkunft im Speicher erkennen.
+
+### M9 · Satzfortschritt
+
+- A. RepetitionProgress 38–50, 88–109 und OccurrenceStep 42–53, 128–151 kopieren die Satzliste bei Eingabe oder Korrektur dreimal. Den geprüften unveränderlichen Fortschritt direkt zu übernehmen spart eine Kopie und erneute Prüfung. Validierung beim Lesen, Herkunft, Combo- und Flow-ID erhalten.
+- B. RepetitionProgress 11–14 nennt seit f96b8b08 „complete remaining“ für Abschluss ohne Ergebnisse. „Rest erledigen“ ergänzt Planwerte (OccurrenceCompletionService 74–95, CompletionBatch 55–56), „Für heute abschließen“ bewahrt Teilwerte (StepExecutionService 75–82, OccurrenceStep 94–99). Verweis auf produktziele.md 14–15 vermeidet Widersprüche.
+- C. RepetitionProgressTest 31–53 prüft die Eingabegrenze nur für Zahlen. record und correct nehmen auch SetResult.restore(1200) an (SetResult 13–29, RepetitionProgress 88–113). Ist-Verhalten je Objektpfad im JVM-Test festhalten. Kein UI-Fehler belegt. Altwerte beim Lesen und Ergänzen bewahren (CompletionRoomTest 136–153).
+
+### M10 · Ablaufgraph
+
+- A. FlowEditorViewModel 211 → FlowEditorDraft 97–111, 135–140 → FlowTileGraph 27–49, 149–160, 209–218. Bei nicht leerem Graphen baut appendStep dreimal die Topologie samt Sortierung auf. Eine explizite Position kann danach noch eine Neuordnung auslösen (ViewModel 214). Alle offenen Enden in Kachelreihenfolge anzubinden und den Entwurf direkt zu erzeugen spart zwei Aufbauten und die erneute Schrittzuordnung. Unverbundenes add für Import und Tests erhalten. Überschneidung mit #663 beachten.
+- B. FlowDelayPolicy 5 beschreibt eine Kantenwartezeit. Seit 06cd96b8b kann auch der letzte Knoten warten (FlowGraphDefinition 11, 39–54, FlowGraphExecution 109–128). Kommentar präzisieren.
+- C. FlowTileGraphTest 83–91 prüft Enden und Starts. Vollständige Kantenfolge und unveränderter Ausgangsgraph nach append wären im selben JVM-Test prüfbar. FlowGraphExecutionTest 86–98, 289–300 schützt Schlusswartezeit und einmalige Abholung.
+
+### M11 · Startangebot und Laufübersicht
+
+- A. FlowCandidate 16–30 und FlowTaskSheetPlacement 25–30 trennen Fälligkeit und verschiebbaren Platz. LoadGraphFlowSheets 196–199 zerlegt FlowStart 5–15 für FlowTaskSheet.Entry.candidate 37–40 in Vorlage und Wartezeit. Das gemeinsame Startangebot als Argument hält beides zusammen, ohne Kapazität zu reservieren oder den Graphen früher einzufrieren.
+- B. architecture-map.md 105–108 erklärt Einfrieren und Vorschau. Die gemeinsame Lesestrecke aus 29105e60 zeigen LoadFlowRuns 18–19, LoadGraphFlowSheets 32 und RoomFlowGraphRunRepository ab 34. FlowRunDao 25–37 filtert sichtbare Läufe, FlowRunSummary 75–93 leitet Aktionen, Abholung und Frist ab. Monitor und Tagesansicht sparen das Laden des Graphen.
+- C. GraphPersistenceContractTest 68–112, 588–606 vergleicht Übersicht und Graph bei einer Frist je Lauf. Bei parallelen Zweigen in 419–429 könnte ein Vergleich mit visibleRuns() erkennen, wenn FlowRunSummary 86–93 den ersten statt des frühesten Termins übernimmt.
+
+### M12 · Laufzustand und Übergang
+
+- A. FlowGraphExecution 235–238 kopiert alle Schritte bei copy() in eine Liste. FlowGraphRun 33–59 iteriert sie nur und baut einen eigenen unveränderlichen Index. `Collection<Step>` und steps.values() könnten diese Zwischenkopie sparen. Reihenfolge, Prüfungen und defensive Kopie der Bindungen erhalten.
+- B. architecture-map.md 105–108, FlowGraphRunRecord 6–30 und FlowResourceState 3–9 trennen Lauf, Platz und Belegung. Seit f123be9c genügt in FlowGraphRun 124–132 die Kontrolle direkter Nachfolger dank Vorgängerprüfung 55–59. Das spart einen Teilgraphen.
+- C. FlowGraphExecutionTest 24–44 senkt beim Rücksprung alreadyPaidTau und setzt zugleich collected zurück. Jede Sperre in FlowRunTransition 24 könnte einzeln entfallen. Zwei getrennte JVM-Fälle würden beide Fehler unterscheiden. GraphPersistenceContractTest 172–184 schützt den Room-Rollback bei konkurrierender Zahlung.
+
+### M13 · Combo und Rücknahme
+
+- A. ComboProgress 39–50 begrenzt Änderung und Rücknahme zweimal auf 0 bis Integer.MAX_VALUE. Eine gemeinsame Begrenzung mit long verhindert abweichende Regeln. Keine Negation im int. Tatsächlich angewandtes Delta und Buchungsdatum erhalten (RewardAccounting 88–95, 191–195).
+- B. ADR-024 47–48 beschreibt seit b3fa628a die Benutzerregel pauschal. Der explizite Bedingungsabschluss nutzt den Standardgewinn 2 (ComboPolicy 5, 20–22, RewardAccounting 202–204, RewardCalculator 18). Ein Verweis auf ADR-010 104–105 verhindert falsche Angleichung.
+- C. ComboRulesTest 15–27, 47–52, ComboDecayRoomTest 138–171 und XpComboRobolectricTest 301–324, 369–409 schützen unter anderem Nullgrenze, Tagesbelege, XP-Überlauf und normales Undo. Eine JVM-Probe ab MAX_VALUE−1 mit +2, angewandt +1 und Rücknahme samt Datum würde die obere Combo-Grenze sichern.
+
+### M14 · Buchungen und Quittungen
+
+- A. RewardAccounting 142–159, 191–195 erzeugt beim Sammelabschluss pro Buchung eine Quittung samt Listenkopie und Summierung (RewardReceipt 17–46), um nur die Buchung weiterzureichen. Direkte Sammlung spart Zwischenobjekte. Reihenfolge, Nullfälle, Einzelquittungen und zielbezogene Summen erhalten (OccurrenceCompletionService 90–99).
+- B. ADR-010 90–96, 107–111 ordnet die Stornoerkennung noch RewardLedger zu und nennt zwei Abfragen. a2bacbb43b reduzierte auf eine Abfrage plus eigene Buchungen, aabc8552af ersetzte die Vollauswertung durch Salden (RewardLedger 9–31, 47–57, RoomRewardRepository 207–232). RewardDao 68–73, 140–162 prüft Stornos in SQL. Ein Verweis auf den aktuellen Test verhindert falsche Prüfvorgaben. #641 berührt die ADR.
+- C. XpComboRobolectricTest 341–366, 515–529 sichert Abfragezahl, Buchungszahl, gemeinsame ID und Kopf-XP. Eine JVM-Probe zu RewardReceipt 23–27, 38–46 könnte fehlende Ablehnung gemischter IDs und irrtümlich mitgezählte Gefäß-Kombopunkte erkennen.
+
+### M15 · Tageskarten
+
+- A. TodayQueue 152–154 kopiert für zurückgestellte Schritte die ganze Liste und filtert sie. DashboardTask 32–45 kopiert das Ergebnis erneut. Einmaliges Filtern in eine intern erzeugte, unveränderlich veröffentlichte Liste spart die Zwischenkopie. Externe Eingaben weiter defensiv kopieren und Original für „Alle“ bewahren.
+- B. 2557303a trennte offene Karten und Netto-XP im Verlauf. DashboardRow 7–13, 25–43 und LoadDashboard 104–118 ordnen bei Gleichstand nach Katalograng, die Grundfolge des Tages zuletzt nach Identität. Gespeicherte Einträge folgen Position und Schlüssel, Rückkehrer kommen ans Abschnittsende (TodayQueue 265–300, today-placement-actions.md 46–53). Unterschiedliche Endkriterien erklären und erhalten. Die UI überspringt Archivzeilen ohne Ausführung (DashboardProjection 68–72).
+- C. DashboardRewardProjectionTest 108–154 zählt Formatierungen und prüft sieben von acht sichtbaren Schritten, TodayPlacementRoomTest 589–619, 682–683 die volle XP-Basis. Ein JVM-Fall für nachträgliche Listenänderung, unverändertes Original und leere gefilterte Routine samt Salden und Rückstand würde die Kopiergrenze schützen.
+
+### U1 · Aufrufgruppen und Buchungstag
+
+- A. MoveTodayItem 16–26, 34–44 wiederholt dreimal die Tagesbindung aus DatedCommands 22–24. Wiederverwendung spart die getrennte Pflege von Uhr und Transaktion. MaterializeDueOccurrences 88–98 braucht beide Tagesprüfungen um die Abrechnung.
+- B. #587 erklärt den gemeinsamen Buchungstag. DatedCommands 9–12 trennt ihn von laufenden Fristen. ApplicationUseCaseComposition 56–62 spricht von vier Gruppen, nennt drei plus Transaktionszugang. Die Gruppen direkt benennen spart eine missverständliche Zählung.
+- C. GraphFlowRuntimePersistenceTest 64–87 prüft die Uhr innerhalb der Transaktion beim Start. Für die Variante mit Besitzer prüfen 89–103 und CompletionRoomTest 79–118 den Tag. Ein JVM-Test mit protokollierendem TransactionRunner könnte falsche Besitzer-ID oder Uhrzugriff vor Transaktionseintritt erkennen (DatedCommands 26–28, TransactionRunner 29–33).
+
+### U2 · Katalog und Verlauf
+
+- A. LoadTaskHistory 96–120 führt Namen und Zähler je Schrittbesitzer in zwei Maps. Ein gemeinsamer Eintrag spart den zweiten Index und die Zuordnung beim Ausgeben. Reihenfolge des ersten Auftretens und letzten vorhandenen Namen je Zeitraum bewahren.
+- B. #401 erklärt die drei Mengenabfragen in LoadTaskCatalog 31–32, #651 den Rückblick (produktziele.md 46–49). LoadTaskHistory.Reader 16–18 lässt die für den Namen maßgebliche Reihenfolge offen. Den aufsteigenden Verlauf aus RewardDao 29–30 dort festhalten, damit andere Leser denselben Namen liefern.
+- C. TaskCatalogScaleTest 29–66 prüft drei SELECTs für 1.200 Aufgaben, LoadTaskCatalogTest 15–33 die Teilsortierung. TaskEditorSheetTest 123–138 prüft „Alt“ → „Neu“, TaskEditorFeatureRobolectricTest 64–86 Teilfortschritt und gelöschte Vorlage. Ein weiterer Eintrag mit null als Name nach „Neu“ könnte im JVM-Fall ein Überschreiben des letzten Namens erkennen.
+
+### U3 · Definitionen speichern
+
+- A. TaskTemplates 23–33, 47 sammelt bei jeder Schrittänderung alle aufgelösten Vorlagen. TaskDefinitions 173–174 verwirft die Liste, SaveFlowGraph 77–85 benötigt sie für die Zuordnung. Ohne neue IDs genügt die Entwurfsreihenfolge. Eine Listenkopie entfiele.
+- B. Seit 118797c5 bündelt TaskDefinitions 129–154 auch Löschungen samt Timererfassung. Die Unabhängigkeit der Ausführungen in DefinitionCatalog 14–17 auf Bearbeitungen eingrenzen. CatalogDao 98 löscht über OccurrenceEntity 12–14 kaskadierend. Belege bleiben erhalten (TaskWriteReceipts 6–11).
+- C. TaskEditorFeatureRobolectricTest 89–108 schützt seit fd243409 unveränderte Vorlagen und neue IDs. Eine Kollision mit der im selben Edit entfernten ID erzwingt er nicht. Im Room-Test diese ID vorgeben und Rollback prüfen. So fällt vertauschtes Einfügen und Löschen auf (TaskTemplates 43–46).
+
+### U4 · Vorschlag bestätigen
+
+- A. LoadTaskCatalog 45–60 sortiert auch zur Bestätigung. LoadAgentTaskCatalog 28–32 verwirft die Reihenfolge im ID-Index, ApplyAgentTaskChangeSet 46–72 folgt dem Vorschlag. Bei höchstens 100 Operationen kein eigener Lesepfad gerechtfertigt. Geprüfte Zeilen wie seit fd24340994 wiederverwenden.
+- B. architecture-map.md 58, 181 verweist für die gemeinsame Chat-Transaktion auf AgentTaskIntegrationRobolectricTest. Dieser ruft den Fachbefehl direkt auf (188–195). Ein Verweis auf SecretaryConversation 261–297 trennt Gesprächsstatus vom atomaren Aufgabenbeleg seit 65cc9ab6b5.
+- C. Derselbe Test 233–304 schützt veraltete Fingerabdrücke, Rollback, Wiederholung und Lesezahl. Vor dem ersten Schreiben fehlen dort getrennte Fälle für fehlendes Ziel (STALE) und Ablaufaufgabe (REJECTED) in ApplyAgentTaskChangeSet 57–73. Die Archivprüfung gilt nur für UPDATE. DELETE-Verhalten bewahren.
+
+### U5 · Platzierungen und offene Ränge
+
+- A. ScheduleCatalog 8–12 beschränkt Änderungen auf bestehende Plätze. ScheduleExecutions 23–40 bündelt platzierte Rückstände je Aufgabe und erhält Einzel-IDs für den Rest. MoveScheduleEntry 62–87 korrigiert so auch bei Wiederholung nur abweichende Ränge. Keine Änderung erforderlich.
+- B. 42366fe5 trennte die Katalogschreibrechte, b4992d9b bündelte offene Ränge. ScheduleExecutions 10–11 ist präziser als REJECTED_TODAY_SLOT_OCCUPIED (ScheduleMoveResult 8). Auch ein abgeschlossenes Ziel am Plandatum der ältesten offenen Nicht-Flow-Quelle blockiert (OccurrenceDao 29–33). Den Vertrag dort belassen.
+- C. TaskManagementFeatureRobolectricTest 148–215 prüft 1.100 Rückstände, Schreibzahl, Konflikt, Restfolge und Rollback. Bei Abweichung ist stets das Minimum falsch. Einen Rang 3 bei Soll und Minimum 2 ergänzen, damit ein fehlender Maximalvergleich auffällt. Das JVM-Double liefert je Zeile gleiche Grenzwerte (MoveScheduleEntryTest 218–229).
