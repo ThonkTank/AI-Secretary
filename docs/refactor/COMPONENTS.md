@@ -1919,3 +1919,33 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. MobileComposePrimitives 114–127 nutzt ink2 auf leaf1 für sekundäre Aktionen (TaskManagementComposeControls 45–50 → TaskManagementComposePrimitives 128–145, Filter). AUTO 06:30 ergibt aus day-palette-anchors.txt 2 für #818b77 auf #9a9e8e rechnerisch 1,30 zu 1. Keine Änderung der Farben ableiten.
 - B. 80476639 bündelte die Restzeit für FlowRunCard 48 und TaskManagementRunningFlows 92. FlowRunsTimeTest 1, 10–17 liegt unter flowruns trotz Paket mobile (O4). Das erschwert das Auffinden.
 - C. CompactComposeContractsRobolectricTest 117–145, 204–215 prüft sichtbare Knoten und semantischen Klick bei 320 dp, ComposeThemeBoundaryTest 11–20 sucht Literale und Imports nur in editor und management. Keiner erfasst den Kontrast, DesignSystemTest 39–42 lässt ink2 aus.
+
+### X5 · Blatt und Textmasken
+
+- A. GrainOcclusion 42–52 schneidet jede Textzeile erneut an allen Eltern. GrainCoordinates 10–27, 30–52 läuft dafür je Clip bis zur Wurzel zurück. Ein gemeinsamer Clip je Text spart wiederholte Elternwege.
+- B. d836c36d erklärt die Sichtbarkeitsprüfung nach der Messung (GrainSpec 70–75), f09d7645 die gemeinsame Koordinatenhilfe für native Streifen.
+- C. LeafGeometryRobolectricTest 22–48, GrainOcclusionRobolectricTest 25–94 und FocusStepGrainVisibilityRobolectricTest 39–57 decken Ecken, Scrollen, Zeilen und ausgeblendete Schritte ab. Der teilweise sichtbare Streifenanker behält sein volles Rechteck, direkt ungeprüft.
+
+### X6 · Koordinaten aus Compose
+
+- A. ComposeGrainBridge 336–352 löst beim Layout sofort und nochmals per post auf. Der Gleichheitsvergleich folgt erst nach den Koordinaten- und Maskenberechnungen (234–273). Bei unverändertem Stand kostet die zweite Auflösung Arbeit, bei später Platzierung ist sie relevant.
+- B. f09d7645 und tagesliste-compose.md 21, 27 erklären den nativen Streifen. TaskCardPrototype 102–111 übergibt auch bei offenen Details false für expanded.
+- C. ComposeGrainBridgeRobolectricTest 74–179 prüft Clipping, Größenwechsel und Buildzahl, aber keinen verschobenen NativeGrainStrip 133–147. TodayComposeHostRobolectricTest 124–155 prüft dort Sammeln.
+
+### X7 · Maserung berechnen
+
+- A. WoodGrainRenderBuilder 19–23, 81–96 teilt Distanzfelder je Anker, legt aber pro Ringgruppe ein gleich großes Zwischenraster neu an. Der erste Ring überschreibt jede Zelle, Wiederverwendung spart Allokationen.
+- B. Seit ae68a2a3 gehen auch Einzelanker und Ecken über Dreiecke. wood-grain-benchmark.md 82–85 beschreibt noch den Sonderweg aus 14caa39d.
+- C. WoodGrainContourTest 81–109 prüft Verschachtelung, Doppelungen und Kreuzungen über WoodGrainGeometry.groupDistance 89–97. Fehler im separaten Zusammenführen des Builders oder beim Verketten in WoodGrainPaths 37–55 erfasst primär X9.
+
+### X8 · Maserung bereithalten
+
+- A. WoodGrainRenderRequest 60–73 kodiert Eingabereihenfolge und auch inaktive Anker. WoodGrainRenderBuilder 41–45 filtert, WoodGrainGeometry 62–67 sortiert. Gleiche Konturen können daher mehrere Cacheplätze und Builds kosten.
+- B. f09d7645 erklärt die Streifen bei hohen Blättern (WoodGrainView 136–172). wood-grain-benchmark.md 89–101 nennt historische Hostbudgets.
+- C. WoodGrainRenderPipelineTest 34–110 schützt gleichen Schlüssel, Gewicht, Ecke und Wiederanbindung. WoodGrainBenchmarkTest 31–32, 77–87 ist optional und prüft nur einen nichtnegativen Median. TaskCardComparisonInstrumentationTest 175–186 zählt Farbpixel, erkennt keine einzelnen Streifennähte zuverlässig.
+
+### X9 · Referenzbilder der Maserung
+
+- A. WoodGrainGoldenRobolectricTest 101–112 scannt alle Pixel vor dem exakten Vergleich in GoldenAssertions 129–157. Scheitert die Farbprobe, fehlt der Differenzbericht. Ein gemeinsamer Durchlauf spart die zweite Auswertung und erhält die Diagnose.
+- B. 14caa39d, 54de4527 und golden-risks.tsv 66–68 belegen drei unterschiedliche Zusammenläufe und die gemeinsame Bildprüfung.
+- C. PNGs vollständig dekodiert, jeweils 720 px breit, Höhen 1470/680/820, Farbtreffer 87.753/34.551/79.592 in Registerreihenfolge. Der Test prüft SDK 35, xhdpi, hell, ohne Textmasken (31–65). Masken separat in FocusRenderingGoldenRobolectricTest 42–78.
