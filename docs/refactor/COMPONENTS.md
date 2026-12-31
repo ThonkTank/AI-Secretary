@@ -357,3 +357,29 @@ Hier M = main/J/presentation/management, C = main/K/presentation/management, T =
 **K-V2 Ordnen und löschen.** V4/V5 oder bestätigte V2-ID → V1 → TaskDefinitions → R1 CatalogDao → tasks → K-V1. Tagesreihenfolge separat über TodayViewModel → K-Y1.
 
 **K-V3 Verschieben.** V8 → V6 → V1 → D5 über R1/R3 → task_schedule_entries und offene occurrences. D8 über R6/R8 → task_steps, ggf. occurrence_steps, combo_progress und reward_bookings.effectiveOccurrenceId. Änderungen → K-V1 und Tagesansicht, Ablehnung oder reine Zukunftswirkung → V2.
+
+### F · App-Start, Navigation, Optionen und Widget-Anbindung (57)
+
+- F1 (4) `main/J/{AutoSecretaryApplication,AppContainer,AppExecutors,ApplicationUseCaseComposition}`. Prozessstart → Room, Anwendungsfälle, Dienste und Widget-Abgleich. F2/F3/F7/F14, Timer, Assistent.
+- F2 (1) `main/J/CurrentDayPreparation`. Tagesanfrage → Abrechnung, Fälligkeiten, Combo-Verfall, Ablaufaktivierung, Weckplanung und stabiles Datum bzw. Agenda. Dashboard, Assistent, F14.
+- F3 (1) `main/J/MainActivity`. Lifecycle, Intents und Bildschirmzustände → Rendering, Dialoge, Berechtigungsrückgaben. F4/F5/F11, Heute, Verwaltung, Editor, Assistent.
+- F4 (6) `main/J/{FooterNavigationView,NavigationDestination} main/J/presentation/shell/ main/K/presentation/shell/`. Tab, gespeichertes Ziel, Zeit und Thema → Navigation, Palette, Editorziel. F3/F5/F7/F8.
+- F5 (3) `main/J/presentation/navigation/`. Ziel mit Aufgaben- oder Schritt-ID oder Neuanlage → Editoraktion bzw. Erstellungswahl. F3/F4, Editor, FlowSetupActivity.
+- F6 (3) `main/J/presentation/{HostRequest,PendingRequests,SavedRequests}`. Auftrag, Quittung oder Wiederherstellung → deduplizierte Warteschlange und gespeicherte IDs. F11, Editor, Verwaltung.
+- F7 (5) `main/K/presentation/observable/{PresentationInvalidationSource,DashboardInvalidationRouting,OptionsInvalidationRouting}.kt test/K/presentation/observable/{PresentationInvalidationSourceTest,DashboardInvalidationRoutingTest}.kt`. Room, Kalender, Einstellungen, Uhr oder Widget-Host → zielabhängige Ereignisse. S14/S15, F4/F8/F10/F14, Katalog, Abläufe.
+- F8 (4) `main/K/presentation/observable/{DayRefresh,LatestReadPipeline}.kt test/K/presentation/observable/{DayRefreshTest,LatestReadPipelineTest}.kt`. Ereignisse → gebündelter Lesebedarf, abgeschlossene Vorbereitung, jüngstes Ergebnis oder Fehler. F2/F7, Heute, F14.
+- F9 (4) `main/J/OptionsView main/J/presentation/options/{OptionsAction,OptionsActionSink} test/J/OptionsViewTest`. Zustand und Eingaben → sichtbare Werte und Aktionen. DashboardRenderer, F10.
+- F10 (3) `main/J/presentation/options/{OptionsViewModel,OptionsScreenState} test/J/presentation/options/OptionsViewModelTest`. Aktionen, Resume und Leseergebnisse → Einstellungen, Updateprüfung und Download, Zustand und Aufträge. F7–F9, F11–F13, UpdateRepository.
+- F11 (4) `main/J/presentation/options/{OptionsRequest,OptionsRequestHost,OptionsRequestSavedStateAdapter} test/J/presentation/options/OptionsActivityRecreationRobolectricTest`. Gespeicherter Auftrag → Systemdialog, Ablaufansicht oder Installation mit Rückmeldung. F3/F6/F10/F12.
+- F12 (3) `main/J/{AndroidUpdateDialogs,AndroidUpdatePlatform} test/J/AndroidUpdateDialogsRobolectricTest`. Update, Fehler oder APK → Dialogentscheidung, Einstellungen, Installer oder Releases. F11, UpdateInstaller.
+- F13 (5) `main/J/{CalendarPermissionStatus,CalendarRepository,CalendarUiState} test/J/{CalendarIntegrationRobolectricTest,RecordingCalendarProvider}`. Recht, Tag, Zone und Richtlinie → zwischengespeicherte Termine oder Fehlerstatus. CalendarContract, F7/F10, Heute, Widget.
+- F14 (3) `main/J/{TaskWidgetProvider,WidgetUpdateCoordinator} test/K/WidgetObservableUpdateTest.kt`. Installation, Größenwechsel oder Invalidierung → gemeinsamer Ladezyklus, Aktualisierung je Widget und Broadcast-Abschluss. F7/F8, W3, F15.
+- F15 (5) `main/J/{WidgetForestCache,WidgetRemoteViewsFactory,WidgetSizeClassifier} test/J/{WidgetRemoteViewsFactoryTest,WidgetSizeClassifierTest}`. Maße und Modell → Layout, Bitmaps und PendingIntents. F3/F14, TaskActionReceiver.
+- F16 (2) `test/J/{WidgetDashboardMapperTest,WidgetPresenterTest}`. Fokus, Kalender und Größe → geprüfte Reihenfolge, Termine und Aktionswahl. W2/W3, F14/F15.
+- F17 (1) `test/J/TimerSessionTest`. Fristen und Zustandswechsel → geprüfte Restzeit und Abschlussbeobachtung. Z1–Z4.
+
+**K-F1 Tageswechsel.** F2 → MaterializeDueOccurrences.executePrepared → K-R2 mit ggf. neuen occurrences und occurrence_steps → Weckplanung → LoadDashboard.execute → DashboardPresenter → TodayViewModel → F3.
+
+**K-F2 Widget.** Einfacher Schritt → F15 → TaskActionReceiver → TaskActionHandler → StepExecutionService.toggleStep → StepCompletion → R4 ExecutionStepDao.setDone → occurrence_steps → S14 → F7/F8 → F14 → W1 → LoadDashboard.focus → R7 → W2 → W3 → F15 → AppWidgetManager. Abschlussbestätigung führt über F3 zu TodayAction.RequestClose.
+
+**K-F3 Optionen.** Thema → F9/F10 → S13/S15 → F7 → F4, F10 und F14. Kalenderfreigabe → F11 → F3 → F10 → Kalenderinvalidierung → F13 liest CalendarContract.Instances → Optionen, Heute und Widget. Beide ohne eigenen Room-Schreibzugriff.
