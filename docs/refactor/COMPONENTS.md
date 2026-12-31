@@ -383,3 +383,71 @@ Hier M = main/J/presentation/management, C = main/K/presentation/management, T =
 **K-F2 Widget.** Offenen einfachen Schritt abhaken (K-W, K-R4) → F15 → TaskActionReceiver → TaskActionHandler → StepExecutionService.toggleStep → StepCompletion → R4 ExecutionStepDao.setDone → occurrence_steps → S14 → F7/F8 → F14 → W1 → LoadDashboard.focus → R7 → W2 → W3 → F15 → AppWidgetManager. Abschlussbestätigung führt über F3 zu TodayAction.RequestClose.
 
 **K-F3 Optionen.** Thema → F9/F10 → S13/S15 → F7 → F4, F10 und F14. Kalenderfreigabe → F11 → F3 → F10 → Kalenderinvalidierung → F13 liest CalendarContract.Instances → Optionen, Heute und Widget. Beide ohne eigenen Room-Schreibzugriff.
+
+### E · Aufgaben- und Schritteditor (95)
+
+E, I, O relativ zu app/src mit J und K wie oben.
+
+- E1 (4) `main/J/{TaskEditorCoordinator,TaskEditorScreenState} main/K/presentation/editor/TaskEditorComposeHostView.kt test/K/TaskEditorHostActionsRobolectricTest.kt`. Zustand → Vollbild, Zurück und Eingaben mit Öffnungsgeneration. F3, E2/E9.
+- E2 (4) `main/J/TaskEditorViewModel test/J/TaskEditor{DefaultSlotTest,FeatureRobolectricTest,SaveBoundaryRobolectricTest}`. Öffnen und Befehle → Laden, Speichern, Löschen, StateFlow. E1/E3/E7/E8, Katalog, F2.
+- E3 (3) `main/J/{TaskEditorRequest,TaskEditorRequestSavedStateAdapter,presentation/editor/TaskEditorRequestHost}`. Fehler oder FLOW → gespeicherte Anforderung, Dialog oder FlowSetupActivity, Quittung. E2, F3.
+- E4 (4) `main/J/{EditorUiState,TaskEditorFeedback,TaskEditorNavigation} test/J/TaskEditorStateModelRobolectricTest`. Entwurf, Seite und Rückmeldungen ↔ Gesamtzustand und Bundle. E5/E7/E8.
+- E5 (4) `main/J/TaskDraftSnapshot main/K/TaskEditorDraft.kt test/K/{TaskDraftSnapshot,TaskEditorDraftCopy}RobolectricTest.kt`. Rohwerte ↔ Ausgangsstand, Änderungsvergleich, TaskDefinition. E4/E6/E10.
+- E6 (5) `main/J/{EditorStepSavedStateCodec,EditorStepState,StepEditorValidator,editor/EditorStepChange} test/J/EditorStepChangeTest`. Schrittänderung → geprüfter Schritt, Bundle oder Definition. E5/E7/E13.
+- E7 (7) `main/J/{TaskEditorAction,TaskEditorValidator} main/K/editor/TaskEditor{Edits,StateReducer}.kt test/J/TaskEditorStateReducerTest test/K/{TaskEditorActionJourneyTest,editor/TaskEditorActionValidationTest}.kt`. Aktion → validierter Zustand, Undo oder Effekt. E2/E4/E6/E12.
+- E8 (6) `main/K/{EditorCheckpointWriter,EditorSessionCodec,TaskEditorSessionStore}.kt test/J/TaskEditorTestFixtures test/K/TaskEditor{HostRestoration,SessionStore}Test.kt`. Zustand ↔ revisionsgesicherte Datei, Referenz im SavedStateHandle. E2/E4.
+- E9 (5) `main/K/presentation/editor/TaskEditorCompose{Inputs,Pages,Primitives,Screen,Steps}.kt`. Zustand → geführte Eingabe, gemeinsame Felder, Rückfragen und Aktionen. E1/E7/E10–E13.
+- E10 (4) `main/J/TaskEditorConflict main/K/presentation/editor/TaskEditorConflictScreen.kt main/res/values/editor_conflict.xml test/J/TaskEditorWriteOwnershipTest`. Schreibkonflikt → Feldwahl und erneutes Speichern. E2/E7/E11.
+- E11 (2) `main/J/presentation/TaskEditorTextFormatter test/J/presentation/TaskEditorTextFormatterRobolectricTest`. Werte → Zusammenfassung, Schritt- und Konflikttexte. E9/E10/E12.
+- E12 (6) `main/K/{editor/TaskWeek,presentation/editor/SheetHistory,presentation/editor/SheetRows,presentation/editor/SheetWeek,presentation/editor/TaskSheet}.kt test/K/TaskEditorSheetTest.kt`. Bestehende Aufgabe, Kalender und Historie → Wochenansicht, Verschieben, Stapelerfassung. E2/E7/E9.
+- E13 (2) `main/K/presentation/editor/StepEditorComposeHostView.kt test/K/StepEditorHostRobolectricTest.kt`. Tagesentwurf → Schritt- oder Notizdialog und Rückrufe. TodayViewModel, E6/E9.
+- E14 (1) `main/J/EditorFlowLayout`. Kindmaße → Zeilenumbruch der OptionsView für Fokusgrenzen, Auslöser und Ablaufaktionen. F9.
+- E15 (3) `debug/K/TaskEditorComposeHarnessActivity.kt androidTest/K/TaskEditorCompose{InstrumentationTest,TestFixtures}.kt`. Beispieldaten und Gesten → Geräteprüfungen. E1/E9/E10/E12.
+- E16 (27) `test/J/TaskEditor{AdaptiveGoldenScenario,GoldenCatalogTest,GoldenScenario} test/K/TaskEditorComposeGoldenRobolectricTest.kt test/resources/{golden/task-editor,reference/task-editor}/`. Szenarien → Bildvergleich mit 13 Goldens, Namensabgleich mit zehn Referenzen. E9.
+- E17 (8) `test/K/StepQuickEditorGoldenRobolectricTest.kt test/resources/golden/step-editor/`. Dialogvarianten → sieben Bildvergleiche. E13.
+
+**K-E1 Öffnen.** E2 → LoadTaskCatalog.find → R1/R2. LoadTaskHistory → R8 RewardDao.taskHistory liest combo_obligations, occurrences und occurrence_steps → abgeschlossene Wochen → E1/E12. Neue Aufgaben starten lokal, FLOW geht an E3.
+
+**K-E2 Speichern.** E7/E8 → SaveTaskConfiguration.createOnce/updateOnce → TaskDefinitions, bei Änderung TaskDefinitionMerge → K-R1 → F2 prepare → E1 schließt auch bei nachträglichem Vorbereitungsfehler. Konflikt → E10. Wiederherstellung prüft Beleg vor Dateiladen.
+
+**K-E3 Löschen.** TaskDefinitions.delete → Timer und Kaskaden wie K-V2 → E1 schließt. Room-Invalidierung → F7 → Dashboard, Katalog und Widgets.
+
+**K-E4 Tagesdialog.** E13 → TodayStepDialogs → K-R5. AddTodayStep.executeOnce schreibt Vorlage, Ausführung und Beleg → TodayViewModel schließt Dialog oder zeigt Fehler bzw. Aufschub.
+
+### I · Ablaufeditor (44)
+
+- I1 (2) `main/K/FlowSetupActivity.kt androidTest/K/FlowProductEditorInstrumentationTest.kt`. Optionale Task-ID → Editor, Ergebnis, Weckplanung. F3, TaskEditorRequestHost, I4/I7.
+- I2 (2) `main/J/{FlowEditorDraft,FlowEditorCapacities}`. Setup und Änderungen → validierter Entwurf und FlowGraphEdit. I7/I10, G1.
+- I3 (3) `main/K/{FlowEditorForm.kt,presentation/editor/FlowStepArrangement.kt} test/K/FlowEditorFormTest.kt`. Rohwerte und Platzierungswahl → vorgemerkte Formularänderung. I4/I6/I7.
+- I4 (2) `main/K/presentation/editor/{FlowTileEditorScreen,FlowTileBoard}.kt`. Zustand und Palette → Seiten, Dialoge, Kacheln und Bedienaktionen. I1, I3, I5–I7.
+- I5 (3) `main/K/presentation/editor/{FlowTileLayout,FlowTileArrows}.kt test/K/presentation/editor/FlowTileLayoutTest.kt`. Graph → Spalten, Zeilen und Pfeile. I4/I6.
+- I6 (2) `main/K/presentation/editor/FlowTileInteraction.kt test/K/presentation/editor/FlowTileInteractionTest.kt`. Graph, Ziel und Geste → Vorschlag und Scrollgeschwindigkeit. I3–I5.
+- I7 (3) `main/K/FlowEditorViewModel.kt test/K/{FlowEditorViewModelTest,FlowEditorPersistenceViewModelTest}.kt`. Aktionen → StateFlow, Undo, Fehler oder gespeicherte ID. I1–I4, I8/I10.
+- I8 (3) `main/K/FlowEditorSessionStore.kt test/K/{FlowEditorHostRestorationTest,FlowEditorSessionStoreTest}.kt`. Sitzungs-ID und Revisionen ↔ private Dateien head und *.draft. I7/I9, EditorCheckpointWriter.
+- I9 (14) `main/K/FlowSessionCodec.kt test/resources/flow-session-v1/`. Entwurf und Formular ↔ versionierte Daten. I8, EditorSessionCodec.
+- I10 (2) `main/J/{FlowEditorGateway,UseCaseFlowEditorGateway}`. ID bzw. Entwurf und Schlüssel → Entwurf bzw. Task-ID. I2/I7, G1.
+- I11 (6) `test/K/FlowTileEditorRenderTest.kt test/resources/golden/flow-tiles/`. Referenzentwürfe → Bildvergleich. I4/I5, GoldenAssertions.
+- I12 (2) `debug/K/FlowTileEditorHarnessActivity.kt androidTest/K/FlowTileEditorInstrumentationTest.kt`. Geräteinteraktionen → Graph- und Wiederherstellungsprüfung. I4–I8.
+
+**K-I1 Öffnen.** I1 → I7 → I10 → LoadFlowGraph liest Katalog und optional Aufgabe, Schritte und Graph in Room → I2 → I7 → I4.
+
+**K-I2 Bearbeiten.** Ziehen → I6 → Vorschau → arrange, Dialog → stageStepPosition → submitForm → I7 → I8/I9. Wiederanlauf übernimmt offene Speicheranfrage samt Schlüssel.
+
+**K-I3 Speichern.** Checkpoint → I10 → K-G1 → I1. Beide Aufrufer verwenden startActivity. Änderungen an tasks, task_steps oder task_schedule_entries → F7 → K-V1.
+
+### O · Laufübersicht und Wecken (50)
+
+- O1 (2) `main/K/FlowWaitInput.kt test/K/FlowWaitInputTest.kt`. Dezimalwert, Einheit, Rückfrage ↔ FlowDelayPolicy. I3/I7.
+- O2 (2) `main/J/FlowDurationDialog test/J/FlowDurationDialogTest`. Vorgabe → bestätigte ganzzahlige Dauer in Millisekunden oder Abbruch. StepActionDispatch, O3/O5.
+- O3 (8) `main/J/FlowRuns{Activity,Action,ScreenState,ViewModel} test/K/FlowRuns{CurrentReadRobolectricTest,ViewModelTest}.kt androidTest/K/{FlowMonitorLiveInstrumentationTest,GraphFlowRunWaitInstrumentationTest}.kt`. Öffnen, Invalidierung, Wartezeitänderung → vorbereiteter Lesezugriff, Schreibauftrag, Status oder Fehler. O2/O4/O6/O7, U21/U23.
+- O4 (18) `main/K/presentation/flowruns/ debug/K/{FlowRunsComposeHarnessActivity.kt,presentation/flowruns/} androidTest/K/FlowRunsComposeInstrumentationTest.kt test/K/{FlowRunsComposeGoldenRobolectricTest,FlowRunsPresentationContractTest,presentation/flowruns/FlowRunsTimeTest}.kt test/resources/golden/flow-runs/`. Zustand und Palette → Laufkarten, Restzeit, Rückruf mit Lauf- und Warte-ID, Fehlerquittung und Zurück. O3/O5, mobile UI.
+- O5 (10) `main/J/ui/today/FlowChainStripView main/res/values/flow_chain_strings.xml debug/J/FlowChainFixtures test/J/{FlowChainProjectionTest,ui/today/FlowChainStripViewTest,GraphFlowSheetGoldenRobolectricTest} test/resources/golden/graph-flow-sheet/`. FlowChainUiModel → Gefäße, Belohnungsanker, Einsammeln, Warteauswahl oder Monitor. Fokuskarte, TodayViewModel, O2–O4.
+- O6 (4) `main/J/presentation/today/FlowDeadlineScheduler test/J/FlowDeadline{IntegrationTest,SchedulerTest} androidTest/J/ui/today/FlowDeadlineProductScenario`. Fristen und Vordergrundstatus → einmalige Aktualisierung je fälliger Warte-ID und Zeit. TodayViewModel, Uhrinvalidierung, O3.
+- O7 (3) `main/J/FlowWake{Scheduler,Worker} test/J/FlowWakeSchedulerTest`. Früheste gespeicherte Frist → eindeutigen WorkManager-Auftrag ersetzen oder löschen. U21, F2, O3.
+- O8 (3) `test/J/{LaundryFlowFixture,StepFlowMaterializationRobolectricTest,StepFlowRuntimeRobolectricTest}`. Fällige Wäscheaufgaben und Schrittaktionen → Room-Nachweise zu Kandidaten, Kapazitäten, Folgeangeboten und Sortierung. U8/U21, Dashboard, Widget.
+
+**K-O1 Aktionen.** StepActionDispatch → TodayViewModel → K-G3 → Room-Invalidierung → Heute und Widget. Einsammeln über O5 → collect → Buchung und RewardReceipt zurück an Heute.
+
+**K-O2 Wartezeit.** O3 oder O5 → O2 → adjustWait → G3 Repository.update → FlowRunDao-Übergänge → Aktivierung → Room-Invalidierung. O3 plant zusätzlich O7 neu und lädt erneut.
+
+**K-O3 Frist.** O6 → Monitor-Aktualisierung oder materializeForeground. O7 → Worker. Beide erreichen F2 activateReadyFlows → fällige Läufe und Ressourcen prüfen, Angebote abgleichen → nächste Frist aus MIN(readyAtEpochMillis) planen. LoadFlowRuns → visibleRuns und Schritt- und Ressourcenstatus → FlowRunMapper.Display → O3 → O4. Reine Uhrimpulse ändern im Monitor nur die Anzeigezeit.
