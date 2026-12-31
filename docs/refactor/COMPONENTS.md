@@ -66,3 +66,43 @@ Verglichen werden fachliche Stationen und betroffene Verträge. Die genannten Da
 - **Filter.** Dialog → TaskListStateOwner und TaskListSavedControls → TaskManagementViewModel → TaskManagementUiState 44–55 → TaskListCatalog (Status, Rhythmus, Text, Slot) → TaskListProjection blendet nicht passende Ausführungen und bei aktivem Filter Termine aus. Wochentag bleibt lokal im Verwaltungsmodus SORT. Prüfen über TaskManagementUiStateTest 62–250 und TaskListProjectionTest 23–39.
 
 Gemeinsame Katalogbasis für Sortierung und Filter. LoadTaskCatalog 31–60 lädt in einer Transaktion über RoomCatalogRepository und RoomStepTemplateRepository drei Mengen aus tasks, task_schedule_entries und task_steps (CatalogDao 78/106, StepTemplateDao 21). Gruppierung je TaskId. Anzeigeänderung und dauerhaftes Schreiben getrennt prüfen. Kein dynamischer Nachweis der Abfragezahl bei Interaktion.
+
+## 2 · Blattzuordnung ab ef146914a90baf32ff0a307b56dd246068c8c38a
+
+Nur die Pfade am Anfang eines Blatts weisen Besitz zu. Ketten (K) und Nachbarn sind Querverweise. Klammern {a,b} bezeichnen Alternativen. Java-Klassen ohne Endung stehen für die gleichnamige .java-Datei. J steht für `java/de/thonktank/autosecretary` unter der angegebenen Quellgruppe.
+
+### Y · today-core/ (42)
+
+Relativ zu today-core/src gilt P = main/J/presentation, D = P/today, U = test/J, F = testFixtures/J. T1 oben besitzt TaskListProjection (1), T2 liegt in app.
+
+- Y1 (2) `P/tasklist/TaskList{Catalog,Filter}` filtert TaskCatalog nach Status, Text, Rhythmus und Slot → Platzierungen mit Schritttreffern, Zählern und Schlüsseln für Y2 und T1.
+- Y2 (4) `P/management/TaskManagement{PresentationState,UiState,Row}`, `U/presentation/management/TaskManagementUiStateTest`. TaskManagementViewModel, Y1, Modus, Wochentag und aufgeklappte Karten → Auswahl für T1 sowie Zeilen und Verschiebeziele für TaskManagementComposeScreen.
+- Y3 (5) `D/{DashboardProjection,CompletedTaskUiModel,FocusTaskUiModel,TimelineTaskUiModel}`, `U/DashboardProjectionTest`. DashboardPresenter liefert Dashboard, Datum und Beschriftungen → TodayQueue, Y5–Y7 → offene, ausgeblendete und abgeschlossene Aufgaben für Y4 und CompletedTodayView.
+- Y4 (4) `D/{CalendarEventSnapshot,TaskExecutions,TaskListScope,TodayUiModel}`. Y3, Kalender aus TodayViewModel und Auswahl aus T2 → Ausführungen, Mehrfachkennzeichen, Fokus und Sortiervorgabe für T1 und Y9.
+- Y5 (4) `D/{DashboardSteps,FocusStepUiModel,RepetitionProgressUiModel,StepExecutionUiAction}`. Y3, Ausführungs- oder Flow-Schritte, Zurückstellungen und Kombos → Menge, Fortschritt, Belohnung und Aktion für Y8 und StepActionDispatch.
+- Y6 (5) `D/{FlowChainUiModel,FlowCountdown,FlowWaitUiModel,RewardTextFormatter,XpVesselUiModel}`. Y3, Läufe, Kombos und Uhrzeit → Kettenmodus, Wartezeiten, Restzeit und Füllstand für FlowChainStripView und XpVesselView.
+- Y7 (5) `D/{TaskActionTarget,TodayAction,TodayActionSink,TodayItemTarget}`, `U/TodayActionTest`. Karten-, Dialog-, Schritt-, Flow- und Timeraktionen mit Zielidentität → typisierte Eingaben an TodayViewModel und Y9.
+- Y8 (5) `D/{TodayFocusProjector,FocusStepListUiModel,FocusStepRowMode,FocusStepRowUiModel}`, `U/TodayFocusProjectorTest`. Y4, Y5 und Auswahl oder Vorschau aus Y9 → kompakte bzw. aufgeklappte Zeilen und Aktion für FocusStepListLayout und FocusStepRowView.
+- Y9 (5) `D/{TodayCoordinator,TodayFeatureState,TodayReducer}`, `U/Today{Coordinator,Reducer}Test`. Y7, Neuladen und Schreibergebnis → Auswahl, Vorschau, Bestätigung oder Fehler an Y8 und TodayViewModel, beim Ablegen zusätzlich ReorderWrite.
+- Y10 (2) `today-core/build.gradle.kts`, `F/FocusTaskFixtures`. Java 17, core-domain und JUnit → Bibliothek mit exportiertem core-domain und Fokus-Testdaten für Modul- und App-Tests.
+
+**K-Y1 Listen und Verwaltung.** LoadTaskCatalog → TaskManagementViewModel.publishCatalog → Y2/Y1 → TaskManagementComposeScreen 63 oder DashboardRenderer 113,344 → T1. DashboardPresenter.loadOverview → LoadDashboard → Y3/Y5/Y6 → TodayViewModel 581–587 ergänzt Kalender und aktualisiert Flow-Fristen → T2/Y4 → Y9/Y8 und T1 → TodayOverviewView 114,164–176. Auswahl über Y7 und TodayViewModel.updateList zurück an T2, Verschieben der ganzen Karte an MoveTodayItem.
+
+**K-Y2 Ausführen.** Y5 → Y8 → FocusStepRowView 350 → StepActionDispatch 15–49 → Y7 → TodayViewModel.reduce 187–199 verzweigt zu Schritt, Wiederholung oder Flow. Y6 → FlowChainStripView 120–145 kann direkt CollectFlow auslösen. Rückweg über DashboardInvalidationRouting, TodayContentReader und Tageskarten.
+
+**K-Y3 Verschieben.** FocusStepListLayout 315–383 → Y7 → Y9 → TodayViewModel 520–539 → MoveTodayStep → RoomExecutionStepRepository 144–146 → ExecutionStepDao 96–97 schreibt occurrence_steps.position → Ergebnis mit Befehls-ID an Y9 → Y8. Auswahl und Vorschau bleiben lokal.
+
+### N · assistant-runtime/ (5)
+
+- N1 (1) `model.properties` liefert Quelle, Revision, Name, Länge und SHA-256 für App-Build und `scripts/assistant/{model_contract,prepare_model}.py` → GGUF-Asset und BuildConfig → BundledModel. Nachbarn test_assistant_model.py und BundledModelTest.
+- N2 (3) `build.gradle.kts`, `src/main/AndroidManifest.xml`, `src/main/cpp/CMakeLists.txt` bündeln N3 mit fixiertem llama.cpp oder vorhandene Bibliotheken aus assistantRuntimeDirectory → Android-Library mit libautosecretary_assistant.so → APK. check-assistant-apk.py prüft vier ABIs und N1.
+- N3 (1) `src/main/cpp/inference.cpp` erhält über NativeInference.reply Modellpfad, Prompt, Grammatik und Abbruchflag → serialisierte CPU-Inferenz, Präfixcache und optionaler Lesefortschritt → UTF-8-Antwort oder Ausnahme an BundledAssistant/FormInterpreter. Nachbarn BundledAssistantInstrumentationTest und SignedAssistantProbe.
+
+**K-N Bereitstellung und Anfrage.** N1 + N2 → APK → BundledModel.file im noBackupFilesDir und System.loadLibrary → N3. SecretaryConversation 123–213 → agent_messages → review/FormInterpreter bzw. answer → N3 (direkte Tagesübersicht ohne JNI) → RoomAgentConversationStore/AgentDao → agent_messages und ggf. agent_proposals → StateFlow. Erst nach Bestätigung → ApplyAgentTaskChangeSet (SecretaryConversation 262–296).
+
+### B · card-benchmark/ (4)
+
+- B1 (3) `README.md`, `build.gradle.kts`, `src/main/AndroidManifest.xml` bestimmen Messvertrag, Variante und Zielsichtbarkeit → selbstinstrumentierende Test-APK für :app. Nachbarn settings.gradle.kts, App-Build, app/src/cardBenchmark/, Workflow card-benchmark.yml und B2.
+- B2 (1) `src/main/java/de/thonktank/autosecretary/cardbenchmark/TaskCardBenchmark.kt` erhält Szenario, Rendererfolge und Emulatorfreigabe → je fünf Messungen von Startzeit bzw. Frames/RSS, Traces und Teststatus. Nachbarn B1, app/src/cardPrototype/ und scripts/benchmark/.
+
+**K-B Kartenvergleich.** run_task_card.py → connectedCheck (B1/B2) → TaskCardComparisonActivity 377–415 → CardPrototypeSession 97–144 mit isolierter Room-DB im RAM und lokalem Timer → reportFullyDrawn beim Kaltstart bzw. Klappen, Scrollen und Schrittausführung mit geändertem Projektionsfingerabdruck (B2 37–124, 138–212) → AndroidX-JSON/Perfetto → compare_task_card.py → comparison.{json,md}. test_compare_task_card.py prüft die Auswertung.
