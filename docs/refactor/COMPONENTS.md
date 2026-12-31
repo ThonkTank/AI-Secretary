@@ -1799,3 +1799,21 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. FlowChainStripView 56–59 prüft beim Scrollen jedes Gefäß. Jedes angehängte XpVesselView 61–65, 82–105, 326–330 beobachtet Scrollen bereits selbst und setzt den Uhr-Rückruf neu. Ein Sichtbarkeitsweg spart doppelte Prüfungen. Die Maserung braucht weiter grainChanged.
 - B. Kommentar FlowChainStripView 18 und flow-sheet-chain-vessels.md 3–5 beschreiben die rechte Titelhälfte aus 12a8aec4. Seit 7e600728 liegt die Leiste im nativen Dashboard unter der Kopfzeile über die ganze Breite der aufgeklappten Zeile (TodayOverviewView 310, 329–334, 471–473). Getrennte Beschreibung vermeidet Verwechslung mit der Testkarte.
 - C. FlowChainStripViewTest 55–119 schützt Auswahl, Abbruch, Frist und Langdruck, TodayInteractionInstrumentationTest 241–310 die Geste. Vier pixelgenaue PNG (GraphFlowSheetGoldenRobolectricTest 71–97) zeigen nur die Testhülle FocusTaskView 40–70 mit halber Titelbreite (FocusCardView 215–222). Ein Ausfall der Bindung in TodayOverviewView 472 bliebe dort grün (golden-risks.tsv 4–5, 63–64).
+
+### O6 · Fristen im Vordergrund
+
+- A. FlowDeadlineScheduler 28–36, 46–62 sucht nach jedem Wecken nochmals alle Fristen ab, auch beim 60-s-Zwischentakt. Beim Markieren fälliger Schlüssel den nächsten Termin mitermitteln spart einen Durchlauf auf dem Hauptthread. Schlüssel aus Warte-ID und Termin unterdrückt Wiederholungen.
+- B. cd7c51df belegt den Heute-Pfad. architecture-map.md 56 verlinkt für Hintergrundarbeit FlowDeadlineIntegrationTest 148–154 mit leerer Weckplanung. FlowDeadlineProductScenario 95–149 weist die Plattformplanung nach. Die Trennung vermeidet falsche Erwartungen an den Test.
+- C. FlowDeadlineSchedulerTest 17–43 prüft Neubindung und Rückkehr mit je einem Lauf. Zwei gleichzeitig fällige Läufe und ein späterer im selben Test würden Mehrfachmeldungen und verlorene Folgetermine zeigen. GraphFlowRuntimePersistenceTest 578–589 aktiviert 30 Läufe direkt, ohne Handler.
+
+### O7 · Im Hintergrund wecken
+
+- A. Doppelplanung siehe O3. Bei unveränderter vorhandener Frist kosten beide Aufrufe je MIN und REPLACE (FlowRunDao 76–79, FlowWakeScheduler 44–61). Erste Planung schützt bei geschlossenem Monitor. Erneuter Ersatz ist in FlowDeadlineProductScenario 124–127 ausdrücklich geprüft.
+- B. 17ed7d3c erklärt die Sperre von Lesen bis Einreichen am gemeinsamen Scheduler (AppContainer 121–122). Der Kommentar 43 trifft die Grenze, der asynchrone Abschluss liegt außerhalb.
+- C. FlowWakeSchedulerTest 24–94 prüft die Reihenfolge, ist an BLOCKED und Stackframe gebunden. FlowDeadlineProductScenario 115–117 ruft die Fachoperation direkt. Diagnose und Aktivierungsfehler → retry (FlowWakeWorker 15–24) bleiben dort offen, Planungsfehler werden schon im Scheduler 47–49 abgefangen.
+
+### O8 · Materialisierung und Laufprüfung
+
+- A. StepFlowMaterializationRobolectricTest 100–117 und StepFlowRuntimeRobolectricTest 377–397 wiederholen sieben Vorlagen neben LaundryFlowFixture 17–31. Eine gemeinsame Liste spart ID- und Reihenfolgepflege. Dauer und Notizen unterscheiden sich.
+- B. 06cd96b8 ersetzte die frühere Belegungsprüfung durch dieselbe Abfrage aktiver Läufe wie zwei Zeilen davor (Materialization 72–74). Eine Room-Transaktion ist redundant. Runtime 64–68, 359–365 leitet Belegungen ebenfalls aus aktiven Läufen ab.
+- C. Materialization 81–98 zählt bei Rückstand nur vier Kandidaten. Ein Vergleich der vier seedStepId samt IDs vor und nach Wiederholung erkennt vertauschte Verteilung und neu erzeugte Kandidaten trotz gleicher Anzahl. Runtime 121–145 greift auf alle Wäschearten nur im normalen Tagesfall zu.
