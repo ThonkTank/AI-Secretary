@@ -1660,7 +1660,7 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 
 - A. TaskEditorTextFormatter 58–64, 103–110 ordnet Einmal-Slots zweimal zu. time(draft) deckt im Zeitplankonflikt beide Fälle ab.
 - B. bb8dc8e3 ergänzte Konflikttexte für die Wahl laut architecture-map.md 126–128, 56740c3f die Kurzform fürs Blatt. SheetRows 112 und TaskEditorComposeSteps 115 verwenden verschiedene Metadaten (134–156).
-- C. TaskEditorTextFormatterRobolectricTest 37–67 prüft Zusammenfassung und Schritttexte, FlowProductEditorInstrumentationTest 117–121 Titel und Notiz. Ein vertauschter Slot in conflictValue bliebe dort unbemerkt. Kurzdatum der normalen Zusammenfassung bei E10 erhalten.
+- C. TaskEditorTextFormatterRobolectricTest 37–67 prüft Zusammenfassung und Schritttexte, FlowProductEditorInstrumentationTest 117–126 wählt über Tags und prüft Titel und Notiz in Room. Ein vertauschter Slot in conflictValue bliebe dort unbemerkt. Kurzdatum der normalen Zusammenfassung bei E10 erhalten.
 
 ### E12 · Aufgabenblatt
 
@@ -1670,7 +1670,7 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 
 ### E13 · Einzelner Schritt
 
-- A. StepEditorComposeHostView 60–61 und TodayStepDialogs 115–124 prüfen die Ziel-IDs nur bei Vollfeldern. Eine verspätete reine Notiz könnte den nächsten Notizentwurf treffen. Übergabe der vorhandenen ID ermöglicht dieselbe Prüfung. Statisches Risiko.
+- A. StepEditorComposeHostView 60–61 und TodayStepDialogs 115–124 prüfen die Ziel-IDs nur bei Vollfeldern. Eine verspätete reine Notiz könnte den nächsten Notizentwurf treffen. Übergabe der vorhandenen ID ermöglicht dieselbe Prüfung bei einem anderen Ziel (TodayViewModel 311–314, TodayStepDialogs 115–131). Statisches Risiko.
 - B. 91f4f83e vereinte Notiz und Bearbeitung, e4b137b9 ergänzte Anlage. ADR-040 24–30, 97–104 grenzt gemeinsamen Rahmen und Schreibumfang ab.
 - C. StepEditorHostRobolectricTest 104–185 schützt die Fensterfolge, StepNoteDialogInstrumentationTest 140–177 echte Eingabe und Wiederherstellung. StepQuickEditRobolectricTest 457–479 verwirft alte Feldereignisse nur für Vollentwürfe. Der entsprechende Notizwechsel ist am Besitzer prüfbar.
 
@@ -1682,9 +1682,9 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 
 ### E15 · Editorinteraktion
 
-- A. TaskEditorComposeInstrumentationTest 66–74, 217–222 wiederholt Speichern, Sperre und zweiten Druck. Gemeinsam prüfen spart Doppelpflege, der erste Fall durchläuft zusätzlich alle Seiten.
+- A. TaskEditorComposeInstrumentationTest 66–74, 217–222 wiederholt Speichern, Sperre und zweiten Druck (assertDisabled 260–267). Gemeinsam prüfen spart Doppelpflege, der erste Fall durchläuft zusätzlich alle Seiten.
 - B. f7f1b1c7 schaltete auf Compose um. TaskEditorComposeHarnessActivity 36–38, 69–71, 87–112 nutzt Bundle und Effektzähler. Der Sitzungsadapter aus architecture-map.md 118–122 liegt außerhalb dieser Prüfung.
-- C. TaskEditorComposeTestFixtures 12–20 übernimmt DAILY aus EditorUiState 56–60. Beim Klick auf „täglich“ sendet TaskEditorComposePages 238–240 deshalb keine Aktion. InstrumentationTest 38–41 wäre selbst bei kaputtem Wechsel grün. Ein anderer Startwert macht denselben Gerätefall aussagekräftig.
+- C. TaskEditorComposeTestFixtures 12–20 übernimmt DAILY aus EditorUiState 56–60. Beim Klick auf „täglich“ sendet TaskEditorComposePages 238–240 deshalb keine Aktion. InstrumentationTest 38–41 wäre selbst bei kaputtem Wechsel grün. Im selben Gerätefall zuerst den Rhythmus wechseln und dann zurück auf „täglich“ schalten.
 
 ### E16 · Bildvergleich des Aufgabeneditors
 
