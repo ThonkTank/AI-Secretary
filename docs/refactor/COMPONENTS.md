@@ -1226,9 +1226,9 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 
 ### G2 · Startangebote und Platzierung
 
-- A. FlowOfferDao 29–31, 76–78 wiederholt die Reihenfolge Rang, Erzeugungszeit und ID für fällige bzw. alle Kandidaten einer Aufgabe. Gleicher Tabellenalias und eine lokale Sortierklausel verhindern abweichende Gleichstände (FlowSheetReader 17–18). Tages- und Aktivfilter nur bei dueCandidates belassen.
+- A. FlowOfferDao 29–31, 76–78 wiederholt die Reihenfolge Rang, Erzeugungszeit und ID für fällige Starts aktiver Aufgaben bzw. sämtliche Kandidaten einer einzelnen Aufgabe. Gleicher Tabellenalias und eine lokale Sortierklausel verhindern abweichende Gleichstände (FlowSheetReader 17–18). Tages- und Aktivfilter nur bei dueCandidates belassen.
 - B. f6e72e51, ADR-033 29–37, 66–69 und FlowCandidateEntity 9–14 / FlowTaskSheetPlacementEntity 9–13 trennen offene Starts und Blattplatz. Seit 117944e1 teilen Agenda und Dashboard SHEET_TASK (FlowOfferDao 22–35, CatalogDao 73–77). Laufstatus kommt aus G3, Fälligkeit betrifft nur Starts.
-- C. GraphFlowRuntimePersistenceTest 338–359, 1788–1794 prüft abgeschlossene und offene Quellen sowie gespeicherten Platz. RoomIdQueries 38–48 sortiert beide source:… vor 1.000 unused-… in den ersten 999er-Block. Ein verlorener Folgeblock bliebe unbemerkt. Im selben Test 999 a-…-Fehlwerte voranstellen, beide Treffer im Rest erwarten. Abgebrochene Läufe (FlowOfferRepository 14–15) bleiben dort ungeprüft.
+- C. GraphFlowRuntimePersistenceTest 338–359, 1788–1794 prüft abgeschlossene und offene Quellen sowie gespeicherten Platz. RoomIdQueries 38–48 sortiert beide source:… vor 1.000 unused-… in den ersten 999er-Block. Ein verlorener Folgeblock bliebe unbemerkt. Im selben Test die 1.000 unused-… durch 999 a-… ersetzen, beide Treffer im zweiten Block erwarten. Abgebrochene Läufe (FlowOfferRepository 14–15) bleiben dort ungeprüft.
 
 ### G3 · Laufpersistenz und Konflikte
 
@@ -1247,3 +1247,15 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. FlowWaitPersistenceFixture 46–60, 72 lädt für Ketten, Fristen und XP jeweils das ganze Dashboard (LoadDashboard 58–60, 78–118). FlowChainStripViewTest 73–75, 81–83 liest so dreimal vor und zweimal nach der Auswahl. Je Stand einmal laden, die gebundenen Ketten wiederverwenden und nach dem Befehl frisch lesen. Das spart hier drei Room-Transaktionen.
 - B. Seit 83750722 prüft O5 den Dialog mit SQLite. flow-sheet-chain-vessels.md 54, 75–86 beschreibt die Abdeckung in zwei Abschnitten. Beim Testeintrag bündeln und die Grenze zu O6 verdeutlichen. Die Fixture 63–71 ruft U21 direkt auf (GraphFlowRuntime 147–160 → G3), FlowDeadlineIntegrationTest 75–84 prüft den Weg über das ViewModel.
 - C. FlowChainStripViewTest 71–84 prüft alle projizierten Fristen und XP, gewinnt die erwartete ID aber aus derselben Liste wie der Dialog (Y6 FlowChainUiModel 37–38, FlowChainStripView 153–167). Vertauschte Beschriftungen blieben grün. Im vorhandenen Fall „Lang“ über den angezeigten Titel wählen und die Frist am gleichnamigen Schritt des zweiten gestarteten Laufs prüfen (Fixture 28–29, 43–48, FlowRunSummary 9–18).
+
+### G6 · Laufprüfungen in Room
+
+- A. GraphFlowRuntimePersistenceTest 483–487, 509–513, 539–543, 809–813, 826–830, 1621–1626, 1653–1657 baut dieselbe Start-Ende-Kette ohne Wartezeit. Ein lokaler Erzeuger wie training (1689–1700) spart Entwurfspflege. Eigenes Setup 43–59 wegen RoomTrace und steuerbarem now sinnvoll (ExecutionDatabase 16–28 bietet beides nicht).
+- B. architecture-map.md 105–108, 173–175 und teststrategie.md 66–95 passen. 01e4bcb3 fügte Konkurrenztests mit produktiver Verdrahtung 1130–1238 ein, 117944e1 die datierten G2-Zugriffe 123–190. G3 GraphPersistenceContractTest 251–268 prüft die Speichergrenze separat.
+- C. Fehlertrigger 1288–1305, 1385–1401 und 1702–1744 treffen Start, Aktion und letzten Satz. Explizites collect nach Wartezeit prüft 1186–1201 konkurrierend, ohne Buchungsfehler. GraphFlowRuntime 132–145 und FlowOccurrences 116–126 legen dafür eine interne Ausführung an und vergeben eine Sequenz. Der Trigger 1740–1744 könnte prüfen, dass beides zurückgerollt wird, der Lauf sammelbar bleibt und ein erneuter Versuch genau einmal zahlt.
+
+### G7 · Archivbericht
+
+- A. DatabaseFactory 19–28 ruft beim regulären Öffnen OrphanFlowRecovery 11–16 auf. Eine gruppierte Abfrage über die ersten beiden Schlüsselspalten von MigrationRecoveryEntity 6–13 liefert je Quellschema und Tabelle eine Logzeile, bei leerem Archiv keine. Kein Schreibzugriff, kein Payload, kein eigener Zustand. Keine Vereinfachung mit belegtem Nutzen.
+- B. implementation/orphan-flow-recovery.md 3–13 und produktziele.md 62 bestätigen Bericht und Datenerhalt. Mit 2eb24974 entfielen createArchive, recover und encode des Vorgängers bc962bde, der Bericht blieb. Der historische Klassenname suggeriert noch eine Reparatur. Die eigenständige Diagnose sperrt Room (DiagnosticBootstrap 31–35, ADR-038 29–31).
+- C. release/current-smoke/scenario.json 424–434, 1049–1062 enthält einen Archiveintrag. CurrentUpgradeSmokeRoomTest 42–82, 112–139 und UpgradePersistenceProbe 118–127, 237–297 prüfen ihn einschließlich Payload bei Room-Wiederöffnung bzw. signiertem Upgrade. Entferntes Logging, falsche Gruppierung oder Ausgabe der Nutzdaten blieben in diesen Tests unbemerkt. Ein Mehrgruppenfall mit Logprüfung im vorhandenen Robolectric-Test könnte das ohne weiteren Gerätelauf erkennen.
