@@ -815,3 +815,9 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. ScheduleCatalog 8–12 beschränkt Änderungen auf bestehende Plätze. ScheduleExecutions 23–40 bündelt platzierte Rückstände je Aufgabe und erhält Einzel-IDs für den Rest. MoveScheduleEntry 62–87 korrigiert so auch bei Wiederholung nur abweichende Ränge. Keine Änderung erforderlich.
 - B. 42366fe5 trennte die Katalogschreibrechte, b4992d9b bündelte offene Ränge. ScheduleExecutions 10–11 ist präziser als REJECTED_TODAY_SLOT_OCCUPIED (ScheduleMoveResult 8). Auch ein abgeschlossenes Ziel am Plandatum der ältesten offenen Nicht-Flow-Quelle blockiert (OccurrenceDao 29–33). Den Vertrag dort belassen.
 - C. TaskManagementFeatureRobolectricTest 148–215 prüft 1.100 Rückstände, Schreibzahl, Konflikt, Restfolge und Rollback. Bei Abweichung ist stets das Minimum falsch. Einen Rang 3 bei Soll und Minimum 2 ergänzen, damit ein fehlender Maximalvergleich auffällt. Das JVM-Double liefert je Zeile gleiche Grenzwerte (MoveScheduleEntryTest 218–229).
+
+### U6 · Schritttransfer
+
+- A. StepTransferRepository 9–16 und StepRewardTransfer 5–8 halten Reihenfolge und Kontenzugriff getrennt. TransferTaskSteps 65–80 koordiniert beide atomar. Beibehalten, damit weder Salden noch Buchungsherkunft überschrieben werden (RewardDao 57–60).
+- B. 45235fb3 begrenzte den Kontozugriff. Bei placements fehlt die Zusage „je Aufgabe nach Position“ (StepTransferRepository 12, StepTransferDao 19–20). Sie erklärt, weshalb StepTransferPlan 55–62, 90–95 ungeordnete Eingaben ablehnt.
+- C. TaskManagementFeatureRobolectricTest 746–766 prüft Rollback, 645–671 beim Tausch nur die linke Buchung. Im selben Test beide Schritte buchen und beide Konten, Herkunft und wirksames Ziel prüfen. So fällt auch ein fehlender Rücktransfer (TransferTaskSteps 74, 78) ohne weiteren Room-Aufbau auf.
