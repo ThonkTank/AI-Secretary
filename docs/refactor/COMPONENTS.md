@@ -601,3 +601,25 @@ Historische Entwürfe und abgelöste Entscheidungen sind Prüfbestand ohne Vorga
 **K-DO2 Referenzen.** DO16 → E16 → Android-Goldens und Diffs. Designreferenzen getrennt, keine Baseline-Aktualisierung durch CI.
 
 **K-DO3 Upgrade.** DO12/DO13 → Neuinstallation und signiertes Upgrade ab 0.2.226/Schema 36 sowie letztem stabilen Offline-Release → Archivinhalt erhalten, G7 protokolliert nur Anzahlen → Freigabe nach Nachweis.
+
+## 3 · Modellprüfung
+
+Statisch am 9cb64bee7bbd152151713291688147ac837334fb. Keine Messung oder Geräteprüfung.
+
+### M1 · Katalograng
+
+- A. TaskOrdering 30–53 sortiert nach Rang und ID. Benachbarte Ränge beim Gruppenaufbau zu vergleichen spart distinct().count() samt zusätzlicher Menge. Gleichstände im gesamten Katalog beachten, nur bei Bewegung normalisieren und nur geänderte Ränge schreiben.
+- B. aee16d88 trennte Katalog-, Platz- und Tagesordnung. Seit daf64e2b genügen ID, Priorität und Rang (DefinitionOrder 28–35, CatalogDao 45–48). Entry hält die Abfrage schmal.
+- C. UseCaseRobolectricTest 556–580 schützt Abfrage und Kalenderdaten bei verschiedenen Rängen. DomainModelTest 62–73 betrifft Tagesplätze. Ein JVM-Fall mit Ranggleichheit außerhalb der bewegten Gruppe könnte ID-Reihenfolge, Fremdpositionen und leere Änderungen ohne Bewegung sichern.
+
+### M2 · Gleichzeitige Änderungen
+
+- A. TaskDefinitionMerge 33–41, 69–75 klont bei leerer Konfliktmenge die Feldwahl und prüft dieselbe Kombination zweimal. Bei ONCE genügt dann ein Schrittdurchlauf. Die erste Prüfung und bei Konflikt beide Varianten erhalten.
+- B. architecture-map.md 118–128, 157 nennt SaveTaskConfiguration. Dort 36–45 liegen Beleg und Basis, erst TaskDefinitions 58–65 ruft TaskDefinitionMerge aus bb8dc8e3 auf. Ein direkter Verweis samt Konflikttest verkürzt die Suche.
+- C. TaskEditorWriteOwnershipTest 147–168 prüft ONCE bei strittigem Zeitplan mit Robolectric und DB. Ein JVM-Fall mit ONCE nur im Entwurf und neuem Schrittrhythmus nur im Bestand sollte SCHEDULE und STEPS melden. Sonst kann TaskDefinition 82–86 den Rhythmus still löschen.
+
+### M3 · Kalender
+
+- A. TaskCalendar 33 garantiert mindestens einen Intervalltag. Die gleiche Begrenzung bei jedem Folgetermin in ScheduleCalculator 20–21 ist damit überflüssig.
+- B. daf64e2b trennt Kalender und Abschluss. Präzisierung zu M3 oben. DueDatePlanner 66–83 ermittelt Folgetermin und zählt freie Plätze. MaterializeDueOccurrences 141–145 übergibt beides an TaskCalendar 64–74. CatalogDao 52–53 schreibt nur Termin und Restzahl.
+- C. DuePlanningTest 17–64 prüft Kollisionen und Rückstandsmodi, UseCaseRobolectricTest 658–685 Rollback und Restzahl. TaskEntityMappingTest 22–36 erfasst leere Speicherwerte nicht. Ein JVM-Fall könnte den Unterschied zwischen FOREVER als Ersatz (TaskBoundKind 13–19) und Ablehnung (Recurrence 15–21) sichern.
