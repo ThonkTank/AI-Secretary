@@ -6,8 +6,8 @@ Basis c3438959e659647c208fe7643bc40a7109910bb1. Vor Einstieg [Ablauf](README.md)
 | --- | --- | --- |
 | Pilot P1 | DONE | Frischer Prüfer bestätigte T1 in [Komponenten](COMPONENTS.md), alle Dateizahlen und Bytes. Direkter ALL-Zähltest mit Vorlagen in den geprüften Tests nicht gefunden. |
 | Pilot P2 | DONE | Frischer Agent fand T2 über Remote-Status. Unabhängiger Review bestätigte Kopien, Zuständigkeit und Testbelege. #668 integriert am 320ac00d. |
-| 0 | ACTIVE | refactor/auto-baseline, Probelauf 2026-12-31 18:31 UTC. Ausgangsgrößen und vier Änderungspfade prüfen. |
-| 1–12 | OPEN | Inventur und weitere Phasen gemäß Ablauf. |
+| 0 | REVIEW | Messung und vier Änderungspfade in COMPONENTS.md. Nach unabhängiger Kontrolle und bestätigtem Squash von refactor/auto-baseline Phase 1 beginnen. |
+| 1 | OPEN | Git-Baum gegen die aktualisierten Bereiche in beide Richtungen prüfen. Danach Phasen 2–12 gemäß Ablauf. |
 
 ## Bereits laufende Arbeiten
 
