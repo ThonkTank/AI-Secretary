@@ -1259,3 +1259,21 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. DatabaseFactory 19–28 ruft beim regulären Öffnen OrphanFlowRecovery 11–16 auf. Eine gruppierte Abfrage über die ersten beiden Schlüsselspalten von MigrationRecoveryEntity 6–13 liefert je Quellschema und Tabelle eine Logzeile, bei leerem Archiv keine. Kein Schreibzugriff, kein Payload, kein eigener Zustand. Keine Vereinfachung mit belegtem Nutzen.
 - B. implementation/orphan-flow-recovery.md 3–13 und produktziele.md 62 bestätigen Bericht und Datenerhalt. Mit 2eb24974 entfielen createArchive, recover und encode des Vorgängers bc962bde, der Bericht blieb. Der historische Klassenname suggeriert noch eine Reparatur. Die eigenständige Diagnose sperrt Room (DiagnosticBootstrap 31–35, ADR-038 29–31).
 - C. release/current-smoke/scenario.json 424–434, 1049–1062 enthält einen Archiveintrag. CurrentUpgradeSmokeRoomTest 42–82, 112–139 und UpgradePersistenceProbe 118–127, 237–297 prüfen ihn einschließlich Payload bei Room-Wiederöffnung bzw. signiertem Upgrade. Entferntes Logging, falsche Gruppierung oder Ausgabe der Nutzdaten blieben in diesen Tests unbemerkt. Ein Mehrgruppenfall mit Logprüfung im vorhandenen Robolectric-Test könnte das ohne weiteren Gerätelauf erkennen.
+
+### H1 · Chatoberfläche
+
+- A. SecretaryComposeHostView 123, 131–133 wiederholt den Retry-Knopf samt ID in Vorschau und Verlauf. Gemeinsame Darstellung bei getrennter Platzierung spart Doppelpflege. Die Eingabelänge wird in 175–187 vor trim geprüft, in SecretaryConversation 123–130 danach. Den Unterschied erhalten, Zählzeitpunkt in assistant.md 5 offen.
+- B. SecretaryScreenBinding 12, 26, 36–42 beschreibt Beobachtung nur bei sichtbarem Tab. hide trennt die View, der Activity-Beobachter bleibt (LegacyStateFlowBinder 11–12, MainActivity 310–320). Kommentar zum Lebenszyklus präzisieren. #548 erklärt den Fensterhalter, #612 die zusätzliche Vorschau.
+- C. SecretaryHostActionsRobolectricTest 32–87 schützt alte Klicks, Sperre und Entwurf beim Altvorschlag. SecretaryHistoryInstrumentationTest 38–92 prüft zwei Seitenanker und 83 → 40 Nachrichten. 100.000 x plus Leerzeichen sperrt nur die UI. SecretaryViewModelRobolectricTest 261–265 prüft reinen Leerraum und 100.001 x. Randzeichen am Limit und Retry aus der Vorschau fehlen in diesen Fällen.
+
+### H2 · Gesprächssteuerung
+
+- A. SecretaryConversation 379–396 baut je Seite oder Nachricht den sichtbaren Verlauf neu auf. SecretaryScreenState 62–79 kopiert ihn nochmals. Eine gemeinsam genutzte unveränderliche Momentaufnahme spart die zweite lineare Kopie. Seitengrenzen erhalten.
+- B. architecture-map.md 58, 181 verlinkt für die gemeinsame Transaktion AgentTaskIntegrationRobolectricTest 181–266 zu Fachauftrag und Quittung. Den Rollback bei gescheitertem Gesprächsstatus belegt SecretaryViewModelRobolectricTest 351–366. Ein direkter Verweis erspart Suche. #548 erklärt Prozessbesitz, #660 Textantworten.
+- C. Derselbe ViewModel-Test 129–148, 275–349, 568–618, 693–711, 760–770 schützt Hostwechsel, Revision, Abbruch, SQL und Index. Auch 10.000 Einträge und 248 weitere Seitenschritte erkennen keine zusätzlichen Listenkopien im Speicher.
+
+### H3 · Gesprächsspeicher anbinden
+
+- A. AgentConversationStore 47 liefert für replaceDraft standardmäßig false (Testadapter in SecretaryViewModelRobolectricTest 773–816). RoomAgentConversationStore 78–80 und AgentDao 49–50 melden so auch echte Konflikte. Eine Pflichtmethode macht fehlende Umsetzung beim Kompilieren sichtbar.
+- B. AgentProposalEntity 8 siehe S12. Seit #612 kann sich bei unveränderter ID der offene Entwurf ändern (assistant.md 9–11). Eine Korrektur am gemeinsamen Beleg reicht.
+- C. AgentPersistenceRobolectricTest 50–63 verhindert zweite Antwort. Der ViewModel-Test 325–344 prüft erfolgreiche Ersetzung und veraltete Revision vor SQL. Den SQL-Fall mit falschem altem Inhalt bei gleichem PENDING in S12 prüfen.
