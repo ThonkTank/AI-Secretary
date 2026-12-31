@@ -1421,3 +1421,75 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. EverydayScenario 117–129, 159–167 kann ready für ausgewählte Zeilen beim Zählen und Bewerten doppelt prüfen (AssistantReview 31–32 validiert den Editor). Ein Ergebnis je Zeile reicht für beide Angaben.
 - B. #614 erklärt den Editorvergleich, #653 die Alltagsprobe. assistant.md 86 fasst technische Fehler zu weit. FormInterpreter 72–79, 233–249 kann ohne vorherige Vorschau zwei Fehlversuche in eine Rückfrage verwandeln. EverydayScenario 117–124, 146 kann diese bei unklarem Auftrag als CLARIFIED zählen. ERROR erfasst solche Fälle nicht zuverlässig.
 - C. AssistantParityScenario 76–110 prüft 50 Neuanlagen, 137 Schritte, Wiederholungs-IDs und fünf Room-Tabellen gegen den Editor. JSONL 40 erzwingt Retry. Gerätevergleich und 36 Alltagsfälle nur per Argument (BundledAssistantInstrumentationTest 41–46). SignedAssistantProbe 31–39 endet vor dem Bestätigen und prüft keine Sperre vor „Einmalig“. Auswahl und Commit separat in SecretaryViewModelRobolectricTest 275–348.
+
+### V1 · Zustand der Aufgabenverwaltung
+
+- A. TaskManagementViewModel 250–254, 276–285 setzt bei Ladefehler intern catalogLoading zurück. Ist dieselbe Meldung nach Wiederherstellung offen, liefert PendingRequests 30–34 dieselbe Schlange. Der frühe Rücksprung kann den StateFlow bis zur nächsten Veröffentlichung, etwa einer Quittung, auf „lädt“ lassen. Die Positionswiederherstellung betrifft hier die Compose-Testvorschau (TodayComposeScreen 87, 206–207, MainActivity 139–142, DashboardRenderer 304–314). Eine gemeinsame Veröffentlichung von Ladeende und Anfragen würde zwei Zustände vermeiden. Verhalten zuerst festhalten.
+- B. #271 erklärt den eigenen Bildschirmzustand, #466 die gemeinsamen Filter. „only screen input“ (ViewModel 102) übersieht bindControls 92–94 und MainActivity 137. Den Kommentar auf dispatch-Aktionen begrenzen, damit der zweite Weg über T2 erkennbar ist.
+- C. PresentationStateRobolectricTest 1279–1293, 1447–1460 schützt erfolgreiche Aktualisierung. Mit werfender TaskCatalogQuery das ViewModel zweimal am selben Handle starten. Nach dem zweiten Start am StateFlow auf eine offene Anfrage und catalogLoading=false prüfen. Der DirectExecutor 1836–1839 genügt.
+
+### V2 · Anfragen und Rückmeldungen
+
+- A. TaskManagementRequestHost 21–32 verwirft bei jedem ERROR die Verschiebevorschau, auch bei Katalog- oder Löschfehlern (TaskManagementViewModel 181–204, 250–254). DashboardRenderer 271–273 trifft je nach vorhandenem Host beide Tageslisten, TaskRowDrag 80–85 setzt die Ordnung zurück. Ob fremde Fehler die Vorschau aufheben sollen, bleibt offen.
+- B. #636 erklärt die gemeinsame ID-Sicherung. teststrategie.md 17–26 verweist auf den zweifachen Wiederanlauf. Die alten all_tasks-Schlüssel und das Präfix im TaskManagementRequestSavedStateAdapter 15–16 sind durch UiComponentRobolectricTest 116–175 als Kompatibilitätsgrenze belegt. Keine zweite Beschreibung nötig.
+- C. PresentationStateRobolectricTest 1635–1697 schützt verspätete Bestätigung, UiComponentRobolectricTest 303–327 den negativen Button. INFO einmal, Katalog- und Verschiebefehler je zweimal vor Quittung zeigen. Quittungen und Rücknahmen zählen. Aktuell lösen beide Fehler je eine Rücknahme aus, INFO quittiert sofort.
+
+### V3 · Gesicherte Listensteuerung
+
+- A. TaskManagementSavedStateAdapter 30–39 wandelt die Kartenliste in ein LinkedHashSet, TaskManagementPresentationState 34–35 kopiert es sofort nochmals. Einmaliges defensives Übernehmen der Liste im Konstruktor spart beim Wiederherstellen einen Mengendurchlauf.
+- B. #503 erklärt den lokalen Wochentag. architecture-map.md 200–201 nennt Filter gemeinsam, der lokale Sortierwochentag fehlt. Der Zusatz bei der Verwaltung macht verständlich, warum TaskListSavedControls 37–40 weekday nur liest.
+- C. TaskManagementSavedStateAdapterTest 43–52 prüft nach exakter Schlüsselmenge drei Ausschlüsse doppelt. Stattdessen unbekannten Modus, Status und gemischte gültige und alte Slot- und Rhythmusnamen prüfen. So fallen fehlende Rückfälle auf LIST und ACTIVE oder der Verlust gültiger Werte auf (Adapter 31–39, TaskListSavedControls 27–34, 46–60).
+
+### V4 · Filterdialog und Projektion
+
+- A. TaskListControls 127–144 bietet ARCHIVED auch bei fortbestehendem SORT an und wechselt ggf. zu ALL. MainActivity 137 reicht an T2 62–66 weiter. V1 92–94, 120–122 erzwingt dann ACTIVE. Die Statuswahl kann wirkungslos bleiben. withStatus und withQuery in 140 kopieren zweimal beide Mengen (TaskListFilter 20–25, 38–43).
+- B. #421 und produktziele.md 3 erklären den Einstieg. TaskListProjectionTest 23–61 vermischt reine Y1/T1-Regeln mit V5 57–61. 23–56 und die Schlüsselprüfung in 58 sind ohne app ausführbar.
+- C. UiComponentRobolectricTest 461–491 prüft Abbruch und ARCHIVED → ALL samt Suche und Sortierung über Rückrufe. Er erreicht den gespeicherten Status bei SORT nicht. TaskListProjectionTest 53–56 zählt rows, PresentationStateRobolectricTest 1546–1558 prüft nur today.taskCount. Für T1 den ALL-Zähler mit drei Platzierungen bei zwei Definitionen getrennt von der Zeilenzahl prüfen.
+
+### V5 · Verschiebevorschau
+
+- A. TaskListDrop 78–105 berechnet die Einfügeposition an drei Stellen. Eine gemeinsame Berechnung für Vorschau und Prüfung spart Wiederholung. Der Nachbarwechsel in einen anderen Slot (82–86) bleibt ein Auftrag ohne Umordnung.
+- B. #454 und #633 erklären die sofortige Vorschau auf T1-Zeilen. Kommentar 123 ist stärker als 90–96. A nach C aus [A,B,C] bleibt auch für [A,C,B] als Vorschau [C,A,B] bestehen. Nur der Quellindex wird mit dem alten Stand verglichen.
+- C. PresentationStateRobolectricTest 1555–1599 prüft Ziele, TaskDragGroupBoundsTest 39–72 Gruppen, TodayProductInteractionScenario 202–214, 229–245 Vorschau bei blockierter DB nur für TODAY und Activity-Neuanlage für beide Listen. Im JVM-Fall Quellindex gleich lassen und Ziel verschieben. Bei Nachbarn gleichen und anderen Slot unterscheiden und Vorschau und Auftragszahl separat prüfen. Erwartung bei geänderter Fremdreihenfolge offen.
+
+### V6 · Verwaltung in Compose
+
+- A. TaskManagementComposeHostView 69–75, 107–123 und TaskManagementComposeScreen 59–76 erhalten im erzwungenen Test-Drag nur einen Schlüssel. Ohne Zeigerhöhe bleibt die Zielmarkierung aus. Der Sonderpfad schützt diese Darstellung nicht.
+- B. architecture-map.md 200–204 trennt Zustand und Darstellung. d850d596 erklärt den echten Scrollmesspunkt (HostView 79–86, Screen 93–112). Beibehalten.
+- C. TaskManagementComposeGoldenRobolectricTest 46, 94 siehe V11. GraphFlowRunWaitInstrumentationTest 68–79 öffnet die Vorschau tatsächlich. Zwei Läufe in TaskManagementComposeFixture 23–26 erreichen den Überhang ab drei (TaskManagementRunningFlows 56–76) nicht.
+
+### V7 · Karten, Auswahl und Aktionen
+
+- A. TaskManagementComposeControls 284–301 und TaskManagementComposeRows 345–360, 448–470 pflegen dieselben Slot- und Rhythmusressourcen doppelt. Eine Zuordnung verhindert abweichende Anzeige und Ansage.
+- B. 7e5e4882 benannte AllTasks in TaskManagement um. ADR-034 21–38 nennt die Verwaltung weiter Alles-Tab, produktziele.md 3 trennt beide. Das erschwert das Auffinden der zuständigen Karten.
+- C. TaskManagementComposePrimitives 109–124 übergibt Auswahl über Stil und Fettdruck. MobileComposePrimitives 135–145 meldet eine Taste ohne Auswahlzustand. TaskManagementComposeInstrumentationTest 28–64 prüft Filterwirkung, 224–245 Schrittaktionen, nicht die Auswahlansage der Filterchips. Bei Schritttreffern fehlt der Zuklappversuch (70–83). Rows 151–173, 437–445 bietet ihn an, Y2 TaskManagementUiState 79–80 erzwingt offen, V1 126–128 ändert den manuellen Kartenstand.
+
+### V8 · Gesten und Zielwahl
+
+- A. TaskManagementComposeDrag 83–95 nimmt außer der Quelle jeden Schlüssel, auch Slotköpfe. TaskManagementComposeScreen 74–76, 193–199 erfasst und markiert auch diese (TaskManagementComposeRows 57–76, 292–300, 472–481), TaskManagementComposeDispatcher 36–65 verwirft ungeeignete. Gemeinsame Zielprüfung könnte wirkungslose Markierungen und temporäre Filterkopien je Bewegung vermeiden. Tatsächliche Anzeige am Gerät offen.
+- B. 856ecd54 erklärt geteilte Zeilenindizes (Dispatcher 68–87, 130–131). produktziele.md 34–35 nennt ausschließlich Drag, tatsächlich sind auch Bedienhilfen aktiv (TaskManagementComposeRows 315–352, ADR-034 45–47).
+- C. TaskManagementComposeDragTest 20–40 und DispatcherTest 13–39, 72–104 prüfen Geometrie, Schlüssel, Such- und Slotgrenzen getrennt. TaskManagementComposeInstrumentationTest 147–220 belegt Tausch und Randscrollen. Übereinstimmung von Markierung und Auftrag bei ungültigen Zielen bleibt offen.
+
+### V9 · Verwaltungsbefehle mit Room
+
+- A. TaskManagementFeatureRobolectricTest 236–244, 451–456, 778–781, 836–840 verwirft die von TaskDefinitions.create 43–48 gelieferte ID und liest pro Titel alle Aufgaben. Direkte IDs sparen Abfragen und die Annahme eindeutiger Titel.
+- B. Seit 73570852 (#645) bezieht der Test die Befehle aus ApplicationUseCaseComposition (63–75). architecture-map.md 159, 164 trifft Platzierung und Transfer, für Filter führt der Verweis ins Leere. TaskManagementUiStateTest 62–78, 175–198 prüft sie.
+- C. Trigger und RoomTrace belegen Rangkorrektur, Wiederholung und Rollback bis zur Buchung (148–215, 746–814), zusätzlich zu D5/D8. Beim Rangabbruch 199–205 genügt jede RuntimeException. Ein früher Fehler lässt den Rollback unbewiesen. Die Ursache wie in 759–760 prüfen.
+
+### V10 · Verwaltungsinteraktion
+
+- A. TaskManagementComposeHarnessActivity 22–41 baut den Katalog zweimal (TaskManagementComposeFixture 29–32) und ersetzt den ersten Zustand sofort. 63–90 führt Aktionen lokal nach, während TaskManagementViewModel 108–128 den gemeinsamen Listenbesitzer nutzt. Das kostet Aufbau und lässt Filterpfade auseinanderlaufen.
+- B. Fixture 20–35 speist DispatcherTest 15, Goldens 37–47 und Gerätefälle 96–122. Die Phasenkommentare (auch Harness 15) verdecken diese Mehrfachnutzung seit #466. all-tasks-characterization.md 3–16 nennt keinen Verwaltungsgestentest.
+- C. TaskManagementComposeInstrumentationTest 146–167, 169–220, 223–246 prüft echten Tauschauftrag, Randscrollen, Stopp und Bedienhilfen. Am Rand reicht „drop“, das TaskManagementComposeScreen 160–168 auch bei handled=false meldet. Der Auftrag kann dort ausbleiben. X13 1447–1460 prüft ViewModel, Room und Rückprojektion zusammen, getrennt vom Gestentest.
+
+### V11 · Bildvergleiche der Verwaltung
+
+- A. TaskManagementComposeGoldenRobolectricTest 39–55 baut dieselbe offene Morgenkarte viermal. Ein benannter Zustand vermeidet Drift zwischen Standard-, Größen- und Nachtfällen. Zehn separate Activity-Aufbauten bleiben (58–113).
+- B. d850d596 entfernte vier Szenarien samt Bildern und Registereinträgen. golden-risks.tsv 12 (AT-04) nennt einen leeren Bestand. Test 47–48 und TaskManagementComposeFixture 35–62 zeigen ein leeres Archiv bei vier aktiven Aufgaben. AT-10 (17) siehe V6. Test 46, 94 setzt nur die Quelle, ohne Zeigerhöhe fehlt der Zielstrich.
+- C. Alle zehn PNG dekodiert. Paarvergleich der acht hellen Referenzen mit 824 × 1404 Pixeln nach Test 67–68 und GoldenAssertions 129–144, 204–208. Pixel zählen bei maximaler absoluter RGB-Kanaldifferenz über 64, Fehler erst über 10 %. 26 von 28 Paaren bleiben darunter. standard gegen empty-status 31.856 von 1.156.896 (2,75 %), gegen filters-dropdown 38.104 (3,29 %), gegen sort-drag-targets 76.586 (6,62 %). Ein Standardbild als Ersatz würde jeden anderen gleich großen hellen Fall bestehen. Statischer Bildvergleich, keine Neudarstellung.
+
+### V12 · Großer Katalog und Rückkehr
+
+- A. TaskCatalogScaleTest 33–35 zählt nur SELECT am Stringanfang. Anders als RoomTrace 85–95 (Host) übersieht die eigene Geräteauswertung zusätzliche WITH-Lesezugriffe. Einheitliche Erkennung macht den Abfragevergleich belastbarer.
+- B. all-tasks-characterization.md 14–16 nennt nur den nativen Pfad. Seit #666 durchläuft TaskListViewportTest 46–68 auch Compose. ComposeCatalogViewport 59–68 zählt zudem für TaskCardComparisonInstrumentationTest 197–214. Der zweite Nutzer erklärt den separaten Helfer.
+- C. TaskCatalogScaleTest 38–66 sichert drei SELECTs für 1.200 Aufgaben (#401). Slotfolge und Anzahl allein erkennen keine vertauschten Platzierungs-IDs bei gleicher Belegung. TaskListViewportTest 139–155, 169–225 vergleicht beide Rückkehrpositionen mit 3 px Toleranz. Nur Views begrenzen montierte Zeilen. Die Zeit bis OnPreDraw steht im Log, der 90-s-Wächter prüft Ankunft ohne eigenes Framebudget.
