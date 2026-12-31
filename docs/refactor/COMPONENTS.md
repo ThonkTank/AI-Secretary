@@ -1877,3 +1877,21 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. TaskActionReceiver 17–24, 34–42 löst bei abgelehnter Einplanung den Container erneut auf. Einmalige Auflösung und gemeinsame Fehlerbehandlung sparen die Wiederholung. Intent-Kopie innerhalb des geschützten Abschnitts schließt die Lücke vor pending.finish().
 - B. Seit 51eb8db4 kennt der Handler LATER ohne entsprechenden Factory-Knopf (TaskActionHandler 26–30, 48–49, WidgetRemoteViewsFactory 141–145, 157–163, 183–196). produktziele.md 28 verspricht „später setzen“ (W3). ReminderReceiver 7–9 ist laut Kommentar für Altalarme reserviert, im Manifest 36–49 unregistriert.
 - C. TaskActionHandlerTest 16–25, 48–54 speichert nur letzte ID und Vorbereitungszahl. Eine Aufruffolge erkennt doppelte oder vertauschte Aufrufe im selben Test. TaskWritePathTest 139–151, 369–378 ruft den Handler direkt auf. UpgradePersistenceProbe 157–162, 181–189 prüft COMPLETE als geordneten Broadcast mit Room-Ergebnis. Fehlendes finish() bei Ablehnung bleibt offen.
+
+### Q11 · Agenda und Room-Befehle
+
+- A. UseCaseRobolectricTest 731–740 markiert vor trace.clear() 999 Schritte einzeln. Zwei setDone-Aufrufe für 997 und 2 IDs sparen 997 Updates. ExecutionStepDao 81–82 bindet done zweimal (RoomExecutionStepRepository 133).
+- B. „Independent“ in AgendaReference 10–18 gilt seit 7ad28325 für die Datenbeschaffung. AgendaSelection 54–67 nutzt dieselbe Item.task-Fabrik. Der Hinweis grenzt den Schlüsselvergleich in TodayPlacementRoomTest 363–377 von direkten Feldprüfungen ab.
+- C. UseCaseRobolectricTest 1393–1421 prüft Zustand und Saldo. Beide Abschlüsse ergeben je 15 XP. Im selben Fall reversesBookingId gegen die erste Beleg-ID prüfen. So fällt ein Storno der jüngeren Buchung auf (OccurrenceCompletionService 285–295, CompletionRoomTest 175–179 prüft einen Abschluss).
+
+### Q12 · Anzeige, Buchungen und Verfall
+
+- A. ScheduleAwareComboDecayTest 196–204, 217–225 lädt im unveränderten Rückstand fünfmal alle offenen Pflichten (RoomRewardRepository 258–260). Eine Liste je Fall spart vier Abfragen. Gesamtzählung einschließlich erledigter Pflichten 207–215 separat erhalten.
+- B. Seit aabc8552 nutzt DashboardRewardProjectionTest 65–105 ReferenceLedger für die Anzeige. XpComboRobolectricTest 428–493 prüft den echten Room-Saldo samt Wiederöffnung (8 XP bei sichtbaren 10). Die Trennung passt zu teststrategie.md 44, 51–58.
+- C. ScheduleAwareComboDecayTest 72–106 erwartet für MISSED_OCCURRENCE erst mittwochs den Endstand 9. Anders als beim nächsten Termin fehlt die Dienstagsprobe. Bereits nach Zeile 82 die 9 und den Dienstagsbeleg prüfen. Eine um einen Tag verspätete Abbuchung bliebe sonst grün (ApplyComboDecay 103–113). ComboDecayRoomTest 116–124 nutzt dort Abzug 0.
+
+### Q13 · Bestätigte Sammeländerungen
+
+- A. AgentTaskIntegrationRobolectricTest 233–243, 311–313 lädt den gesamten Katalog zweimal für die beiden Fingerabdrücke. Beide vor der externen Änderung an Aufgabe zwei aus demselben Bestand nehmen. Das spart drei Mengenabfragen (LoadTaskCatalog 31–32) und bildet einen Vorschlag ab.
+- B. Der Testname staleOperationRollsBackEveryOperation (233) vermischt Vorprüfung und Rollback. ApplyAgentTaskChangeSet 49–73 meldet STALE vor TaskDefinitions.apply (seit 118797c5). Erst 251–264 erzwingt einen Abbruch beim Schreiben des Belegs. Getrennte Bezeichnungen erleichtern die Fehlersuche (teststrategie.md 93–95).
+- C. 91–116 prüft IDs und Ränge in Reihenfolge, 181–201 nur das Vorkommen der Titel. In der bereits geladenen Liste zusätzlich „Bleibt, Erste, Zweite“ erwarten. So fällt ein Tausch der zwei sonst gleichen Neuanlagen trotz passender IDs und Ränge auf (TaskDefinitions 140–149).
