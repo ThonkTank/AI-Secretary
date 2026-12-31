@@ -1361,3 +1361,63 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. RoomTrace 58–69 baut für readSql() nach dem Snapshot zwei Ergebnislisten. Filtern und Abbilden im selben Stream spart die Zwischenliste. AgentTaskIntegrationRobolectricTest 79–82, 307–308 wertet dieselbe Messung fünfmal aus. Eine SQL-Liste reicht.
 - B. teststrategie.md 81–95 trennt Versuch und Commit seit b12448eb. 117944e1 erklärt den veralteten Präfix nach Aliaswechsel. RoomTrace 17–22 unterscheidet beide Abfragen über die DAO-Texte (CatalogDao 73–76, FlowOfferDao 25–34). Keine Änderung nötig.
 - C. RoomTraceTest 38–50 schützt Nullwerte und Reihenfolge. bindings() 76–77 liefert auch bei einer Abfrage ohne Parameter eine leere Liste. UseCaseRobolectricTest 765–766 filtert zudem auf den Präfix mit WHERE stepId IN. Ein separater Vollscan auf repetition_results fällt bereits durch diesen Filter. In denselben reads() jeden separaten Zugriff ausschließen, die Unterabfrage des LEFT JOIN in ExecutionStepDao 32–46 zulassen. Kein neuer Room-Aufbau.
+
+### H1 · Chatoberfläche
+
+- A. SecretaryComposeHostView 123, 131–133 wiederholt den Retry-Knopf samt ID in Vorschau und Verlauf. Gemeinsame Darstellung bei getrennter Platzierung spart Doppelpflege. Die Eingabelänge wird in 175–187 vor trim geprüft, in SecretaryConversation 123–130 danach. Den Unterschied erhalten, Zählzeitpunkt in assistant.md 5 offen.
+- B. SecretaryScreenBinding 12, 26, 36–42 beschreibt Beobachtung nur bei sichtbarem Tab. hide trennt die View, der Activity-Beobachter bleibt (LegacyStateFlowBinder 11–12, MainActivity 310–320). Kommentar zum Lebenszyklus präzisieren. #548 erklärt den Fensterhalter, #612 die zusätzliche Vorschau.
+- C. SecretaryHostActionsRobolectricTest 32–87 schützt alte Klicks, Sperre und Entwurf beim Altvorschlag. SecretaryHistoryInstrumentationTest 38–92 prüft zwei Seitenanker und 83 → 40 Nachrichten. 100.000 x plus Leerzeichen sperrt nur die UI. SecretaryViewModelRobolectricTest 261–265 prüft reinen Leerraum und 100.001 x. Randzeichen am Limit und Retry aus der Vorschau fehlen in diesen Fällen.
+
+### H2 · Gesprächssteuerung
+
+- A. SecretaryConversation 379–396 baut je Seite oder Nachricht den sichtbaren Verlauf neu auf. SecretaryScreenState 62–79 kopiert ihn nochmals. Eine gemeinsam genutzte unveränderliche Momentaufnahme spart die zweite lineare Kopie. Bei Verkleinerung die letzten 40 vom alten Speicher lösen, damit subList keinen ganzen Verlauf festhält (74–85, 394–395).
+- B. Zur gemeinsamen Transaktion in architecture-map.md 58 siehe U4 B. Die getrennten Einstiege 181–182 stimmen. #548 erklärt Prozessbesitz, #660 Textantworten.
+- C. SecretaryViewModelRobolectricTest 129–148, 275–349, 568–618, 693–711, 760–770 schützt Hostwechsel, Revision, Abbruch, SQL und Index. messageQueries filtert nur SELECT * FROM agent_messages. Trotz 248 Seitenschritten bliebe ein zusätzlicher Zugriff auf agent_proposals beim Nachladen unentdeckt. Vor assertReads und trace.clear beim ersten Nachladen (575–577) ausschließen.
+
+### H3 · Gesprächsspeicher anbinden
+
+- A. AgentConversationStore 47 liefert für replaceDraft standardmäßig false (Testadapter in SecretaryViewModelRobolectricTest 773–816). RoomAgentConversationStore 78–80 und AgentDao 49–50 melden so auch echte Konflikte. Eine Pflichtmethode macht fehlende Umsetzung beim Kompilieren sichtbar.
+- B. AgentProposalEntity 8 siehe S12. Seit #612 kann sich bei unveränderter ID der offene Entwurf ändern (assistant.md 9–11). Eine Korrektur am gemeinsamen Beleg reicht.
+- C. AgentPersistenceRobolectricTest 50–63 verhindert zweite Antwort. Der ViewModel-Test 325–344 prüft erfolgreiche Ersetzung und veraltete Bestätigung nach SELECT, vor dem Schreiben (SecretaryConversation 261–268). Den SQL-Fall mit falschem altem Inhalt bei gleichem PENDING in S12 prüfen.
+
+### H4 · Modellzugriff
+
+- A. Bei freier Auskunft (FormInterpreter 73, SecretaryConversation 169–190) öffnen BundledAssistant 51, 71 und BundledModel 44–49, 122–131 denselben Cache zweimal samt Bereinigung. Ein Pfad je Anfrage spart Dateizugriffe. Keine doppelte Extraktion unterstellt.
+- B. #655 und assistant.md 24–44 erklären Deskriptor und Wiederverwendung nach Identität und Länge, #660 den Textpfad. Eingabefortschritt in Zeile 54 präzisieren. Nur review übergibt den Callback an JNI, auch wenn danach eine Auskunft folgt. answer selbst meldet keinen Eingabefortschritt (BundledAssistant 53, 71, NativeInference 15–21).
+- C. BundledModelTest 30–315 schützt Wechsel, Abbruch, Altbestand und Wiederanlauf auf 26/35. BundledAssistantInstrumentationTest 14–40 prüft ab 35 Tagestext ohne Modell und echte Vorschau samt 100 %, SignedAssistantProbe 26–38 ebenfalls Vorschau. Defekte JNI-Freitextantworten bleiben dort unentdeckt. check-assistant-apk.py 18–37 prüft GGUF, ABIs und Budgets, keine Lizenzdateien.
+
+### H5 · Tagesauskunft und Prompt
+
+- A. SecretaryConversation 156–162 und AssistantPrompt 33–34, 115–121 puffern denselben Tagesstand. Ein Cache im Prompt spart den zweiten Zustand. Verzögerten Abruf nach review (Conversation 190) erhalten.
+- B. 86886bfe trennte Vorschläge von Auskünften wie assistant.md 13–18. AssistantPromptTest 179–315 prüft weiterhin FormInterpreter, Speicherung und Bestätigung. Der Klassenname verdeckt diese Integrationsfälle.
+- C. AssistantPromptTest 113–148 schützt einmaliges Lesen und Katalogverzicht. Befehle gehen dort direkt an den Interpreter ohne Tageslieferanten. Null Abrufe erkennen keinen Fehler in Conversation 190. SecretaryViewModelRobolectricTest 419–442 nutzt für den Sollwert ebenfalls AssistantDay.from 34–40. Falsch mitgelieferte erledigte Schritte können durchgehen.
+
+### H6 · Aufgabensuche
+
+- A. Bei fehlendem Treffer laufen matches und candidates mit denselben Argumenten nacheinander (FormInterpreter 132–135, RoomAssistantTaskLookup 23–35, 44–55). Ein gemeinsamer Durchlauf für Treffer und Ersatzwahl spart die zweite sortierte Abfrage. 64 begrenzt nur die Java-Auswahl, CatalogDao 83–86 lässt alle Nicht-ASCII-Titel durch.
+- B. 183aced4 trennte Namen von Definitionen. AssistantTaskLookup 7 beschreibt nur die Auswahl. AssistantPrompt 43–50 lädt auch für jeden ins Budget passenden genannten Titel Details. Die Einschränkung auf eine Auswahl gilt für die Bindung in FormInterpreter 154–158.
+- C. AssistantPromptTest 48–72, 150–177 schützt eindeutige Auswahl und gezielte Definitionsabrufe, nicht die SQL-Anzahl bei fehlendem Ziel. SecretaryViewModelRobolectricTest 331–339 erkennt nachträgliche Namenskollisionen. Der Testadapter in FormInterpreterTest 16–19 liefert stets leere Treffer.
+
+### H7 · Formular aus Modellfeldern
+
+- A. FormEvidence 13–14, 99–113 wertet mit removeAll alle Zeilen mit demselben Teiltext als berücksichtigt. Ein Modellschritt „Füttern“ kann auch eine ausgelassene Zeile „Füttern vorbereiten“ verdecken. Eine Zuordnung je Zeile würde die Lücke sichtbar machen. Gewollte Mehrfachbezüge offen.
+- B. d967636f (#611) führte die fünf Dateien ein, #614 erweiterte sie. assistant.md 7 nennt den nächsten passenden Kalendertag. FormValues 15–19, 66–68 fragt bei „29. Februar“ im Jahr 2026 nach und liefert ab März 2028 den 28. Februar 2029. Sonderfall für die Kettenprüfung festhalten.
+- C. FormInterpreterTest 29–40, 245–255 prüft Jahreswechsel und fehlende Zeilen mit anderem Wortlaut. Schaltjahr und überlappende Zeilen fehlen. Mit bestehendem Modellstub (22–27) an deadlineOn und ready prüfbar, ohne JNI.
+
+### H8 · Vorschau und gespeicherter Entwurf
+
+- A. ReviewEdit 27–36 und FormInterpreter 226–227 übernehmen die Duplikatfreigabe nur bei unverändertem Titel. Ein gemeinsamer Entwurfswechsel in ReviewRow spart doppelte Pflege für Editor und Chat.
+- B. d5398278 führte ReviewCodec und ReviewEdit ein, 86886bfe die Beschreibung in assistant.md 9–11. ReviewCodec 15, 21–23, 45–47, 54–74 macht die Bundle-Schlüssel von TaskEditorDraft 84–100, 126–140 zum dauerhaften Vertrag von review-1. Ein Querverweis dort macht die Bindung sichtbar.
+- C. SecretaryViewModelRobolectricTest 275–348 schützt Wiederöffnung, Revision, Toggle und KeepBoth. AssistantParityScenario 90–95 schreibt und liest mit demselben Codec. Gleichzeitige Schlüsseländerungen blieben für alte Entwürfe unentdeckt. Ein fester review-1-Stand mit Ziel und Original würde sie zeigen.
+
+### H9 · Ältere Vorschläge
+
+- A. SecretaryConversation 198–203 schreibt ReviewCodec, 280 und 372 lesen altes JSON. AgentJsonCodec 14–19, 28–40, 67–85, 105–122 bildet das Altformat für Tests nochmals schreibend ab (AgentTaskIntegrationRobolectricTest 208–223). AssistantPromptTest 266–267, 281–283, 340–341 nutzt definition für Vergleiche. SecretaryViewModelRobolectricTest 667–675 erzeugt CREATE mit dem aktuellen Schreiber. Testhilfe und feste CREATE-Datei könnten Feldpflege im Hauptcode sparen und die Eingabe vom Schreiber lösen. Vor Entfernung alle Aufrufer prüfen.
+- B. assistant.md 11, 13–17 und ac5d6c7c trennen Antwort und Altleser zutreffend. delete.json und rename.json aus bb8dc8e3 bewahren 0.2.226-Fingerabdrücke (SecretaryViewModelRobolectricTest 494–566). Keine Doppelpflege.
+- C. AgentJsonCodecRobolectricTest 45–74 schützt große Schritte und Textfehler. 76–81 prüft trotz Namen nur einen kurzen DELETE-Fingerabdruck. Ein sonst gültiges UPDATE mit Folgeschritt würde den Wegfall der Sperre in AgentTaskOperation 47–50 erkennen.
+
+### H10 · Vergleich mit manueller Eingabe
+
+- A. EverydayScenario 117–129, 159–167 kann ready für ausgewählte Zeilen beim Zählen und Bewerten doppelt prüfen (AssistantReview 31–32 validiert den Editor). Ein Ergebnis je Zeile reicht für beide Angaben.
+- B. #614 erklärt den Editorvergleich, #653 die Alltagsprobe. assistant.md 86 fasst technische Fehler zu weit. FormInterpreter 72–79, 233–249 kann ohne vorherige Vorschau zwei Fehlversuche in eine Rückfrage verwandeln. EverydayScenario 117–124, 146 kann diese bei unklarem Auftrag als CLARIFIED zählen. ERROR erfasst solche Fälle nicht zuverlässig.
+- C. AssistantParityScenario 76–110 prüft 50 Neuanlagen, 137 Schritte, Wiederholungs-IDs und fünf Room-Tabellen gegen den Editor. JSONL 40 erzwingt Retry. Gerätevergleich und 36 Alltagsfälle nur per Argument (BundledAssistantInstrumentationTest 41–46). SignedAssistantProbe 31–39 endet vor dem Bestätigen und prüft keine Sperre vor „Einmalig“. Auswahl und Commit separat in SecretaryViewModelRobolectricTest 275–348.
