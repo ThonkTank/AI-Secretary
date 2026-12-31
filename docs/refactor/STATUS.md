@@ -9,7 +9,7 @@ Basis c3438959e659647c208fe7643bc40a7109910bb1. Vor Einstieg [Ablauf](README.md)
 | 0 | DONE | Messwerte und vier Änderungspfade unabhängig geprüft. #669 auf main integriert (347eb19f). |
 | 1 | DONE | [Inventur](COMPONENTS.md) am d7a467df. Beide Differenzen leer, Sonderbestände und korrigierter Basisvergleich unabhängig bestätigt. #671 auf ef146914 integriert. |
 | 2 | DONE | [Blätter und Ketten](COMPONENTS.md) · 2a #672 b8febbca, 2b #673 ebff7f4b, 2c/2d #674 005038eb, 2e/2f #675 3a1df3e3 integriert. 2g #676 auf 9cb64bee integriert und geprüft. |
-| 3 | OPEN | [A/B/C](COMPONENTS.md#3--blattprüfungen) · T1/T2 siehe Pilot. 3a Y1–Y10, N1–N3 und B1/B2 mit Gegenproben integriert (#678, 3f050f7b). 3b M1–M15 mit Gegenproben aller 78 Pfade integriert (#677, 235adace). 3c U1–U23 #679 auf 10c0aae8 integriert. 3d D1–D17 #680 auf ca310fba integriert. 3e A/W/Z/C #681 auf 79af6ea1 integriert. 3f R1–R12 #682 auf 62e6321a integriert. 3g G1–G7 #683 auf 56f6e0dd integriert. 3h S1–S17 #684 auf 540516b2 integriert. 3i H1–H10 #685 auf 4b74def9 integriert. 3j V1–V12 #686 auf 9f622a26 integriert. 3k F1–F17 #687 auf 2ae25e46 integriert. 3l E1–E17 ACTIVE · refactor/auto-review-e · Basis 9f622a268dd5be83d1007ceaecf445950e485d68 · Lauf E-2317, 2026-12-31 23:17:48 UTC. |
+| 3 | OPEN | [A/B/C](COMPONENTS.md#3--blattprüfungen) · T1/T2 siehe Pilot. 3a Y1–Y10, N1–N3 und B1/B2 mit Gegenproben integriert (#678, 3f050f7b). 3b M1–M15 mit Gegenproben aller 78 Pfade integriert (#677, 235adace). 3c U1–U23 #679 auf 10c0aae8 integriert. 3d D1–D17 #680 auf ca310fba integriert. 3e A/W/Z/C #681 auf 79af6ea1 integriert. 3f R1–R12 #682 auf 62e6321a integriert. 3g G1–G7 #683 auf 56f6e0dd integriert. 3h S1–S17 #684 auf 540516b2 integriert. 3i H1–H10 #685 auf 4b74def9 integriert. 3j V1–V12 #686 auf 9f622a26 integriert. 3k F1–F17 #687 auf 2ae25e46 integriert. 3l E1–E17 REVIEW · refactor/auto-review-e · Basis 9f622a268dd5be83d1007ceaecf445950e485d68 · 3m I1–I12 auf refactor/auto-review-i. |
 
 ## Kontrolle zu Phase 2
 
@@ -36,6 +36,8 @@ H1–H3 an cc5ad220, H4–H7 und H2/H3-Präzisierungen an 34b417db, H8–H10 an 
 V1–V5 an 565b9320, V6–V10 an 874940ee, V11/V12 an 6358538f unabhängig geprüft. Nachproben an 501839b3 und 6358538f. Git Trees an 565b9320 und 540516b2 ungekürzt. Alle 41 V-Pfade eindeutig, Pfade, Modi und Blob-IDs unverändert. #491 berührt V1/V4/V5/V12. T1 ALL-Zähler und T2 Status bei SORT siehe V4. Für die Ketten V1 Ladefehler, V2 Rücknahme, V5/V8 Zielwahl und V11 Bildschwelle mitführen. Mit Pilot 150/294 Blätter. Statische Bildanalyse, kein Geräte- oder Laufzeitnachweis.
 
 F1–F6 an 52f2988f, F7–F13 an 0a6cdefb, F14–F17 an bc0a6448 unabhängig geprüft. Nachproben an 646ede2c und bb650769. Git Trees an 0a6cdefb und 4b74def9 ungekürzt. Alle 57 F-Pfade eindeutig, keine Änderung der Quellen. #491 berührt F3, #545 F3 und F9–F12, #502 F15/F16. Bei den Ketten F2 Datumswechsel, F9/S15 Komboregel, F11 externe Wirkungen und F15/W3 Beschriftung mitführen. Mit Pilot 167/294 Blätter.
+
+E1–E10 in zwei Gruppen an 8b6dd218, E11–E15 an a86c3e91 und E16/E17 an 82430a94 unabhängig geprüft. Nachproben an eb80d4dc. Git Trees an 82430a94 und 9f622a26 ungekürzt. Alle 95 E-Pfade eindeutig, Modi und Blob-IDs unverändert. Kein offener Fremd-PR berührt diese Dateien. Für Ketten E1/E2 Laden, E6/E7 Eingabefolgen, E9 Dauer, E10 Konfliktdatum und E13 Notizwechsel mitführen. Mit Pilot 184/294 Blätter. Bildvergleich statisch, ohne Android-Neudarstellung.
 
 ## Fortsetzung
 
