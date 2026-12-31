@@ -923,3 +923,21 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. LoadGraphFlowSheets 184–205 hängt je Blatt erst Laufaktionen, dann Starts in zugesicherter Reihenfolge an (FlowRunReader 10–11, FlowSheetReader 17–18). FlowRunDao 34–37, 52 und FlowOfferDao 30, 51 ordnen bereits. Die erneute Sortierung 203–204 entfiele, wenn auch die Reihenfolge bei Gleichständen stabil bleibt.
 - B. Seit 29105e60 teilen Monitor und Dashboard die Laufübersicht (LoadFlowRuns 18–19, LoadGraphFlowSheets 32). Die kompakte Agenda liest Zeilen, die Vorschau berücksichtigt auch verdeckte Belegung ohne Reservierung (77–94, 120–129, FlowCapacity 24–28). Das entspricht architecture-map.md 99–108 und spart Graphzugriffe.
 - C. GraphFlowRuntimePersistenceTest 675–679, 1657–1683, 1788–1794 prüft Starts und Läufe getrennt mit steigenden Rängen. 1677–1682 übernimmt die Dashboard-Reihenfolge als Soll. Gegenprobe mit drei ranggleichen Starts b und a zum Zeitpunkt 2, z zum Zeitpunkt 1. In Dashboard, Agenda und Fokus trotz höherer Rangzahl zuerst die Laufaktion erwarten, dann z, a, b. Damit fallen gemeinsame Fehler bei Vorrang, Zeit und ID auf.
+
+### D1 · Modulbau
+
+- A. core-domain/build.gradle.kts 1–17 und today-core/build.gradle.kts 1–18 unterscheiden sich nur im API-Export. Für zwei kurze Dateien kein klarer Gewinn durch zusätzliche Buildlogik.
+- B. architecture-map.md 43–46 entspricht der Modultrennung seit a419524a. Seit e378243e nutzen Domain und App gemeinsame Testdaten (RewardLedgerTest 20–26, TodayStepExecutionTest 157–169, app/build.gradle.kts 255–256).
+- C. build.gradle.kts 17–51 prüft beim Test Produktionsabhängigkeiten und API. test_quality_runners.py 36, 59–75 zählt Aufrufe. verify.yml 140–149 sammelt alle Module gemeinsam. Eine fehlende Domain-XML fiele bei vorhandenen App-Ergebnissen im Upload nicht auf. Ergebnis je Modul prüfen.
+
+### D2 · Ortszeit und Fristen
+
+- A. AppContainer 112, 159–160 reicht dieselbe dynamische Zone zweimal zum Kalender. SystemClock 26–27 bestimmt damit die Ortszeit, CalendarRepository 131–143 liest die Zone erneut. Ein Wechsel dazwischen kann Tag und Abfragefenster verschiedener Zonen koppeln. Eine gemeinsame zonierte Zeit pro Cacheprüfung spart den zweiten Zugriff. Die Nachprüfung nach dem Lesen (152–153) bleibt nötig.
+- B. #587 und DatedCommands 9–12 erklären den festen Buchungstag bei laufenden Fristen (GraphFlowRuntime 57, 70). „Monotonic-enough“ in MomentSource 3 suggeriert Schutz vor Rücksprüngen, den System.currentTimeMillis() (SystemMomentSource 4) nicht bietet. Als verstellbare Systemzeit in EpochMillis benennen.
+- C. GraphFlowRuntimePersistenceTest 64–103 prüft mit MidnightClock 14 den Buchungstag. CalendarIntegrationRobolectricTest 359–386 schützt Rücksprung und Tageslängen mit fester Zone. Ein wechselnder Zonenlieferant bei festem Zeitpunkt nahe Mitternacht würde gemischte Tagesfenster erkennen. EnvironmentInvalidationSourcesTest 169–190 zählt Zonenlesungen nur für ClockSnapshot.
+
+### D3 · Transaktionen und Timer
+
+- A. Die Schleifen in TransactionRunner 18–26 sind Rückfallpfade. RoomTransactionRunner 49–59 bündelt die Abfragen über RoomIdQueries 34–50. Einzelmeldungen würden je ID eine Abfrage auslösen. Beibehalten.
+- B. Seit 118797c5 beschreibt Z. 23 nur Löschungen (TaskDefinitions 136, 152–153). MaterializeDueOccurrences 155–159 erfasst auch vor Archivierung. Beide Fälle nennen, damit die Timererfassung beim Archivieren erkennbar bleibt.
+- C. UseCaseRobolectricTest 242–244 prüft nur einen konstanten Rückgabewert. Z. 382–400 nutzt bereits das Ergebnis desselben Runners als Startschlüssel. Der Einzeltest samt Room-Aufbau (77–100) erscheint verzichtbar. TaskWritePathTest 306–318, 516–553 schützt Rollback und Alarmabgleich nach Commit.
