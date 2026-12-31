@@ -106,3 +106,85 @@ Relativ zu today-core/src gilt P = main/J/presentation, D = P/today, U = test/J,
 - B2 (1) `src/main/java/de/thonktank/autosecretary/cardbenchmark/TaskCardBenchmark.kt` erhält Szenario, Rendererfolge und Emulatorfreigabe → je fünf Messungen von Startzeit bzw. Frames/RSS, Traces und Teststatus. Nachbarn B1, app/src/cardPrototype/ und scripts/benchmark/.
 
 **K-B Kartenvergleich.** run_task_card.py → connectedCheck (B1/B2) → TaskCardComparisonActivity 377–415 → CardPrototypeSession 97–144 mit isolierter Room-DB im RAM und lokalem Timer → reportFullyDrawn beim Kaltstart bzw. Klappen, Scrollen und Schrittausführung mit geändertem Projektionsfingerabdruck (B2 37–124, 138–212) → AndroidX-JSON/Perfetto → compare_task_card.py → comparison.{json,md}. test_compare_task_card.py prüft die Auswertung.
+
+### M · core-domain/src/main/J/domain/model/ (78)
+
+Leerzeichen trennen Namen, * steht für beliebige Fortsetzungen im selben Ordner.
+
+- M1 (7) `Task TaskId TaskKind TaskTitle TaskCatalog TaskOrdering TaskPriority`. Stammdaten, Vorlagen und Plätze → Katalog und Rangänderungen für LoadTaskCatalog, TaskDefinitions und DefinitionOrder.
+- M2 (3) `TaskDefinition* TaskEditConflict`. Basis, Entwurf und aktueller Stand → Zusammenführung oder Konflikt mit Lösungsvarianten in SaveTaskConfiguration und TaskDefinitions.
+- M3 (4) `TaskCalendar TaskBoundKind MissedOccurrenceMode Recurrence`. Rhythmus, Grenze und ausgelassene Termine → nächster Termin und Restzahl für DueDatePlanner und MaterializeDueOccurrences.
+- M4 (5) `TaskSchedule* ScheduleEntryId TaskSlot TimeOfDay`. Zeitmaske, Plätze und Verschiebung → Platzierungen und Reihenfolge für MoveScheduleEntry und DefinitionOrder.
+- M5 (8) `TaskStep* StepActivationKind StepAmount* StepPrescription RestTimerPolicy`. Text, Aktivierung, Menge und Pause → geprüfte Vorlage für TaskTemplates und StepSnapshotFactory.
+- M6 (4) `EditableStep StepEdit* StepNote`. Ausführung, Vorlage und Eingabe → Änderungsplan oder reine Notiz für EditStep und EditStepNote.
+- M7 (4) `AgentTask*`. Katalogstand mit Fingerabdruck und Operationen → Änderungssatz und Ergebnis mit IDs, Veraltung oder Ablehnung in ApplyAgentTaskChangeSet.
+- M8 (5) `Occurrence OccurrenceKind OccurrenceState OpenWork SettlementCandidate`. Datum, Platz und offene Arbeit → Ausführungszustand und Abrechnungskandidaten für OccurrencePlanner und CompletionStateMachine.
+- M9 (4) `OccurrenceStep CarryForwardReason RepetitionProgress SetResult`. Vorgabe, Herkunft und Satzeingabe oder Korrektur → Fortschritt und Abschlussstatus für OccurrenceRollover und StepExecutionService.
+- M10 (8) `FlowGraphDefinition FlowGraphEdit* FlowTileGraph FlowDefinitionException FlowDelayPolicy CapacityResource FlowStepDemand`. Kacheln, Kanten, Wartezeiten und Bedarf → Graph oder Eingabefehler für SaveFlowGraph und FlowCapacityEdit.
+- M11 (5) `FlowCandidate FlowStart FlowRunSummary FlowTaskSheet*`. Fälligkeit, Startdaten, Läufe und Platz → Startangebot, Aktionen und Abholung für FlowCandidatePlan und LoadGraphFlowSheets.
+- M12 (4) `FlowGraphRun* FlowRunTransition FlowResourceState`. Eingefrorener Graph, Zeit und Belegung → Zustand, verfügbare Schritte und Änderungen für FlowGraphExecution und GraphFlowRuntime.
+- M13 (6) `Combo*`. Verpflichtung, Konto, Regel und Zeitraum → Punktestand, Stufe und Tagesnachweis für ApplyComboDecay und RewardAccounting.
+- M14 (7) `Reward* XpProgress`. Leistung, Fälligkeit, Combo und Salden → XP-Aufteilung, Buchungen, Quittung und Stufenfortschritt für RewardCalculator und RewardAccounting.
+- M15 (4) `Dashboard* TodayPlacement`. Aufgaben, Ausführungen, Salden, Ablaufblätter und Plätze → geordnete Karten und Verlauf über LoadDashboard und TodayQueue.
+
+### U · core-domain/src/main/J/domain/ (87)
+
+Ohne Präfix usecase/, R/ steht für repository/.
+
+- U1 (7) `CatalogUseCases DatedCommands FlowUseCases IdGenerator TodayExecution TodayUseCases UuidGenerator`. ApplicationUseCaseComposition, Uhr und Besitzer → Aufrufgruppen, datierte Transaktionen über TransactionRunner und IDs.
+- U2 (6) `LoadTaskCatalog LoadTaskHistory R/CatalogReader R/StepTemplateReader R/TaskCatalogQuery R/TaskReader`. Aufgaben und Tag → Katalog mit Vorlagen und Plätzen, Statistik für eine oder vier volle Wochen. U3/U4, RoomCatalogRepository, RoomStepTemplateRepository und RoomRewardRepository.taskHistory.
+- U3 (6) `SaveTaskConfiguration TaskDefinitions TaskTemplates R/DefinitionCatalog R/StepTemplateRepository R/TaskWriteReceipts`. Entwurf, Basis, Auftrag oder Sortierziel → Aufgabe, Vorlagen, Kalender, Reihenfolge, Löschung und ggf. Beleg. U2/U4/U7/U19, DefinitionOrder und RoomTaskWriteReceipts.
+- U4 (2) `LoadAgentTaskCatalog ApplyAgentTaskChangeSet`. IDs, Vorschlag mit Fingerabdruck → Snapshots, gespeicherte IDs oder Ablehnung. U2/U3 und K-N.
+- U5 (2) `R/ScheduleCatalog R/ScheduleExecutions`. Eintrag, Zielslot und Anker → verschobene Plätze und offene Ränge oder Ablehnung. MoveScheduleEntry, RoomCatalogRepository und RoomOccurrenceRepository.
+- U6 (2) `R/StepRewardTransfer R/StepTransferRepository`. Schritt und Ziel oder Tauschpartner → Vorlagenplätze, offene Schritte, Konto- und Buchungszuordnung. TransferTaskSteps, RoomStepTransferRepository und RoomRewardRepository.
+- U7 (5) `AddTodayStep EditStep EditStepNote RemoveTodayStep R/StepEditRepository`. Vorkommen, Entwurf oder Notiz → geänderte Vorlage und Ausführung oder Ablehnung. U3/U9/U14 und RoomStepEditRepository.
+- U8 (5) `DueDatePlanner MaterializeDueOccurrences R/PlanningCatalog R/OccurrenceReader R/OccurrenceRepository`. Tag, Kalender, Plätze und Bestand → Fälligkeiten, Planfortschritt, Archivierung und bereinigte Plätze. U9/U10/U13/U16, RoomCatalogRepository und RoomOccurrenceRepository.
+- U9 (3) `OccurrencePlanner OccurrenceRollover StepSnapshotFactory`. Fälligkeiten, Restarbeit und geschützte Einträge → verpasste/neue Vorkommen, übertragene Schritte und Combo-Pflichten. U7/U8/U14/U22.
+- U10 (2) `FlowCandidatePlan R/FlowOfferRepository`. Fällige Startschritte und Quellschlüssel → Kandidaten und Blattplätze. U8/U21–U23 und RoomFlowOfferRepository.
+- U11 (2) `LoadDashboard DashboardSelection`. Tag, Vorkommen, Konten und Platzierungen → Karten, Rückstand, Verlauf mit Undo und Flow-Blätter. U2/U8/U12/U13/U17/U23.
+- U12 (3) `LoadTodayQueue AgendaSelection R/TodayQueueReader`. Aufgaben, Flow-Aktionen, Platzierungen und Wiedervorlagen → Auswahl, Agenda oder Fokus. U11/U13/U23, TodayQueue und RoomTodayQueueReader.
+- U13 (3) `MoveTodayItem MoveTodayStep R/TodayPlacementRepository`. Schlüssel, Anker oder Aktion → Reihenfolge, Sichtbarkeit, Wiedervorlage oder Ablehnung. U12/U14, TodayMove und RoomTodayPlacementRepository.
+- U14 (4) `StepExecutionService StepCompletion R/ExecutionStepReader R/ExecutionStepRepository`. Schritt, Satzwert, Korrektur oder Undo → Fortschritt, offene Reihenfolge, Beleg, ggf. Satzpause und Flow-Fortschritt. U15–U17/U21, RoomExecutionStepRepository und RoomSetRest.
+- U15 (3) `OccurrenceCompletionService UndoQueueConflict R/CompletionCatalog`. Abschluss, Einsammeln, Tagesende oder Undo → Zustandswechsel, Wiedervorlage, Beleg oder Konflikt. U8/U13/U14/U16/U17/U21.
+- U16 (4) `CompletionBatch CompletionSnapshot CompletionStateMachine SettlePreviousPartialOccurrences`. Teilergebnisse, Schritte und Salden → Kandidaten und gebündelte Änderungen an Schritten, Vorkommen und Aufgaben. U8/U14/U15/U17 und TransactionRunner.trackOccurrences.
+- U17 (5) `RewardAccounting RewardCalculator ComboObligationResolver R/RewardReader R/RewardRepository`. Leistung, Ernte, Korrektur oder Storno → XP, Combo, aufgelöste/wiedereröffnete Pflichten und Beleg. U14–U16/U18/U21 und RoomRewardRepository.
+- U18 (3) `ApplyComboDecay R/ComboDecayRepository R/ComboPolicySource`. Tag, Regeln und Pflichten → Abzüge, Combo-Stand und Änderungsflag. U8/U17, CurrentDayPreparation und RoomRewardRepository.
+- U19 (5) `LoadFlowGraph SaveFlowGraph FlowCapacityEdit R/FlowGraphDefinitionRepository R/CapacityCatalog`. ID oder Entwurf und Auftragsschlüssel → Editorstand bzw. Vorlagen, Graph, Ressourcen und Beleg. U2/U3/U20/U21, RoomFlowGraphDefinitionRepository und RoomCapacityCatalog.
+- U20 (3) `FlowGraphExecution FlowCapacity R/CapacityReader`. Definition/Lauf, Zeit, Kapazität und Aktion → Laufzustand, Reservierungen, Wartezeiten und Anspruch. U19/U21–U23 und RoomCapacityCatalog.
+- U21 (5) `GraphFlowRuntime ActivateReadyFlows StartFlowCandidate StartFlowCandidateResult FlowProgression`. Kandidat, Lauf-/Schritt-ID, Warte- oder Weckzeit → Startstatus, Übergänge, Beleg und nächste Fälligkeit. U10/U14/U17/U19/U20/U22 und CurrentDayPreparation.
+- U22 (2) `FlowOccurrences R/FlowGraphRunRepository`. Lauf, Aktionen und Angebote → Ausführungsnummern, Platz, Vorkommen und Schritte. U8–U10/U14/U21 und RoomFlowGraphRunRepository.
+- U23 (5) `FlowAgenda LoadFlowRuns LoadGraphFlowSheets R/FlowRunReader R/FlowSheetReader`. Tag, Kandidaten, Läufe, Kapazität und Salden → Laufübersicht, Blätter mit Vorschau, Agenda-Aktionen und nächste Wartefrist. U11/U12/U17/U20, RoomFlowOfferRepository und RoomFlowGraphRunRepository.
+
+**K-U1 Katalog.** U2 → Editor U3 mit M2 oder Agent U4 mit M7 → TaskDefinitions.apply → M1/M5/M4 → Room → U2. U5 und U6 gleichen zusätzlich offene Ausführungen bzw. Konten ab. M6 schreibt über U7.
+
+**K-U2 Tageswechsel.** CurrentDayPreparation.prepareDay → U8 executePrepared mit U16 → U15/U17 vor materialize → U9 (M8/M9/M13) oder U10 (M11) → Room → U18 mit recordDecay → U21 → rescheduleWake → readCurrent mit Datumsprüfung. LoadDashboard.execute(day) liest separat.
+
+**K-U3 Heute.** U11/U12 mit U23 → Bearbeitung U7 oder Verschiebung U13 → Room → erneutes Lesen U11/U12. Schritt U14 → ggf. RoomSetRest, U21 oder U15 → U16/U17 → RewardRepository.settle (M13/M14) → Beleg und aktualisierte Karten M15. Undo prüft U15 und bucht über U17 zurück.
+
+**K-U4 Ablauf.** U19 (M10) → U8/U10 → U23 → U21 start/complete → U20/U22 (M12) → U14 StepCompletion → U21 advance mit U17 und neuen Angeboten U22 → Room → U23/U11/U12. adjustWait, collect und activateReady steigen bei U21 ein. Interne FLOW_STEP-Ausführungen erscheinen nicht als eigene Karten.
+
+### D · core-domain/ übrige Pfade (55)
+
+Unter core-domain/src gilt M = main/J, T = test/J, F = testFixtures/J und d = domain.
+
+- D1 (1) `core-domain/build.gradle.kts`. Java 17, JUnit 4 und Fixtures → Bibliothek und Tests für app, API für today-core.
+- D2 (7) `M/{Clock,MomentSource,ZoneIdProvider,SystemClock,SystemMomentSource,SystemZoneIdProvider}`, `F/testing/MidnightClock`. Systemzeit und Zone → lokaler Tag, Uhrzeit bzw. EpochMillis für U1/U21 und Tageswechseltests.
+- D3 (1) `M/d/transaction/TransactionRunner`. Operation und IDs → atomarer Rückgabewert und Erfassung betroffener Ausführungen für RoomTransactionRunner und Timer.
+- D4 (3) `M/ScheduleCalculator`, `T/ScheduleCalculatorTest`, `T/d/usecase/DuePlanningTest`. Kalender, Anker und Grenzen → Fälligkeiten und zulässige Schritte für U3/U8/U9.
+- D5 (5) `M/d/schedule/{DefinitionOrder,MoveScheduleEntry,ScheduleMoveRequest,ScheduleMoveResult}`, `T/d/schedule/MoveScheduleEntryTest`. Definition oder Ziel → Einträge und Ränge offener Ausführungen oder Ablehnung über U3/U5.
+- D6 (2) `T/DomainModelTest`, `T/d/usecase/LoadTaskCatalogTest`. Titel, Schritte, Slots und Katalogdaten → geprüfte Modellgrenzen und Sortierung bei M4/U2.
+- D7 (2) `M/d/schedule/ScheduleProjector`, `T/CompletionArchitectureTest`. Offene Ausführungen und letzte Ernte → Archivstatus und Historie bei unverändertem Planungstermin in U16. Test prüft auch Zustandswechsel und Belohnungen.
+- D8 (8) `M/d/steps/{OpenStepOrder,StepMoveRequest,StepSwapRequest,StepTransferPlan,StepTransferResult,TemplatePlacement,TransferTaskSteps}`, `T/d/steps/TransferTaskStepsTest`. Verschieben/Tauschen und offene Reihenfolgen → Vorlagen, Ausführungsschritte, Konten und Buchungszuordnungen oder Ablehnung über U6.
+- D9 (1) `M/d/steps/StepPositionCompaction`. Sortierte Positionen → zu verdichtende Indizes, bei Mehrdeutigkeit keine Änderungen. StepPositionMigration 37→38 und RoomExecutionStepRepository.
+- D10 (5) `M/d/today/{DayResumptions,TaskResumption,TodayMove,TodayQueue}`, `T/d/today/TodayQueueTest`. Tagesdaten, ausgeblendete Einträge, Rückkehr und Anker → vollständige und sichtbare Reihenfolge, Platzierungen und ggf. Wiedervorlage für U11–U13.
+- D11 (1) `M/d/today/TodayAgenda`. Sichtbare Aufgaben, Flow-Angebote und Schritte → Tagesliste oder Fokus mit Folgetitel und nächster Frist über U11/U12/U23.
+- D12 (4) `M/d/today/{TodayStepMoveResult,TodayStepOrder,TodayStepPositionUpdate}`, `T/d/today/TodayStepOrderTest`. Ausführung, offene Schritte und Ziel → Status, Reihenfolge und Positionsänderungen bei festen erledigten Plätzen für U13/U14.
+- D13 (2) `M/d/today/{AdvanceTodayStepResult,StepExecutionResult}`. Planwert übernehmen bzw. Satz erfassen/korrigieren → Status, offene IDs bzw. Schritt, Pausenstart und Beleg aus U14.
+- D14 (5) `T/RestTimerPolicyTest`, `T/d/model/{RepetitionProgressTest,StepEditPlanTest,StepPrescriptionTest}`, `F/testing/StepTestFixtures`. Vorgaben, Altwerte und Ergebnisse → geprüfte Übernahme, Fortschritt, Korrektur und Pausenregeln an M5/M6/M9.
+- D15 (4) `T/{ComboRulesTest,RewardBreakdownTest,RewardLedgerTest}`, `F/testing/ReferenceLedger`. Punkte, Buchungen und Stornos → geprüfte Schwellen, Rundung, Salden und Teilernte für M13/M14.
+- D16 (2) `T/{FlowTaskKindTest,FlowTileGraphTest}`. Kopien, Kacheln und Kanten → geprüfte Aufgabenart, Startpunkte und Verzweigungen bei M1/M10.
+- D17 (2) `T/FlowGraphExecutionTest`, `T/d/usecase/FlowOccurrenceIdentityTest`. Graph, Lauf, Zeit und Kapazitäten → geprüfte Freigaben, Wartezeiten, Zahlung und Schrittidentität bei U20/M12/U9.
+
+**K-D1 Reihenfolgen.** Plan ändern → U3/D5 → RoomCatalogRepository und bei Bewegung RoomOccurrenceRepository → gespeicherte Ränge → erneute Katalog-/Tagesauswahl. Vorlagentausch → D8 → RoomStepTransferRepository und RoomRewardRepository. Nur heutigen Schritt bewegen → U13/D12 → K-Y3. Ganze Karte bewegen → U12/D10 → MoveTodayItem.apply → RoomTodayPlacementRepository → D10 → AgendaSelection/D11 → LoadDashboard.agenda bzw. focus.
+
+**K-D2 Fortschritt.** DatedCommands/D2–D3 → U14 → D13. Abschluss → CompletionBatch.finish → scheduleInputs/D7 → updateCompletion. RoomTransactionRunner bereinigt betroffene Timer in der DB und informiert TimerManager nach Commit.
