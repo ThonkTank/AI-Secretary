@@ -7,4 +7,4 @@ Basis c3438959e659647c208fe7643bc40a7109910bb1. Vor Einstieg [Ablauf](README.md)
 | Pilot P1 | DONE | Frischer Prüfer bestätigte T1 in [Komponenten](COMPONENTS.md), alle Dateizahlen und Bytes. Direkter ALL-Zähltest mit Vorlagen in den geprüften Tests nicht gefunden. |
 | Pilot P2 | DONE | Frischer Agent fand T2 über Remote-Status. Unabhängiger Review bestätigte Kopien, Zuständigkeit und Testbelege. #668 integriert am 320ac00d. |
 | 0 | DONE | Messwerte und vier Änderungspfade unabhängig geprüft. #669 auf main integriert (347eb19f). |
-| 1 | ACTIVE | refactor/auto-inventory · I1-d7a467df · 2026-12-31 19:20 UTC · d7a467df.  Git-Baum gegen die aktualisierten Bereiche in beide Richtungen prüfen. Danach Phasen 2–12 gemäß Ablauf. |
+| 1 | REVIEW | [Inventur](COMPONENTS.md) am d7a467df, refactor/auto-inventory · I1-d7a467df. Unabhängige Kontrolle beider Differenzen und Sonderbestände offen. |

@@ -1,18 +1,27 @@
-# Bestand am c3438959
+# Bestand und Komponenten
 
-Erste Zuordnung nach oberstem Pfad im vollständigen Git-Baum. Blattzerlegung und fachliche Querbezüge offen. Arbeitsunterlagen ab dem nächsten Baum separat zählen.
+## 1 · Vollinventur am d7a467dfc9394588d803bec8a0e316f922e6f4c5
 
-| Bereich | Pfad und Einträge |
-| --- | --- |
-| Android-App | app 794 |
-| Fachlogik | core-domain 220 |
-| Tagesansicht und Listen | today-core 42 |
-| Assistent | assistant-runtime 5 |
-| Messung | card-benchmark 4 |
-| Infrastruktur | .github 4, scripts 50, gradle 3, release 3 |
-| Dokumentation | docs 69 |
-| Wurzel | 10 Dateien direkt im Projekt |
-| Gesamt | 1.204 |
+Git Trees, Baum `4a7ef63c47cb1d111dbcbf8951ad20e06a0ff030`. G enthält alle Dateien der rekursiven Abfrage. Für B die Wurzel separat lesen, die zehn genannten Verzeichnisse jeweils per Baum-SHA rekursiv abrufen, Pfade um den Verzeichnisnamen ergänzen und die zehn Einzeldateien übernehmen. Alle zwölf Antworten ungekürzt. Regeln umfassen alle Nachfahren, Beispiele grenzen sie nicht ein.
+
+| Bereich | Pfadregel und Beispiele | Dateien |
+| --- | --- | ---: |
+| Android-App | `app/` einschließlich acht Quellgruppen, Room-Exporte 36–39, WebP, vier TTF, Schrift- und Assistentenlizenzen, 80 Golden- und zehn Referenz-PNG, 13 binäre `flow-session-v1/*.head` | 794 |
+| Fachlogik | `core-domain/` einschließlich testFixtures | 220 |
+| Tagesansicht und Listen | `today-core/` einschließlich testFixtures | 42 |
+| Assistent | `assistant-runtime/` mit Modellbeschreibung, JNI und CMake | 5 |
+| Messung | `card-benchmark/` | 4 |
+| Infrastruktur | `.github/` 4, `scripts/` 50, `gradle/` 3 samt Wrapper-JAR, `release/` 3 samt Upgrade-Basis und Smoke-Szenario | 60 |
+| Dokumentation | `docs/` ohne `docs/refactor/`, einschließlich HTML und zwölf PNG | 69 |
+| Arbeitsunterlagen | `docs/refactor/` | 8 |
+| Wurzel | `.gitignore`, `.java-version`, `AGENTS.md`, `CHANGELOG.md`, `README.md`, `build.gradle.kts`, `gradle.properties`, `gradlew`, `gradlew.bat`, `settings.gradle.kts` | 10 |
+| Gesamt | 25.966.457 Bytes | 1.212 |
+
+G und B je 1.212 eindeutige Pfade. G − B und B − G leer, keine Doppelzuordnung. Modus, Blob-SHA und Größe identisch. 267 Verzeichnisse, 1.201 × 100644, 11 × 100755, keine Symlinks oder Submodule. GGUF-Modell und llama.cpp-Quellen werden beim Build eingebunden (`app/build.gradle.kts`, `assistant-runtime/src/main/cpp/CMakeLists.txt`).
+
+Seit 320ac00d gleiche Pfade und Modi. Nur sieben Arbeitsdateien geändert (alle außer TARGET.md), jetzt insgesamt 18.244 Bytes unter docs/refactor. Alle 1.204 übrigen Blobs unverändert. Messungen unten bleiben auf ihre jeweilige Basis bezogen.
+
+## Quellumfang am c3438959
 
 Dateigrößen laut Git Trees, nur .java und .kt unter /src/{main,test,androidTest}/. main 623 Dateien mit 2.546.044 Bytes, test 203 mit 2.255.613, androidTest 37 mit 369.603. Keine Laufzeitwerte.
 
@@ -33,7 +42,7 @@ Gesamtkette einschließlich Laden, DB, Projektion, beider Darstellungen, Aktione
 
 ## Ausgangsmessung am 320ac00d
 
-Git Trees rekursiv ab 4083e2091416e78314c5dd778bed427b7ac8478b, truncated=false. Je Pfad mit type=blob einmal zählen und size summieren. Gegenüber c3438959 kamen ausschließlich acht Arbeitsdateien unter docs/refactor hinzu. Wurzelbereiche oben weiter gültig mit docs 77 statt 69.
+Git Trees rekursiv ab 4083e2091416e78314c5dd778bed427b7ac8478b, truncated=false. Je Pfad mit type=blob einmal zählen und size summieren. Gegenüber c3438959 kamen ausschließlich acht Arbeitsdateien unter docs/refactor hinzu. Damit 77 Dateien unter docs einschließlich Arbeitsunterlagen.
 
 | Auswahl | Dateien | Bytes |
 | --- | ---: | ---: |
