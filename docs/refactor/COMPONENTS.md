@@ -1931,3 +1931,39 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. XpVesselView 73–85, 93–99, 143–156 plant beim Kettenbinden die Uhr zweimal, jeweils mit Entfernen des vorigen Callbacks. Ein Aufruf über bindAppearance spart die zweite Sichtprüfung und erneutes Einreihen.
 - B. 5e03b00a erklärt Sichtbarkeitsprüfung und Beobachter für Puls und Countdown. Die Bildverträge FV-01/02 (golden-risks.tsv 27–28, seit b9058d00 entsprechende Aufnahmen) betreffen Textmasken und Füllstände.
 - C. Beide RGBA-PNG dekodiert (420 × 340, 440 × 120), pixelgenauer Vergleich (FocusRenderingGoldenRobolectricTest 78–101, 119–134). XpVesselLifecycleTest 36–44, 95–122 prüft Wiederanheften beim Puls und den Sollfüllstand. Beim Abhängen während der Füllung kann displayedFill ohne Neubindung auf einem Zwischenwert bleiben (XpVesselView 101–107, 166–180, 193, 219, 325–336).
+
+### L7 · Testkarte und Bildvergleich
+
+- A. FocusTaskViewGoldenRobolectricTest 78–133 baut Fenster, Messung und Vergleich zweimal. Nur 86–93 sichert die Höhe nach dem Leerlauf. Ein gemeinsamer Aufbau mit fester Fenstergröße verhindert abweichende Ausschnitte. Der Parameter allowDefer 105 bleibt ungenutzt (FocusCardView 191).
+- B. Seit 7e600728 öffnet TodayOverviewView 229–247 die Karte inline. FocusTaskView 14–52 dekoriert nur den Test. architecture-map.md 167 verweist für Bilder auf den Aktionstest. HomescreenGoldenRobolectricTest 73 zeigt den eingebetteten Zustand.
+- C. Alle sechs RGBA-PNG dekodiert. GoldenAssertions 129–144, 204–205 erkennt bei Toleranz null jedes andere Pixel. In hygiene-unequal-rings sind die letzten 66 von 1.850 Zeilen komplett transparent (54.384 Pixel). Die Zeilenzahl wird vor dem Leerlauf geprüft (Golden-Test 67, 115–132), die Endhöhe bleibt offen. Statischer Bildbefund.
+
+### L8 · Dialoge und Geräteeingaben
+
+- A. StepNoteDialogInstrumentationTest 44–74, 184–223, 272–280 und StepQuickEditInstrumentationTest 45–75, 263–301, 320–328 wiederholen 79 Zeilen bis auf eine zusätzliche Notiz-ID. Gemeinsame Testeinrichtung hält Paketprüfung, Room-Daten und Rücksetzen der Tastatur synchron.
+- B. bc74b8dc erklärt die Fensterreihenfolge, 91f4f83e und e4b137b9 den gemeinsamen Editor. architecture-map.md 138–139 trennt Entwurf und Fenster zutreffend. Die gesicherte sichtbare ID (TodayDialogHost 47–71, 165–168) hält die Bestätigung vor einem spät geladenen Entwurf.
+- C. 15 Gerätetests schützen Eingabe, Activity-Wechsel und Room, StepEditorHostRobolectricTest 104–185 die Fensterfolge. TodayDialogHost 89–99 quittiert vor Priorität und Gesten ohne Gültigkeitsprüfung, anders als 145–162. Ein alter Menürückruf könnte noch handeln. PresentationStateRobolectricTest 1194–1229 prüft nur die alte Quittung.
+
+### L9 · Gesten auf dem Gerät
+
+- A. TodayInteractionInstrumentationTest 449–471 und TodayProductInteractionScenario 574–588 prüfen Fokus, Sichtbarkeit und Fensterschnitt bis zur selben 3-Pixel-Grenze doppelt. Eine gemeinsame Prüfung vermeidet verschiedene Berührungsziele. Scrollen und Diagnose bleiben fallspezifisch.
+- B. Seit 7e600728 prüft das Produktszenario 136–154 Tagesabschluss und Undo. today-placement-actions.md 78–79 und Testname 90 nennen Wiederherstellung versteckter Aufgaben. Dafür ist TodayActionIntegrationRobolectricTest 758–772, 1481–1495 der belastbare Einstieg.
+- C. Der bedingte Soak wiederholt 16 Methoden fünfmal (a2e95992, run-instrumentation-soak.sh 4–15). Der native Schritt-Drag prüft nur einen Auftrag für a, kein Ziel und kein Room (Test 130–147, 539–556). Auch eine falsche Einfügeposition bestünde. Der Produktfall 100–134 liest Room nach Bedienungshilfe. 184–205 löst den Abbruch durch manuelles rebind am alten Koordinator aus.
+
+### L10 · Kartenprototyp
+
+- A. StepRowPrototype 177–178, 460–480 und FocusStepRowView 237–248 wählen die Ansage getrennt. Compose sagt bei *_WITH_DELAY nur „erledigen“, obwohl StepActionDispatch 24–41 die Wartezeit abfragt (strings.xml 43, 439). Gemeinsame Textwahl könnte die Abweichung vermeiden. Bestehende Ansagen getrennt erfassen.
+- B. #475 und #665 erklären den zweiten Nutzer der Karte in main (TodayComposeScreen 139–161). architecture-map.md 167 nennt beim Zeilenlayout nur den nativen Einstieg.
+- C. TodayComposeHostRobolectricTest 99–158 prüft Kopf, Auswahl und Laufziel, TaskCardPrototypeInstrumentationTest 210–259 Korrektur, Folgesatz und Timer. Die Wartezeitansage bleibt offen.
+
+### L11 · Verschieben und Ausblenden
+
+- A. StepReorderGesture 280, 293, 344 berechnet die Wischgrenze für Anzeige und Freigabe doppelt, ebenso SwipeHeader 61, 138, 196. Eine Berechnungsregel hält Vorschau und Auslösung synchron.
+- B. today-placement-actions.md 20–25 trennt Gesten und gespeicherte Reihenfolge zutreffend. #490 erklärt den Intercept-Schutz 102–105.
+- C. PrototypeRemovalAnimationRobolectricTest 43–88, 98–164 prüft Alpha und abgelöste native Pixel, PrototypeRecordingPixelProbe 86–112 zusätzlich Hardwaretext. TaskCardPrototypeInstrumentationTest 74–125, 262–284 prüft Abbruch, Drop und Schrittabgang. Ablauf nach 2 s und Rückkehr derselben ID (PrototypeRemovalAnimation 116, 170, 227–230) bleiben offen.
+
+### L12 · Kartenvergleich
+
+- A. TaskCardComparisonActivity 144–152, 338, 385, 519–529 erzeugt auch für Timer- und Verwaltungsupdates einen Text aus allen offenen Aufgaben und Schritten. Der Änderungsnachweis (TaskCardBenchmark 108–115) trägt so selbst zur Messlast bei. Wiederverwendung bei unveränderter Projektion spart Durchläufe, Zeitanteil unbekannt.
+- B. #475 und #666 erklären Sitzung und Listenvergleich. app/build.gradle.kts 170–181 bindet cardPrototype nur in Debug, Instrumentierung und Benchmark ein.
+- C. CardPrototypeSessionRobolectricTest 27–79 schützt Isolation und Abbau. TaskCardComparisonInstrumentationTest 36–64, 134–194, 196–244 prüft Wechsel, Scrollposition, 16 Bildaufnahmen und sichtbare Zeilen. Farbgrenze nur für drei Routinebilder, kein automatischer Paarvergleich.
