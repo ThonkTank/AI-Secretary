@@ -15,8 +15,8 @@ Basis c3438959e659647c208fe7643bc40a7109910bb1. Vor Einstieg [Ablauf](README.md)
 | 6 | DONE | [Drei Entwürfe](TARGET.md#6--drei-unabhängige-entwürfe) · #711 auf 3d11441a integriert und kontrolliert. |
 | 7 | DONE | [Vergleich](TARGET.md#7--vergleich-und-entscheidung) · #711 auf 3d11441a integriert und kontrolliert. |
 | 8 | DONE | [Ziel und Grenzen](TARGET.md#8--ziel-und-grenzen) · #712 auf 8ba74d5b integriert und kontrolliert. |
-| 9 | REVIEW | [Pakete](PACKAGES.md) · #713 refactor/auto-packages · Basis 8ba74d5b8474c8134e3c2a05a6dbfd9c2575be67 · nach geprüftem Squash DONE. |
-| 10 | OPEN | [Umsetzung](IMPLEMENTATION.md) erst nach Integration von #713. |
+| 9 | DONE | [Pakete](PACKAGES.md) · #713 auf dc3bef81 integriert und kontrolliert. |
+| 10 | ACTIVE | [Umsetzung je Paket](PACKAGES.md) · Stand und Wiederaufnahme bei der jeweiligen ID. |
 
 ## Kontrolle zu Phase 2
 
@@ -219,4 +219,4 @@ Drei getrennte Paketlisten. Unabhängige Kontrolle am bab59d34 gegen alle Zielen
 
 ## Fortsetzung
 
-[Wiederaufnahme](README.md) und [Umsetzung](IMPLEMENTATION.md) lesen. Nach bestätigter Integration von #713 erste ausführbare Zeile in [Pakete](PACKAGES.md) aufnehmen. Pro Paket eigener Branch refactor/auto-p-<kleingeschriebene Kennung ohne P->. Vorher betroffene Pfade und fremde PRs aktuell abgleichen, Ist-Verhalten unabhängig prüfen. Keine offene Abweichung aus [Verhaltensvertrag](TARGET.md#5--verhaltensvertrag) stillschweigend ändern.
+[Wiederaufnahme](README.md) und [Umsetzung](IMPLEMENTATION.md) lesen. Erste ausführbare Zeile in [Pakete](PACKAGES.md) aufnehmen. Pro Paket eigener Branch refactor/auto-p-… (z. B. refactor/auto-p-c1). Vorher betroffene Pfade und fremde PRs aktuell abgleichen, Ist-Verhalten unabhängig prüfen. Keine offene Abweichung aus [Verhaltensvertrag](TARGET.md#5--verhaltensvertrag) stillschweigend ändern.

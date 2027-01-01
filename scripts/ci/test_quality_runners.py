@@ -9,6 +9,8 @@ import sys
 import tempfile
 import unittest
 
+from change_scope import classify
+
 
 ROOT = Path(__file__).resolve().parents[2]
 CORE_TASKS = [":core-domain:test", ":today-core:test"]
@@ -56,6 +58,19 @@ class QualityRunnerTest(unittest.TestCase):
                                    "GRADLE_RESULT": str(gradle_result), "REJECT_APK": reject_apk},
                               capture_output=True, text=True)
 
+    def test_only_card_parser_test_uses_host_without_release(self):
+        test = "scripts/benchmark/test_compare_task_card.py"
+        scope = classify([test])
+        self.assertEqual("host", scope.profile)
+        self.assertFalse(scope.release_required)
+        for path in ("scripts/benchmark/compare_task_card.py", "scripts/benchmark/run_task_card.py",
+                     "scripts/benchmark/test_other.py", "card-benchmark/build.gradle.kts",
+                     "app/src/main/AndroidManifest.xml"):
+            with self.subTest(path=path):
+                scope = classify([test, path])
+                self.assertEqual("full", scope.profile)
+                self.assertTrue(scope.release_required)
+
     def test_profiles_execute_each_required_task_once(self):
         for profile, build_only, expected, verify_identity in (
             ("docs", False, [], False),
@@ -66,6 +81,8 @@ class QualityRunnerTest(unittest.TestCase):
             with self.subTest(profile=profile, build_only=build_only):
                 log = self.repo / "gradle-arguments"
                 identity = self.repo / "checked-identity"
+                calls = self.repo / "python-calls"
+                calls.unlink(missing_ok=True)
                 log.unlink(missing_ok=True)
                 identity.unlink(missing_ok=True)
                 result = self.run_profile(profile, build_only=build_only)
@@ -73,6 +90,8 @@ class QualityRunnerTest(unittest.TestCase):
                 args = log.read_text().splitlines() if log.exists() else []
                 self.assertEqual(Counter(expected), Counter(args))
                 self.assertEqual(verify_identity, identity.exists())
+                parser = "scripts/benchmark/test_compare_task_card.py -v"
+                self.assertEqual(0 if build_only else 1, calls.read_text().splitlines().count(parser))
 
     def test_gradle_failure_reaches_every_caller(self):
         for profile, build_only in (("host", False), ("full", False), ("full", True)):

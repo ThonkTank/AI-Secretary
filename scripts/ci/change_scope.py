@@ -100,6 +100,8 @@ def _is_documentation(path: str) -> bool:
 
 
 def _is_host_test(path: str) -> bool:
+    if path == "scripts/benchmark/test_compare_task_card.py":
+        return True
     return path.startswith(("app/src/test/", "core-domain/src/test/", "today-core/src/test/",
                             "core-domain/src/testFixtures/", "today-core/src/testFixtures/")) or (
         path.startswith(("scripts/ci/", "scripts/release/"))
@@ -200,18 +202,19 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--all", action="store_true", help="Explicit full verification")
     parser.add_argument("--base", help="Git base used for status-aware classification")
-    parser.add_argument("--head", default="HEAD")
+    parser.add_argument("--head")
     parser.add_argument("--working-tree", action="store_true", help="Include local edits and untracked files")
     parser.add_argument("--profile-only", action="store_true")
     args = parser.parse_args(argv)
     if args.all:
         scope = ChangeScope("full", True, ("explicit_full_verification",), soak_required=True)
-    elif args.base:
-        scope = git_scope(args.base, args.head, working_tree=args.working_tree)
-    elif args.working_tree:
-        scope = ChangeScope("full", True, ("missing_diff_base",), soak_required=True)
-    else:
+    elif args.base is None and args.head is None and not args.working_tree:
         scope = classify(sys.stdin)
+    elif not args.base or args.head == "":
+        reason = "missing_diff_base" if not args.base else "missing_diff_head"
+        scope = ChangeScope("full", True, (reason,), soak_required=True)
+    else:
+        scope = git_scope(args.base, args.head or "HEAD", working_tree=args.working_tree)
     print(scope.profile if args.profile_only else scope.github_output())
     return 0
 

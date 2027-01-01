@@ -12,6 +12,13 @@ PRIMITIVES = ('app/src/main/kotlin/de/thonktank/autosecretary/presentation/edito
               'TaskEditorComposePrimitives.kt')
 
 
+def cli_scope(*args, stdin='', cwd=None):
+    script = Path(__file__).resolve().with_name('change_scope.py')
+    output = subprocess.check_output(['python3', str(script), *args], input=stdin, cwd=cwd, text=True)
+    fields = dict(line.split('=', 1) for line in output.splitlines())
+    return fields['verification_profile'], fields['release_required'], fields['soak_required']
+
+
 class ChangeScopeTest(unittest.TestCase):
     def test_empty_and_documentation_changes_have_no_android_or_release(self):
         for paths in ([], ['README.md', 'AGENTS.md', 'docs/releasing.md']):
@@ -156,9 +163,18 @@ class ChangeScopeTest(unittest.TestCase):
                 ChangeScope(profile, False, soak_required=True)
 
     def test_explicit_full_requires_soak(self):
-        result = subprocess.check_output(
-            ['python3', str(Path(__file__).with_name('change_scope.py')), '--all'], text=True)
-        self.assertIn('soak_required=true', result)
+        self.assertEqual(('full', 'true', 'true'), cli_scope('--all'))
+
+    def test_incomplete_git_options_never_use_stdin(self):
+        for args in (('--base', ''), ('--base', '', '--head', 'HEAD'), ('--head', 'HEAD'),
+                     ('--head', ''), ('--working-tree',)):
+            for stdin in ('', 'README.md\n'):
+                with self.subTest(args=args, stdin=stdin):
+                    self.assertEqual(('full', 'true', 'true'), cli_scope(*args, stdin=stdin))
+
+    def test_cli_without_git_options_reads_paths(self):
+        self.assertEqual(('docs', 'false', 'false'), cli_scope())
+        self.assertEqual(('host', 'false', 'false'), cli_scope(stdin='scripts/ci/test_change_scope.py\n'))
 
     def test_git_parser_retains_both_rename_paths(self):
         raw = f'M\0{COORDINATOR}\0R100\0app/src/main/Old.java\0docs/new.md\0'
@@ -191,10 +207,27 @@ class ChangeScopeTest(unittest.TestCase):
             path = Path(folder, COORDINATOR)
             path.parent.mkdir(parents=True)
             path.write_text('baseline')
+            readme = Path(folder, 'README.md')
+            readme.write_text('baseline')
+            Path(folder, '.gitignore').write_bytes((Path(__file__).resolve().parents[2] / '.gitignore').read_bytes())
             git('add', '.')
             git('-c', 'user.name=Scope test', '-c', 'user.email=scope@example.invalid',
                 'commit', '-qm', 'baseline')
             base = git('rev-parse', 'HEAD').strip()
+            self.assertEqual(('docs', 'false', 'false'), cli_scope('--base', base, stdin=COORDINATOR, cwd=folder))
+            self.assertEqual(('docs', 'false', 'false'), cli_scope('--base', base, '--head', 'HEAD', cwd=folder))
+            self.assertEqual(('full', 'true', 'true'), cli_scope('--base', base, '--head', '', cwd=folder))
+            readme.write_text('updated')
+            apk = Path(folder, 'app/build/outputs/apk/debug/app-debug.apk')
+            apk.parent.mkdir(parents=True)
+            apk.touch()
+            self.assertEqual(('docs', 'false', 'false'), cli_scope('--base', base, '--working-tree', cwd=folder))
+            source = Path(folder, 'app/src/main/java/New.java')
+            source.parent.mkdir(parents=True)
+            source.touch()
+            self.assertEqual(('full', 'true', 'false'), cli_scope('--base', base, '--working-tree', cwd=folder))
+            source.unlink()
+            git('checkout', '--', 'README.md')
             path.write_text('forwarding change')
             self.assertEqual('full', git_scope(base, working_tree=True, cwd=folder).profile)
             Path(folder, 'unknown-build-input').write_text('new')

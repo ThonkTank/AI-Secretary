@@ -110,6 +110,8 @@ Die drei Profile und das Zielprofil stehen in
 im [Releasevertrag](../releasing.md). Unbekannte oder gemischte
 Produktänderungen bleiben full, reine Hosttest-Änderungen einschließlich Rename/Löschung
 innerhalb der Host-Testgrenze bleiben host. Der Releasebedarf ist eine getrennte Entscheidung.
+Der Parser-Test `scripts/benchmark/test_compare_task_card.py` läuft auch in Verify.
+Allein wählt er host ohne Release. Der separate Benchmark-Workflow bleibt unverändert.
 Die native Suite benutzt die isolierte App-ID `de.thonktank.autosecretary.test`.
 
 Messverfahren und Historie des Renderers stehen im [Wood-Grain-Benchmark](wood-grain-benchmark.md). Für geräteabhängige Aussagen den getesteten Build, die Plattform und das beobachtete Ergebnis angeben.
