@@ -61,8 +61,7 @@ public final class ValidationIssue {
     }
 
     private static boolean isStepField(Field field) {
-        return field == Field.STEP_TITLE || field == Field.STEP_AMOUNT
-                || field == Field.STEP_INTERVAL;
+        return field.page == EditorUiState.Page.STEPS;
     }
 
     @Override public boolean equals(Object other) {
