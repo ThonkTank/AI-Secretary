@@ -5,7 +5,7 @@ Basis 99e98d5bc7d27f21c0809a6cb877341f55081c39. [Wiederaufnahme](README.md) und 
 | ID | Entscheidung und Umsetzung | Nachweis am Stand | Status und nächster Schritt |
 | --- | --- | --- | --- |
 | 6 Inventar | Ausgangsbestand plus S6b für app/src/test/java/de/thonktank/autosecretary/DatabaseReopenRoomTest.java bei P-S und Android-App | Git Trees c9e6e0e4 rekursiv ungekürzt, 1.213 Blobs. Vergleich 320ac00d…99e98d5b über 65 Commits, 37 Pfade, eine Ergänzung. | Offen für laufende Aktualisierung. Bei S6b Wiederöffnung mit S6 abgleichen. |
-| 6 T1, T2, Y1 | [Pilot Aufgabenliste](TARGET.md#6--v2-aufgabenliste) als Blattentwürfe | Vollständige Quellen an 99e98d5b statisch gelesen. Keine Produktänderung oder Laufzeitmessung. | Entwürfe. Als Nächstes Y2, V1 und V3 parallel vollständig prüfen, danach V4/V5 und offene Kindbefunde von K-Y1 und K-V1. |
+| 6 T1, T2, Y1, Y2, V1, V3 | [Pilot Aufgabenliste](TARGET.md#6--v2-aufgabenliste) als Blattentwürfe | Vollständige Quellen an 99e98d5b statisch gelesen. Keine Produktänderung oder Laufzeitmessung. | Entwürfe. Als Nächstes V2, V4 und V5 parallel lesen, danach V6–V8 und weitere Kindbefunde von K-Y1 und K-V1. |
 | 6 Rest | Alle weiteren IDs offen, einschließlich 68 Ketten, 25 Gruppen und 9 Bereichen | [Historische Zuordnung](COMPONENTS.md) | Erst nach vollständigen Kindbefunden strukturelle Alternativen vergleichen. |
 | 7–12 | Noch offen | [Umbauten](PACKAGES.md) | Keine Produktfreigabe. |
 

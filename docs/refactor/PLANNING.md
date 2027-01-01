@@ -2,7 +2,7 @@
 
 ## 6 · Von unten nach oben
 
-Die IDs in [COMPONENTS](COMPONENTS.md) sind die Prüfliste. Zuerst T1 und T2 sowie alle Überschriften der Blattprüfungen, dann Ketten, Gruppen und Inventurbereiche mit Änderungen am aktuellen main abgleichen. Zu große Einheiten nachvollziehbar teilen. Fehlende V2-Einträge sind offen. Keine historische A/B/C-Prüfung zählt als neuer Entwurf.
+Die IDs in [COMPONENTS](COMPONENTS.md) und die Nachträge in [STATUS](STATUS.md) einschließlich S6b bilden die Prüfliste. Zuerst T1 und T2 sowie alle Überschriften der Blattprüfungen, dann Ketten, Gruppen und Inventurbereiche mit Änderungen am aktuellen main abgleichen. Zu große Einheiten nachvollziehbar teilen. Fehlende V2-Einträge sind offen. Keine historische A/B/C-Prüfung zählt als neuer Entwurf.
 
 Für jedes Blatt alle zugehörigen Dateien lesen. Benenne reale Abnehmer, nötige Entscheidungen, erzwungene Arbeit, einfachsten vollständigen Ablauf und die übergeordnete Änderung, die das Blatt entbehrlich machen könnte. Belege am Quelltext und Gegenproben mit IDs in [TARGET](TARGET.md) bündeln. Offen gebliebene Konflikte zum zuständigen Elternteil tragen.
 
