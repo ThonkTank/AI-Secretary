@@ -14,7 +14,7 @@ P- kennzeichnet Pakete. Die Spalte „Nach“ enthält direkte Voraussetzungen. 
 
 | Paket | Änderung und Komponenten | Nach | Verhaltenstest und Abnahme |
 | --- | --- | --- | --- |
-| P-C1 | Git-Basis in change_scope absichern | – | Explizit leere Basis, --head oder --working-tree ohne Basis auch mit leerer oder irreführender Eingabe → full, Release, Soak. Echter Git-Leerdiff → docs. Reinen Pfadlistenmodus und classify([]) erhalten. |
+| P-C1 | ACTIVE · refactor/auto-p-c1 · Lauf C1-0101T0458 · 2027-01-01 04:57:57 UTC · Basis dc3bef811a1ac5c5dec61c002d02ea824bcb0bd3 · Git-Basis in change_scope absichern | – | Explizit leere Basis, --head oder --working-tree ohne Basis auch mit leerer oder irreführender Eingabe → full, Release, Soak. Echter Git-Leerdiff → docs. Reinen Pfadlistenmodus und classify([]) erhalten. |
 | P-C2 | Wiederverwendung CI4 absichern | P-C1 | Jüngeres created_at fehlt, Baum/Profil/Policy/Soak abweichend → neu prüfen. |
 | P-C3 | Paketbedingung in verify.yml nur bei gleichem Schutz vereinfachen | P-C2 | Auch bei Wiederverwendung nur grünes quality und instrumentation-gate zulassen. test_workflow_contract auf beide Pflichtbedingungen prüfen. PR-Gate bleibt Pflicht. |
 | P-C4 | Echte Soak-Schleife CI10/11 testen | P-C3 | Vor mutierendem adb Emulatortarget binden. Fünfte XML unvollständig oder Ziel-/Testpaket nach Entfernen noch vorhanden → beide Gates rot. Bereits abwesend erlaubt. Fünf frische vollständige Installationen → grün. |
