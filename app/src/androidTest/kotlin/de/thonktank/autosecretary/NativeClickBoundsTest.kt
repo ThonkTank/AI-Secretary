@@ -1,12 +1,74 @@
 package de.thonktank.autosecretary
 
 import android.graphics.Rect
+import androidx.test.uiautomator.By
 import androidx.test.uiautomator.StaleObjectException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NativeClickBoundsTest {
+    @Test
+    fun staleScrollTargetIsRediscoveredBeforeOneTap() {
+        var discoveries = 0
+        val expected = Rect(10, 20, 30, 40)
+        val taps = mutableListOf<Rect>()
+        tapNativeWithScroll(By.res("target"), {
+            if (++discoveries == 1) throw StaleObjectException()
+            expected
+        }, { taps.add(it) })
+        assertEquals(2, discoveries)
+        assertEquals(listOf(expected), taps)
+    }
+
+    @Test
+    fun secondStaleScrollTargetFailsWithoutTap() {
+        var discoveries = 0
+        var taps = 0
+        val expected = StaleObjectException()
+        val actual = runCatching {
+            tapNativeWithScroll(By.res("target"), {
+                when (++discoveries) {
+                    1 -> throw StaleObjectException()
+                    2 -> throw expected
+                    else -> error("Unexpected retry")
+                }
+            }, { taps++ })
+        }.exceptionOrNull()
+        assertSame(expected, actual)
+        assertEquals(2, discoveries)
+        assertEquals(0, taps)
+    }
+
+    @Test
+    fun emptyScrollBoundsFailWithoutRediscoveryOrTap() {
+        var discoveries = 0
+        var taps = 0
+        val selector = By.res("target")
+        val actual = runCatching {
+            tapNativeWithScroll(selector, { discoveries++; Rect() }, { taps++ })
+        }.exceptionOrNull()
+        assertTrue(actual is AssertionError)
+        assertEquals("Empty click bounds for $selector", actual?.message)
+        assertEquals(1, discoveries)
+        assertEquals(0, taps)
+    }
+
+    @Test
+    fun staleScrollTapFailsWithoutRediscoveryOrSecondTap() {
+        var discoveries = 0
+        var taps = 0
+        val expected = StaleObjectException()
+        val actual = runCatching {
+            tapNativeWithScroll(By.res("target"), { discoveries++; Rect(10, 20, 30, 40) },
+                { taps++; throw expected })
+        }.exceptionOrNull()
+        assertSame(expected, actual)
+        assertEquals(1, discoveries)
+        assertEquals(1, taps)
+    }
+
     @Test
     fun replacesMultipleStaleNodesAndWaitsForVisibleBoundsBeforeOneTap() {
         var time = 0L

@@ -79,14 +79,7 @@ internal class NativeScreen<A : Activity>(private val scenario: ActivityScenario
             )
             return
         }
-        // Keep the existing bounded scrolling search and its single stale-node retry.
-        val bounds = try {
-            find(selector, scroll).visibleBounds
-        } catch (_: StaleObjectException) {
-            find(selector, scroll).visibleBounds
-        }
-        assertTrue("Empty click bounds for $selector", !bounds.isEmpty)
-        tap(bounds)
+        tapNativeWithScroll(selector, { find(selector, scroll).visibleBounds }, tap)
     }
 
     /** Scroll the actual tagged native viewport; a missing scroll-finished event is not an end-of-list proof. */
@@ -196,6 +189,21 @@ internal class NativeScreen<A : Activity>(private val scenario: ActivityScenario
 
     fun actionLabels(tag: String): List<String> =
         accessibilityNode(tag).actionList.mapNotNull { it.label?.toString() }
+}
+
+/** Retry the entire scrolling search once for a stale node, never the tap. */
+internal fun tapNativeWithScroll(
+    selector: BySelector,
+    discoverBounds: () -> Rect,
+    tap: (Rect) -> Unit,
+) {
+    val bounds = try {
+        discoverBounds()
+    } catch (_: StaleObjectException) {
+        discoverBounds()
+    }
+    assertTrue("Empty click bounds for $selector", !bounds.isEmpty)
+    tap(bounds)
 }
 
 /** Retry only locating a visible target, within the normal five-second search budget.
