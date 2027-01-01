@@ -10,6 +10,12 @@ Für jedes Blatt alle zugehörigen Dateien lesen. Benenne reale Abnehmer, nötig
 
 Je Kette, Gruppe und Bereich aus den konkreten Kindbefunden unabhängig konkurrierende Zuschnitte entwickeln. Verfolge Ereignis, Zustand, Speicherung, Gerätewirkung und Rückweg soweit zutreffend. Vergleiche, welche Verantwortung samt alten Aufrufern wirklich entfällt und welche Kosten anderswo entstehen. Begründe Auswahl oder Kombination. Überschneidungen explizit auflösen, gegenteilige Befunde zurückspielen. Vor Phase 7 ID-Mengen und Pfadabdeckung unabhängig gegen den aktuellen Baum prüfen.
 
+### Aktueller Blatt-Schnitt
+
+Auf `main` `3979e750` werden als nächstes Y5, Y7, Y8, Q2, Q7 und Q8 vollständig verfolgt. Die Befunde stehen in [TARGET](TARGET.md#6--phase-6-blattbefunde-auf-3979e750) und bleiben bis zum Elternvergleich Arbeitsunterlage. Y5/Y8 dürfen nur defensive Kopien und doppelte Projektion entfernen; die Auswahlregel für „Alle“, Flow-/Vorlagenidentitäten und kompakte Aktionen sind beobachtbares Verhalten. Y7 bleibt eine stabile typisierte Grenze, bis V1 die Aufrufer tatsächlich vereinigt. Q2 vergleicht Commit-/Veröffentlichungskanal gegen Versionsschutz; Q7 erhält Receipt-, Restore- und Zielschutz; Q8 trennt neue Sätze von Korrekturen und führt die Satzpausenentscheidung erst nach dem Bearbeitungsindex aus. Die Vorgaben aus [#504](https://github.com/ThonkTank/AI-Secretary/issues/504) und [#519](https://github.com/ThonkTank/AI-Secretary/issues/519) gelten für die Rückwege mit.
+
+Vor einer Kettenauswahl sind für diesen Schnitt mindestens folgende Wege mit gleicher Ausgangslage zu vergleichen: Heute/Alle und Flow-Projektion, Dashboard/Prototyp/Widget/Dialog-Aktion, A→B mit Quittung zwischen beiden Zuständen, Schritt-Neuanlage nach verlorener Antwort sowie neuer Satz gegen Korrektur bei laufender Pause. Statische Ableitung, isolierte JVM-/SQLite-Probe, Room/Robolectric, Geräte-, Offline- und Upgrade-Nachweis getrennt ausweisen.
+
 ## 7 · Vergleich
 
 Mehrere Gesamtentwürfe aus den Einzelentscheidungen zusammensetzen und unabhängig angreifen. Zuerst Wartbarkeit, Verständlichkeit, Effizienz, Kopplung, KISS, DRY und YAGNI vergleichen. Migration gesondert kalkulieren. Für Bestand und Kandidaten dieselbe mehrteilige UI-Änderung, persistentes Aufgabenfeld, Sortierung und Wiederanlauf durchspielen. Eingriffsdateien von bloßen Prüfstellen trennen. Entscheidungen, Zustandsquellen, Übergaben und doppelte Berechnung ausweisen. Schätzungen markieren. Bei ähnlichem Aufwand neu entwerfen oder konkret belegen, weshalb weitere Vereinfachung schadet.
