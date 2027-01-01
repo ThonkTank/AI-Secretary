@@ -1,6 +1,6 @@
 # V2 · Arbeitsstand
 
-Basis 04b7bb93e7bcbd34434f6302e3f13ae708337cbc. #744 integriert, Baum 12f3b03b. [Wiederaufnahme](README.md) und [Planung](PLANNING.md). Phasen 0–5 unten sind historische Evidenz. Altplanung ab 6 aufgehoben. Vor PR-Arbeit aktuellen main und eigene V2-Branches abgleichen.
+Basis 3b795c5053dd8502538c94c62ee428fc29166b76. #745 integriert, Baum 1c8a0480. [Wiederaufnahme](README.md) und [Planung](PLANNING.md). Phasen 0–5 unten sind historische Evidenz. Altplanung ab 6 aufgehoben. Vor PR-Arbeit aktuellen main und eigene V2-Branches abgleichen.
 
 | ID | Entscheidung und Umsetzung | Nachweis am Stand | Status und nächster Schritt |
 | --- | --- | --- | --- |
@@ -13,8 +13,10 @@ Basis 04b7bb93e7bcbd34434f6302e3f13ae708337cbc. #744 integriert, Baum 12f3b03b. 
 | 6 U16, U17, R8, F8, Q4, H1 | [Abschluss](TARGET.md#u16--abschluss-nach-nutzerabsicht) und [Lesewege](TARGET.md#f8--leseauftrag-bis-zur-veröffentlichung) | 29 Dateien an e5c33d9e vollständig statisch gelesen. SQLite-Teilprobe zu [#504](https://github.com/ThonkTank/AI-Secretary/issues/504). | #743 integriert. |
 | 6 U14, U15, R3, R6, U18, R9, Q1 | [Schritt und Rücknahme](TARGET.md#u14--einen-konkreten-schritt-ausführen), [Pflichten](TARGET.md#r3--fälligkeit-und-wirksame-ausführung) und [Anzeige](TARGET.md#q1--tagesstand-erst-nach-vollständiger-lektüre) | 24 Dateien vollständig statisch gelesen, auf c39f4e90 unverändert. SQLite mit Schema 39 zu Rückblick, Korrektur und Quelllöschung für [#504](https://github.com/ThonkTank/AI-Secretary/issues/504). Keine App- oder Geräteprobe. | #744 integriert. Bei D8 Paarung aus [#519](https://github.com/ThonkTank/AI-Secretary/issues/519) mit den Gegenfällen aus R6 und R9 prüfen. |
 | 6 K-V1 | [Katalog und Chat](TARGET.md#k-v1--katalog-und-chat) | Zwei unabhängige Entwürfe auf e5c33d9e, statischer Vergleich. | Vorläufige Auswahl. Bei P-V und P-Q mit K-V2 und K-V3 gegenprüfen. |
-| 6 S5, R11, Z4 | [Schreiben und Timer](TARGET.md#s5--timer-am-ende-des-schreibvorgangs-abgleichen) | Vier Dateien an 04b7bb93 vollständig gelesen. SQLite-Teilproben zu S5 und R9. Keine Android-Ausführung. | 44 von 295 Blattentwürfen, 251 offen. Weiter D5 und D8 für K-V3, Z1–Z3 und Z5–Z6 für K-Z1–3. |
-| 6 Rest | Alle weiteren IDs offen, einschließlich 67 weiterer Ketten, 25 Gruppen und 9 Bereichen | [Historische Zuordnung](COMPONENTS.md) | Erst nach vollständigen Kindbefunden strukturelle Alternativen vergleichen. |
+| 6 S5, R11, Z4 | [Schreiben und Timer](TARGET.md#s5--timer-am-ende-des-schreibvorgangs-abgleichen) | Vier Dateien an 04b7bb93 vollständig gelesen. SQLite-Teilproben zu S5 und R9. Keine Android-Ausführung. | #745 integriert. |
+| 6 D5, D8, M1, M4, S10 | [Plätze und Übertragung](TARGET.md#d5--planplatz-und-offene-ausführungen), Rang und Löschfolgen | 26 Dateien vollständig gelesen auf 3b795c50. Isolierte Java- und SQLite-Proben, keine App-Ausführung. | 49 von 295 Blattentwürfen, 246 offen. Weiter Z1–Z3 und Z5–Z6 für K-Z1–3. |
+| 6 K-V2, K-V3 | [Ordnen und Löschen](TARGET.md#k-v2--rang-und-löschumfang), [Verschieben](TARGET.md#k-v3--vom-markierten-ziel-bis-zum-neuen-stand) | Je zwei unabhängige Entwürfe auf 3b795c50, mit K-V1 abgeglichen. | Vorläufige Auswahl. Bei P-V die drei Ketten gemeinsam prüfen. Abrechnung vor endgültiger Paarung nach D8. |
+| 6 Rest | Alle weiteren IDs offen, einschließlich 65 weiterer Ketten, 25 Gruppen und 9 Bereichen | [Historische Zuordnung](COMPONENTS.md) | Erst nach vollständigen Kindbefunden strukturelle Alternativen vergleichen. |
 | 7–12 | Noch offen | [Umbauten](PACKAGES.md) | Keine Produktfreigabe. |
 
 ## Evidenz der Phasen 0–5
