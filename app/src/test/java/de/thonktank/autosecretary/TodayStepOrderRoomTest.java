@@ -17,6 +17,7 @@ import de.thonktank.autosecretary.data.local.StepDetailsUpdate;
 import de.thonktank.autosecretary.domain.model.TaskDefinition;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.domain.today.TodayStepMoveResult;
+import de.thonktank.autosecretary.domain.today.TodayStepMoveResult.Status;
 
 import org.junit.After;
 import org.junit.Before;
@@ -82,6 +83,46 @@ public final class TodayStepOrderRoomTest {
                 steps.get(4).id, steps.get(0).id);
         assertEquals(TodayStepMoveResult.Status.NO_CHANGE, noChange.status);
         assertEquals(3, auditCount(sql, "occurrence_steps"));
+    }
+
+    @Test public void rejectedMovesAndSelfDropNeverWrite() {
+        MutableClock clock = new MutableClock();
+        var app = new ApplicationUseCaseComposition(database, clock, () -> "id-" + ++id,
+                ComboPolicySource.defaults());
+        for (String name : Arrays.asList("Routine", "Other")) {
+            app.catalog.definitions.create(TaskDefinition.basic(name, TaskSlot.MORNING,
+                    Recurrence.DAILY, 1, 0, Arrays.asList("A", "B", "C")));
+        }
+        app.today.materializeDue.execute();
+        var occurrences = repository.today.openOccurrences();
+        Occurrence occurrence = occurrences.get(0);
+        var steps = repository.steps.occurrenceSteps(occurrence.id);
+        String other = repository.steps.occurrenceSteps(occurrences.get(1).id).get(0).id;
+        String first = steps.get(0).id;
+        OccurrenceStep done = steps.get(1);
+        repository.steps.updateExecutionProgress(done, done.complete());
+
+        SupportSQLiteDatabase sql = database.getOpenHelper().getWritableDatabase();
+        installAudit(sql);
+        var move = app.today.moveTodayStep;
+        assertNoWrites(sql, Status.STEP_ALREADY_DONE, move.execute(done.id, first));
+        assertNoWrites(sql, Status.INVALID_TARGET, move.execute(first, done.id));
+        assertNoWrites(sql, Status.TARGET_IN_OTHER_OCCURRENCE, move.execute(first, other));
+        assertNoWrites(sql, Status.INVALID_TARGET, move.execute(first, "missing"));
+        assertNoWrites(sql, Status.INVALID_TARGET, move.execute("missing", first));
+        assertNoWrites(sql, Status.NO_CHANGE, move.execute(first, first));
+
+        repository.today.updateOccurrenceState(occurrence.complete(clock.today()));
+        assertNoWrites(sql, Status.OCCURRENCE_CLOSED, move.execute(steps.get(2).id, first));
+    }
+
+    private static void assertNoWrites(SupportSQLiteDatabase sql, Status expected,
+                                       TodayStepMoveResult result) {
+        assertEquals(expected, result.status);
+        assertEquals(Collections.emptyList(), result.positionUpdates);
+        try (Cursor cursor = sql.query("SELECT * FROM write_audit")) {
+            assertEquals(0, cursor.getCount());
+        }
     }
 
     private static void installAudit(SupportSQLiteDatabase sql) {
