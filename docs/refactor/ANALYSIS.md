@@ -1,4 +1,6 @@
-# Bestand prüfen
+# Bestand prüfen · historische Methode der Phasen 0–5
+
+Für V2 gilt [Planung](PLANNING.md).
 
 Pilot vor der Skalierung. Ein Blatt der Aufgabenliste vollständig lesen, A/B/C prüfen und auf einem Remote-Branch sichern. Ein frischer Agent muss ohne Chatverlauf den nächsten Auftrag finden, die Belege gegen den Code prüfen und die nächste Aufgabe bearbeiten können. Fehler im Ablauf zuerst korrigieren. Pilotbefunde weiterverwenden.
 
