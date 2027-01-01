@@ -1,6 +1,6 @@
 # V2 · Arbeitsstand
 
-Basis 52994a8edf3b28a2c52b4be8e4aaeb349374ea3c. Arbeitsbranch `refactor/v2-06-kalender-elternvergleich` auf aktuellem `main`; bisherige Phase-6-Arbeit abgeglichen. [Wiederaufnahme](README.md) und [Planung](PLANNING.md). Phasen 0–5 unten sind historische Evidenz. Altplanung ab 6 aufgehoben.
+Basis 29074762 (Remote-`main`, PR #751). Arbeitsbranch `refactor/v2-06-aa12-aa17`; bisherige Phase-6-Arbeit abgeglichen. [Wiederaufnahme](README.md) und [Planung](PLANNING.md). Phasen 0–5 unten sind historische Evidenz. Altplanung ab 6 aufgehoben.
 
 | ID | Entscheidung und Umsetzung | Nachweis am Stand | Status und nächster Schritt |
 | --- | --- | --- | --- |
@@ -27,7 +27,8 @@ Basis 52994a8edf3b28a2c52b4be8e4aaeb349374ea3c. Arbeitsbranch `refactor/v2-06-ka
 | 6 A1–A8, W1–W3, C1–C3 | [Unabhängige A/W/C-Blattbefunde](TARGET.md#6--unabhängige-phase-6-blattbefunde-awc-auf-52994a8) | Frische Gegenprüfung der Update-, Widget-, Kalender- und Diagnosegrenzen am selben main; 14 Blätter statisch gelesen. Keine Produktänderung und keine Laufzeit-/Gerätebehauptung. | Kandidaten: Update-Policy/Gateway-Außenkante, kompakter Widget-Snapshot und verpflichtender Kalender-Frischevertrag. Schutz-, Diagnose-, Offline- und Installationsgrenzen bleiben. |
 | 6 M2, M3, M5, M7, M11–M15, U4, U10–U13, U19–U23, D1, D2, D4, D6, D7, D9–D17 | [Unabhängige M/U/D-Blattbefunde](TARGET.md#6--unabhängige-phase-6-blattbefunde-mud-auf-52994a8) | Frische Gegenprüfung der Domain-, Flow-, Use-Case-, Repository- und Testverträge; 31 neue Blätter statisch gelesen. M8–M10/U1–U3 waren bereits dokumentiert und nicht doppelt gezählt. | Keine sichere Phase-6-Löschung belegt. Kandidaten für Phase 7: Due-Stream, immutable Read-Snapshot nach Parität und dünnere Façades; Elternvergleich und echte Proben offen. |
 | 6 Eltern C | [Elternvergleich C1–C3 → K-C → P-C](TARGET.md#elternvergleich-c1c3--k-c--p-c) | C1–C3, K-C und P-C von Blatt über Kette bis Abnehmer vollständig gelesen; drei Entwürfe unabhängig angegriffen, Nutzerwege und Prüfstellen verknüpft. Nur statische Evidenz. | Variante 2 als Phase-7-Kandidat ausgewählt: unveränderlicher Read-Snapshot bei getrennten Verbrauchergrenzen. Umsetzung, Laufzeit-, Geräte-, Offline-, Upgrade- und Diagnosebelege offen. |
-| 6 Rest | 189 von 295 Blattentwürfen. Weiter mit den übrigen offenen Blättern. | [Historische Zuordnung](COMPONENTS.md) | 106 Blätter offen. S6b ist abgeschlossen; Ketten- und Elternvergleiche bleiben offen. |
+| 6 AA12–AA17 | [Diagnose, Recovery, Upgrade und Geräteprüfungen](TARGET.md#6--unabhängige-phase-6-blattbefunde-aa12aa17-auf-29074762) | Sechs Dateien-/Aufrufergruppen vollständig statisch gelesen; Diagnose-Gate, Workerbeleg, Upgradeinhalt, Trace-Reihenfolge, Klickbudget und Architekturgrenze verfolgt. Keine Laufzeit-, Geräte-, Offline- oder Upgradeausführung. | Befunde dokumentiert. Kandidat: gemeinsamer Diagnoseparser/Gate, begrenzter Recovery-Nachweis, atomare Trace-Sequenz, gemeinsamer Klickresolver und präzisere Grenzprüfung. Unabhängige Elternprüfung und echte Proben offen. |
+| 6 Rest | 195 von 295 Blattentwürfen. Weiter mit den übrigen offenen Blättern. | [Historische Zuordnung](COMPONENTS.md) | 100 Blätter offen. S6b und AA12–AA17 sind abgeschlossen; Ketten- und Elternvergleiche bleiben offen. |
 | 6 Eltern | Noch 62 Ketten, 24 Gruppen und 9 Bereiche | [Historische Zuordnung](COMPONENTS.md) | Erst nach vollständigen Kindbefunden strukturelle Alternativen vergleichen. |
 | 7–12 | Noch offen | [Umbauten](PACKAGES.md) | Keine Produktfreigabe. |
 
