@@ -67,6 +67,14 @@ Verglichen werden fachliche Stationen und betroffene Verträge. Die genannten Da
 
 Gemeinsame Katalogbasis für Sortierung und Filter. LoadTaskCatalog 31–60 lädt in einer Transaktion über RoomCatalogRepository und RoomStepTemplateRepository drei Mengen aus tasks, task_schedule_entries und task_steps (CatalogDao 78/106, StepTemplateDao 21). Gruppierung je TaskId. Anzeigeänderung und dauerhaftes Schreiben getrennt prüfen. Kein dynamischer Nachweis der Abfragezahl bei Interaktion.
 
+
+## 1a · Aktueller Inventarnachtrag auf main 08e1abc61ea069397ff75bbf401fdcb38a883162
+
+Seit der historischen Vollinventur wurde die eigenständige Android-/Room-Prüfung app/src/test/java/de/thonktank/autosecretary/DatabaseReopenRoomTest.java ergänzt. Der aktuelle Baum enthält damit 1.213 Blobs; die übrigen 1.212 historischen Pfade bleiben unverändert. Die Datei ist als eigenes Phase-6-Blatt **S6b** zugeordnet und wird mit **S6** (CurrentUpgradeSmokeRoomTest.java) verglichen, nicht in dessen breiteren Migrationsvertrag eingegliedert.
+
+- **S6b (1):** app/src/test/java/de/thonktank/autosecretary/DatabaseReopenRoomTest.java. Diagnosefreigabe, Room-Schreibvorgang, Schließen/Wiederöffnen, Migration-Recovery-Meldung, geerbte Satzpause, Timer-Reconcile, Sperre, Reset und erneute Materialisierung → isolierter Wiederöffnungsnachweis.
+- **Abgrenzung:** S6 deckt Room-/Use-Case-Startup-Smoke über Schema 36–39, Folgetag, Migrationen, Historie, Undo, Rollback, Agent-Stale-Fall und Legacy-Timer ab. S6b deckt den engen normalen Wiederöffnungsweg mit Diagnose-Schutz und einer laufenden Satzpause ab. Beide bleiben getrennte Prüfstellen.
+
 ## 2 · Blattzuordnung ab ef146914a90baf32ff0a307b56dd246068c8c38a
 
 Nur die Pfade am Anfang eines Blatts weisen Besitz zu. Ketten (K) und Nachbarn sind Querverweise. Klammern {a,b} bezeichnen Alternativen. Java-Klassen ohne Endung stehen für die gleichnamige .java-Datei. J steht für `java/de/thonktank/autosecretary` unter der angegebenen Quellgruppe.
@@ -284,7 +292,7 @@ Für R, G und S relativ zu app/src gilt L = main/J/data/local, U = test/J, K = k
 
 **K-G4 Warten.** Dialog → GraphFlowRuntime.adjustWait → bei geänderter Frist G3 aktualisieren und im selben Befehl global aktivieren. Auch FlowWakeWorker und Vordergrund → CurrentDayPreparation → activateReady. U20/U21 prüfen Kapazität, G3 speichert Schritte und Bindungen, FlowOccurrences gleicht Angebote ab. Nach Freigaben ggf. weitere Runde, keine Ernte. F2 → MIN → O7 ersetzt oder storniert die Weckplanung. G3.visibleRuns → LoadFlowRuns bzw. LoadGraphFlowSheets → Monitor bzw. Dashboard → O6. G5 versorgt FlowChainStripViewTest, G6 prüft die Laufzeit.
 
-### S · Datenbank, Einstellungen und Änderungssignale (35)
+### S · Datenbank, Einstellungen und Änderungssignale (36)
 
 P = main/J/data/preferences, O = main/K/data/observable, Q = test/K/data/observable. E liegt außerhalb von src unter app/schemas/de.thonktank.autosecretary.AppDatabase.
 
