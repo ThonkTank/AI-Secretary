@@ -256,3 +256,16 @@ M2, M3, M5, M7, M11–M15, U4, U10–U13, U19–U23 sowie D1, D2, D4, D6, D7, D9
 - Eigene V2-PRs #753, #755 und #756 sind integriert. #754 ist geschlossen und nicht integriert. Es gibt keinen offenen eigenen PR mit dem Präfix „AutoSecretary V2“. Die offenen PRs #734, #729, #728, #727 sowie alle sonstigen fremden Arbeiten bleiben unverändert und werden weder übernommen noch abgewartet.
 - Die einschlägigen Quellen wurden erneut gelesen: #504 und #519 sind unverändert offen; #533 ist geschlossen. Es gibt daraus keine neue Nutzervorgabe gegenüber dem bestehenden Verhaltensvertrag.
 - Der bisherige Phase-6-Stand wird als Evidenz übernommen, aber am neuen SHA weitergeführt. Die drei Elternentscheidungen P-Q/P-V/P-Z bleiben Planungsentscheidungen; Phase 7–12 sind weiterhin offen. Nächster Schritt ist die unabhängige Abarbeitung der noch offenen Blätter und Elternvergleiche auf diesem Stand, bevor irgendein Produktumbau beginnt.
+
+
+## Frische unabhängige Elterngegenprüfung
+
+Am Referenzstand `98cb7d2bc553767d7cc88a7f38b38df5dda653df` wurden drei disjunkte Bereiche ohne Gesprächsverlauf gegengeprüft; der danach integrierte main enthält nur Dokumentationskorrekturen.
+
+| Gegenprüfung | Umfang | Ergebnis | Nachweisstatus |
+| --- | --- | --- | --- |
+| UI/Flow/Run/Today | E1–E17, I1–I12, O1–O8, Q3, Q5, Q6, Q9–Q13, L1–L12, X1–X13; P-E/P-I/P-O/P-Q/P-L/P-X | Jeweils eng begrenzte gemeinsame Read-/Viewport-/Identitätsprojektion gewählt; globale Koordinatoren verworfen. | Statisch bestätigt; Room, Geräte, Offline, Upgrade und unabhängige Regressionen offen. |
+| Domain/Use-Case/Repository | U1, U4, U7, U10–U13, U19–U23; D1–D17; P-U/P-D | Gemeinsames Übergangs-/Orderprotokoll nur als immutable Vertrag; fachliche Schreib- und Schutzgrenzen getrennt. | #504/#519/#533, Transfer, Carry, Undo, Save/Start und FLOW_STEP-Abgrenzung als Pflichtproben verknüpft; Ausführung offen. |
+| Persistenz/Flow/Assistant/Host/Timer | S1–S17, G1–G7, H1–H10, F1–F17, Z1–Z6; P-S/P-G/P-H/P-F/P-Z | Typisierte Post-Commit-Signale, Read-Snapshots und Host-Gateways; Migration/Recovery, Chat, Kalender, Widget, Timer und Diagnose getrennt. | Commit-/Alarm-/Boot-/Rechte-/Offline-/Upgrade-/API-37-Proben offen. |
+
+Die vollständigen ID-Zuordnungen und Szenarien stehen in [TARGET](TARGET.md#6--frische-unabhängige-elterngegenprüfung-auf-98cb7d2). Phase 6 ist damit strukturell weiter fortgeschritten, aber nicht abgeschlossen; Phase 7–12 bleiben offen. Nächster Schritt: offene Blatt-/Kettenvollständigkeit gegen die aktuelle Baumstruktur prüfen und danach die Pflichtproben je ausgewähltem Elternentwurf unabhängig ausführen.
