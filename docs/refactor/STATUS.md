@@ -1,6 +1,6 @@
 # V2 · Arbeitsstand
 
-Basis `33082e95df66181f727049cd4af1a6c16eb66359` (integrierter Remote-`main`, PR #757). Nächster Themenbranch wird je Phase-6-Einheit neu angelegt; bisherige Phase-6-Arbeit abgeglichen. [Wiederaufnahme](README.md) und [Planung](PLANNING.md). Phasen 0–5 unten sind historische Evidenz. Altplanung ab 6 aufgehoben.
+Basis `99a4a6ffd5709cffa339cef1371c8ab2032d014f` (integrierter Remote-`main`, PR #759). Nächster Themenbranch wird je Phase-6-Einheit neu angelegt; bisherige Phase-6-Arbeit abgeglichen. [Wiederaufnahme](README.md) und [Planung](PLANNING.md). Phasen 0–5 unten sind historische Evidenz. Altplanung ab 6 aufgehoben.
 
 | ID | Entscheidung und Umsetzung | Nachweis am Stand | Status und nächster Schritt |
 | --- | --- | --- | --- |
