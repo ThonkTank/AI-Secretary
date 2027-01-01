@@ -292,7 +292,7 @@ Für R, G und S relativ zu app/src gilt L = main/J/data/local, U = test/J, K = k
 
 **K-G4 Warten.** Dialog → GraphFlowRuntime.adjustWait → bei geänderter Frist G3 aktualisieren und im selben Befehl global aktivieren. Auch FlowWakeWorker und Vordergrund → CurrentDayPreparation → activateReady. U20/U21 prüfen Kapazität, G3 speichert Schritte und Bindungen, FlowOccurrences gleicht Angebote ab. Nach Freigaben ggf. weitere Runde, keine Ernte. F2 → MIN → O7 ersetzt oder storniert die Weckplanung. G3.visibleRuns → LoadFlowRuns bzw. LoadGraphFlowSheets → Monitor bzw. Dashboard → O6. G5 versorgt FlowChainStripViewTest, G6 prüft die Laufzeit.
 
-### S · Datenbank, Einstellungen und Änderungssignale (35)
+### S · Datenbank, Einstellungen und Änderungssignale (36)
 
 P = main/J/data/preferences, O = main/K/data/observable, Q = test/K/data/observable. E liegt außerhalb von src unter app/schemas/de.thonktank.autosecretary.AppDatabase.
 
