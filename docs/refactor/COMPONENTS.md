@@ -2111,3 +2111,39 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. strings.xml 133–134 enthält denselben Filterhinweis zweimal. Nur für diese Wahl erhält EmptyRow den gesamten Zustand (TaskManagementComposeRows 79, 366–404). Ein Text genügt ohne Moduszweig und zusätzliche Zustandsübergabe.
 - B. Beide Texte schon bei bbe7820a gleich. Getrennte Ansichten sind belegt (produktziele.md 29–35), unterschiedliche Hinweise offen. task_sheet.xml 21–31 aus 56740c3f bildet die getrennten Rückblickzustände ab (SheetHistory 25–57, 86–94, produktziele.md 46–50).
 - C. TaskManagementComposeInstrumentationTest 70–100, 258–263 prüft Leergründe und Texte anhand derselben Ressourcen. Der Wortlaut ist keine unabhängige Erwartung. TaskManagementComposeGoldenRobolectricTest 38–56 zeigt leeren Status, keinen leeren Sortierfilter. Ein abweichender zweiter Text bliebe dort unbemerkt.
+
+### AA12 · Start und Nur-Lese-Diagnose
+
+- A. DiagnosticProbeInstrumentation 82–101 liest getVersion zweimal und zählt zwei unabhängige EXISTS über dieselben step_flow_runs. Ein Versionswert und zwei bedingte COUNT in einer Abfrage sparen einen Cursor und einen äußeren Durchlauf. Beide Fehler können denselben Lauf betreffen. OPEN_READONLY und getrennte Vor-/Nachberichte 34–67 erhalten.
+- B. 3c0a873e und ADR-038 9–24 erklären die Reflexion in EarlyDiagnosticInstrumentation 13–37. DiagnosticBootstrap 6–35 schützt mit @Keep, Eintritt vor Providern und Room-Sperre auch getrennte APKs.
+- C. diagnostic_probe.py 17–29 und test_diagnostic_probe.py 17–25 akzeptieren bei gültigem Protokoll schon `schema=27; foreignKeys={}`. run-diagnostic-lifecycle.py 181–203 prüft PID/Token und Erfolg, keine Zähler. Eine isolierte SQLite-Datei mit nur veraltetem Zähler, nur belegtem Schlüssel und beidem trennt vertauschte oder fehlende Werte ohne weitere Installation.
+
+### AA13 · Diagnose-Fixture und Wiederanlauf
+
+- A. DiagnosticFixtureInstrumentation 22–30 bietet assert mit optionaler Fremd-PID. run-diagnostic-lifecycle.py 239–250 startet dort nur seed. DiagnosticProbeInstrumentation 49–60 prüft Snapshot und Ereignisse bereits im Originalprozess. Zweiter Einstieg bringt für diesen Ablauf keinen Nachweis, externe Verwendung offen.
+- B. ADR-038 98–104 nennt noch API 26/35/37. Seit d850d596 gilt für die native Vollsuite API 37.0 mit Diagnose (ADR-042 13–22, change_scope.py 15, verify.yml 179, 215). Verweis verhindert überschätzte Abdeckung.
+- C. DiagnosticWitnessProvider 76–95, DiagnosticFixtures 110–141 prüfen Retry und später SUCCEEDED. Fehlt beim Neustart die Nachweisdatei, wird wie in der Kontrolle `work == null` akzeptiert. run-diagnostic-lifecycle.py 140–146, 239–250 kennt bereits die Worker-ID. Diese bei regulärem Ende und Abbruch an NormalDiagnosticRecoveryInstrumentation 17–25 binden, damit ein verlorener oder ersetzter Beleg auffällt.
+
+### AA14 · Upgradeprüfung
+
+- A. UpgradePersistenceProbe 57–61, 83–87 schreibt dieselben drei Updatewerte vor und nach Activity-Start. Gemeinsamer Schreibcode vermeidet auseinanderlaufende Schlüssel bei beiden Zeitpunkten.
+- B. fe59d775 ergänzte resume/retry. UpgradeProbeInstrumentation 8–12, 24–51 und ADR-042 38–43 erklären den separaten Runner. UpgradePersistenceProbe 30 suggeriert gemeinsame Produktprüfung mit JUnit. UpgradeExpectationInstrumentationTest 18–73 nutzt nur Versionswartezeit und Zeilenvergleich.
+- C. releasing.md 101–104 verlangt je ein Angebot pro Folgeschritt. UpgradePersistenceProbe 143–154, 169–175 zählt Join-Zeilen und vergleicht Paare beim Wiederholen. Zwei Schritte an derselben offenen Ausführung liefern ebenfalls zwei stabile Paare. Verschiedene o.id im vorhandenen Lauf prüfen. CurrentUpgradeSmokeRoomTest 98–106 prüft nur Aktivierung und Abschluss der zurückgestellten Aufgabe.
+
+### AA15 · Präsentationssignale
+
+- A. Debug-PresentationTrace 53–60 vergibt Sequenznummern vor der Puffersperre. Zwei Sender können 2 vor 1 ablegen. Nummer und Eintrag im selben kritischen Abschnitt sparen den separaten atomaren Zähler und halten den Bericht geordnet. Listener außerhalb lassen, Release 29–42 bleibt inaktiv.
+- B. 5ef40cdc und d850d596 erklären Signal und Frame bei unveränderter Größe. „hard timeout“ (PresentationAwaiter 15) überschätzt die Grenze. Nur das Warten in 70 ist befristet, runOnMainSync in 58 und 77 kann länger blockieren.
+- C. PresentationTraceTest 15–35 prüft Reihenfolge nur seriell. PresentationAwaiterTest 10–30 prüft Signal, Ursache und Meldung ohne View. Ein entfallener PreDraw-Listener (Awaiter 48–53, 63) bliebe dort grün. NativeScreen 37–41 beobachtet den Decor-View.
+
+### AA16 · Native Eingaben
+
+- A. NativeScreen 44–59, 63–89, 203–225 sucht ohne Scrollziel bis 5 s nach gültigen Grenzen. Mit Scrollziel wiederholt ein veralteter Knoten die ganze Suche einmal, leere Grenzen scheitern sofort. Scrollsuche und Grenzprüfung trennen, um doppelte Sucharbeit zu vermeiden. Eingabe selbst nie wiederholen.
+- B. 66baf07c erklärt die begrenzte Fehleraufnahme vor dem Abbau. NativeScreen 57–60, 74–77, 110–113 nutzen sie. Die Knotensuche 141–158 kann bereits aus 96 mit bloßer Assertion aussteigen. Dort fehlt beim selben Listenfehler der Fensterzustand (TaskManagementComposeInstrumentationTest 120–127).
+- C. NativeClickBoundsTest 10–75 prüft mit künstlicher Uhr Wechsel, Zeitbudget und einmalige Eingabe bei Fehler für den Helfer ohne Scrollziel. TaskEditorComposeInstrumentationTest 55–62 prüft die gespeicherte Auftragszahl mit Scrollziel, erzwingt dort keinen zweiten veralteten Knoten oder leere Grenzen.
+
+### AA17 · Abhängigkeitsgrenzen
+
+- A. ArchitectureBoundaryTest 62–95 schreibt und liest elf künstliche Quellvarianten einzeln über eine temporäre Datei. Dieselbe Textprüfung direkt auf den Varianten spart Dateioperationen und Aufräumen. Der echte Pfad bleibt durch 58–60 geprüft.
+- B. 1ff1d28d erklärt die Trennung von Eingabe und Editorprimitiven (ArchitectureBoundaryTest 22–39). DependencyBoundaryRobolectricTest 45–76 bündelt unabhängig davon Einstellungen und Updateverdrahtung. Die Zuordnung zu UiPreferences 41–52, 128–148 und AppContainer 126–142 macht beide Verträge auffindbar (releasing.md 271–273).
+- C. ArchitectureBoundaryTest 17–21, 41–52 erkennt container.database, übersieht aber AutoSecretaryApplication.from(context).container().database ohne Typnennung (AutoSecretaryApplication 20–26, AppContainer 52). Die Negativproben 66–81 prüfen AppDatabase ausdrücklich. Der echte Debug-Containertest 69–76 ergänzt UpdateConfigurationTest 9–23 um die Repositorywahl.
