@@ -169,6 +169,31 @@ Gesamtsystem am f09adec4 untersucht, an 0fff68b3 unabhängig am Code geprüft. B
 
 Drei getrennte Analysen und unabhängige Gesamtprüfung an 0a6994fb mit Gegenproben am Code. Die Nachprüfung an ee3fa258 bestätigt Ursachen, Belege und Lastverschiebungen einschließlich Transfer ohne Zielplatz, Fokus, Planübertrag, Offline-Altdateien und vier entbehrlicher Scans bei fünf Soak-Läufen. Danach nur Kopfblattmaß und Aufschub präzisiert. Statische Befunde, keine Geräte- oder Laufzeitmessung.
 
+## Kontrolle zu Phase 5
+
+Basis 49bf1e1c, 5a–c am inhaltsgleichen PR-Stand df00b07f. Statische Zuordnung von [Verhalten](TARGET.md#5--verhaltensvertrag), [Produktzusagen](../produktziele.md), Einstieg und ausgewählten Testankern. Ketten in [COMPONENTS](COMPONENTS.md#3--kettenprüfungen) enthalten weitere Grenzfälle und Lücken. Keine Aussage über Testausführung. Bei späterer Übergabe an den Greenfield-Entwurf nur den Verhaltensvertrag einschließlich der beobachtbaren Änderungsszenarien verwenden.
+
+| Abschnitt und Zusage | Einstieg und Testanker | Ketten |
+| --- | --- | --- |
+| 5a Start und ruhiger Tagesblick | MainActivity, FooterNavigationView · PresentationStateRobolectricTest, DesignSystemTest, AccessibilityLayoutMatrixRobolectricTest, HomescreenGoldenRobolectricTest, WoodGrainGoldenRobolectricTest | K-F1–3, K-X1–3, K-AA1 |
+| Heute, Alle, Filter und manuelle Ordnung | TaskListControls · TaskListProjectionTest, TaskManagementUiStateTest, TaskManagementComposeInstrumentationTest, TaskManagementFeatureRobolectricTest, TaskListViewportTest | K-Y1, K-V1–3, K-D1, K-R3 |
+| Aufgabenblatt, Vorschau, Konflikte | TaskEditorNavigator · TaskEditorSheetTest, TaskEditorComposeInstrumentationTest, TaskEditorSessionStoreTest, TaskEditorSaveBoundaryRobolectricTest | K-E1–3, K-U1, K-R1 |
+| Schrittänderung und Transfer | AddTodayStep, RemoveTodayStep · StepQuickEditRobolectricTest, TransferTaskStepsTest | K-E4, K-Q3, K-V3, K-R5 |
+| Wiederholung, Übertrag, Rückblick | CurrentDayPreparation, LoadTaskHistory · ScheduleCalculatorTest, DuePlanningTest, UseCaseRobolectricTest, TaskEditorFeatureRobolectricTest | K-F1, K-U1–2, K-R1–2, K-E1 |
+| 5b Fokus, Menge, Gesten und Ordnung | TodayOverviewView, FocusStepRowView · TodayInteractionInstrumentationTest, TodayFocusProjectorTest, TodayReducerTest, TodayStepOrderRoomTest, TodayStepExecutionTest, TodayPlacementRoomTest | K-Y2–3, K-D1, K-Q1–3, K-L1–3 |
+| Ernte, Kombo, Storno und Tageswechsel | StepExecutionService, OccurrenceCompletionService, ApplyComboDecay · CompletionRoomTest, XpComboRobolectricTest, ScheduleAwareComboDecayTest, ComboDecayRoomTest, TodayActionIntegrationRobolectricTest | K-U2–3, K-D2, K-R2/4/6, K-F1, K-X2 |
+| Timer und Neustart | TimerManager, TimerAlarmReceiver, TimerBootReceiver · TimerSessionTest, TaskWritePathTest, TodayActionIntegrationRobolectricTest | K-Z1–3, K-S2 |
+| Widget | TaskWidgetProvider, TaskActionHandler · WidgetPresenterTest, WidgetDashboardMapperTest, WidgetRemoteViewsFactoryTest, TaskActionHandlerTest | K-W, K-Q4, K-F2 |
+| 5c Ablauf, Kapazität | Editor · FlowEditorViewModelTest, FlowEditorPersistenceViewModelTest, FlowEditorSessionStoreTest, FlowTileInteractionTest, FlowGraphEditorPersistenceTest | K-I1–3, K-G1, K-E1 |
+| Start, Ausführung und Ernte | Tagesfolge · GraphFlowRuntimePersistenceTest, StepFlowMaterializationRobolectricTest, FlowChainProjectionTest, FlowChainStripViewTest | K-U2–4, K-G2–4, K-O1, K-Y2 |
+| Lauf und Archiv | Monitor und Wecken · FlowRunsViewModelTest, GraphFlowRunWaitInstrumentationTest, FlowDeadlineIntegrationTest, FlowWakeSchedulerTest, CurrentUpgradeSmokeRoomTest | K-O2–3, K-G4, K-S1, K-AA3 |
+| Lokaler Erstchat und Verlauf | Assistent · BundledModelTest, SignedAssistantProbe, SecretaryHistoryInstrumentationTest, SecretaryViewModelRobolectricTest | K-N, K-H1–2, K-S3 |
+| Vorschau und Bestätigung | Wizard und Entscheidung · AssistantPromptTest, FormInterpreterTest, AssistantParityTest, AgentTaskIntegrationRobolectricTest, AgentJsonCodecRobolectricTest | K-H2–3, K-S3, K-DO1, K-U1 |
+| 5d Optionen und Kalender | Systemdialog und Rückkehr · OptionsViewTest, OptionsViewModelTest, OptionsActivityRecreationRobolectricTest, DayPaletteTest, ComboRulesTest, CalendarIntegrationRobolectricTest, WidgetCalendarRecoveryTest | K-F3, K-S4, K-C, K-W, K-Q1 |
+| GitHub-Update | Angebot, Download, Installer · UpdateConfigurationTest, SharedUpdatePreferencesRobolectricTest, GitHubUpdateRepositoryTest, UpdateDomainTest, UrlConnectionHttpTransportTest, AndroidUpdateDialogsRobolectricTest, UpdateInstallerRobolectricTest | K-A, K-F3 |
+| Bestehende Installation und Diagnose | Öffnen, Migration, Folgetag · CurrentUpgradeSmokeRoomTest, UpgradePersistenceProbe, test_current_upgrade_smoke.py, test_upgrade_runner.py, DiagnosticProbeInstrumentation, NormalDiagnosticRecoveryInstrumentation, test_diagnostic_lifecycle.py | K-S1–4, K-AA1–3, K-DO3, K-Z3 |
+| Betrieb und Nachweise | Build, Freigabe und Kartenvergleich · test_change_scope.py, test_instrumentation_runner.py, test_verification_gate.py, test_workflow_contract.py, test_release_tool.py, test_verify_apk.py, test_assistant_model.py, TaskCardComparisonInstrumentationTest, test_compare_task_card.py | K-CI1–2, K-N, K-DO2–3, K-X3, K-B, K-L1 |
+
 ## Fortsetzung
 
 [Wiederaufnahme](README.md) und [Planung](PLANNING.md) lesen. Phase 5 auf refactor/auto-contract fortsetzen. [Zielbild](TARGET.md) als Arbeitsunterlage verwenden. Keine Produktänderungen. Bei geänderten Eingaben betroffene Prüfungen erneuern.
