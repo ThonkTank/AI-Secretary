@@ -33,7 +33,7 @@ P- kennzeichnet Pakete. Die Spalte „Nach“ enthält direkte Voraussetzungen. 
 | P-C16 | Archivpflicht CI16 testen | P-C15 | Fehlender Originalpayload trotz gleicher Fixture-Bytes scheitert je Quelle. |
 | P-C17 | UpgradePersistenceProbe erweitern | P-C15 | Vor/nach beiden COMPLETE Timer, Maschinenfreigabe, getrennte Angebots-IDs und Buchungen gemäß K-AA3 prüfen. |
 | P-C18 | REVIEW · refactor/auto-p-c18 · Lauf R0455 · 2027-01-01 04:58:15 UTC · Basis dc3bef811a1ac5c5dec61c002d02ea824bcb0bd3 · Der Zeilenvergleich erfasst die Bestätigung nach dem Upgrade nicht. Die neue Probe nutzt Schema 36 nach Wiederöffnung und prüft beide Meldungen, genau einen Systemeintrag und den Erhalt der Aufgabe ohne Buchungsbeleg. Nach geprüftem Squash DONE. CurrentUpgradeSmokeRoomTest ergänzen | – | Migrierten DELETE zweimal bestätigen → STALE, zweite Meldung „nicht mehr offen“, eine zusätzliche Systemnachricht insgesamt, keine Löschung/Beleg. |
-| P-C19 | BundledModel testen | – | Erste gleich lange Altkopie falsch, zweite passend. Kein Assetzugriff, beide Altnamen erst nach Erfolg entfernt. |
+| P-C19 | REVIEW · refactor/auto-p-c19 · Lauf R0455 · 2027-01-01 04:58:18 UTC · Basis dc3bef811a1ac5c5dec61c002d02ea824bcb0bd3 · Der bisherige Test mit einem Treffer deckt den vorherigen Fehlgriff nicht ab. Die neue Probe prüft Abbruch und Wiederholung mit zwei gleich langen Kopien samt Bereinigung. Nach geprüftem Squash DONE. BundledModel testen | – | Erste gleich lange Altkopie falsch, zweite passend. Kein Assetzugriff, beide Altnamen erst nach Erfolg entfernt. |
 | P-C20 | Netztrennung am signierten Erstchat nachweisen | P-C15, P-C9b | Vor Erststart bei current Netztrennung bis bestätigbarer Karte verifizieren und anschließend wiederherstellen. Kein zweiter Modelllauf. |
 | P-C21 | Downloadprüfung CI14–16 absichern | P-C15 | Abweichende APK und semantisch gleiche, byteverschiedene JSON-Metadaten gegen geprüften Kandidaten sperren. Baseline-Hashes einzeln verfälschen und Ablehnung prüfen. |
 | P-C22 | Metadatenhash CI14 wiederverwenden | P-C21 | Je Erzeugung einmal, geschriebene Dateien separat prüfen. |
@@ -42,7 +42,7 @@ P- kennzeichnet Pakete. Die Spalte „Nach“ enthält direkte Voraussetzungen. 
 | P-C25 | keytool per Umgebung versorgen | P-C9 | Keine Passwörter in Argumenten, Zertifikatsprüfung bleibt. |
 | P-C26 | Aktionsziele X13/AA6 testen | – | Gleichnamige Aufgaben und Belohnungsanker liefern richtige IDs. |
 | P-C27 | NativeScreen AA16 testen | – | Veraltetes Scrollziel erzeugt höchstens eine Eingabe. |
-| P-C28 | RewardAnimator X12 testen | – | Regulär genau eine Quittung, nach dispose keine. |
+| P-C28 | REVIEW · refactor/auto-p-c28 · Lauf R0455 · 2027-01-01 05:01:08 UTC · Basis dc3bef811a1ac5c5dec61c002d02ea824bcb0bd3 · Der Test zählt Quittungen bei regulärem Ende und nach dispose im selben Aufbau. Vor Abschluss bleibt der Zähler auf null. Nach geprüftem Squash DONE. RewardAnimator X12 testen | – | Regulär genau eine Quittung, nach dispose keine. |
 | P-C29 | WIDE-Randtreffer AA9 testen | – | Innen Editor→COMPLETE, außen App, richtige Ausführungs-ID. |
 | P-C30 | Traversierung X3 testen | – | Tatsächliche Fokusfolge am Gerät prüfen. |
 | P-C31 | Maserung X5–9 charakterisieren | P-C11 | 714399/714400 kalt/warm beidseitig, Nähte, Alpha, Masken, Generation. Kollision und Kontrast ausklammern. |
@@ -59,7 +59,7 @@ P- kennzeichnet Pakete. Die Spalte „Nach“ enthält direkte Voraussetzungen. 
 | P-C42 | Leeransicht AA5 entfernen | P-C11 | Nur ohne Aufrufer, Laden und Leerzustand unverändert. |
 | P-C43 | Ressourcen AA8/9 bereinigen | P-C9, P-C29, P-C9b | Nur nach vollständiger Referenzprüfung, vier Widgetgrößen unverändert. |
 | P-C44 | Modellfälle X12/13 isolieren | – | Gleiche Validator- und Projektionsfälle ohne Room/Android. |
-| P-C45 | ArchitectureBoundaryTest AA17 vereinfachen | – | Elf Varianten ohne Dateien, echte Quellprüfung bleibt. |
+| P-C45 | REVIEW · refactor/auto-p-c45 · Lauf R0455 · 2027-01-01 05:02:59 UTC · Basis dc3bef811a1ac5c5dec61c002d02ea824bcb0bd3 · Die echte Quelldatei bleibt geprüft. Für die elf künstlichen Abhängigkeiten entfallen temporäre Datei und jeweils elf Schreib- und Lesevorgänge. Die Vorprüfung erkannte zehn Laufzeitzugriffe und einen Speicherzugriff. Nach geprüftem Squash DONE. ArchitectureBoundaryTest AA17 vereinfachen | – | Elf Varianten ohne Dateien, echte Quellprüfung bleibt. |
 | P-C46 | Einstieg DO1–18 ordnen | – | Vier Hauptverweise, Historie, Design und ausführbare Nachweise getrennt. Wiederaufnahme für offenen, geschlossen ungemergten und integrierten FINAL prüfen. Tatsächlicher FINAL-Squash und grüner main-Lauf erst in Phase 12. |
 | P-A1 | Filtervertrag in TaskManagementUiStateTest und TaskListProjectionTest ergänzen | – | Gegenläufige Katalog-/Planränge, ACTIVE in SORT, historische Plätze, unterschiedliche ALL-Zähler, Aufklappen, Vorrang und Quellenwechsel vor/nach Erstzugriff trennen. |
 | P-A3 | Schreibgrenzen in TaskWritePathTest und AgentTaskIntegration absichern | – | Gleiches Limit, Rest 1→0. Editor übernimmt live, Assistent lehnt veralteten Stand ab. Unverändertes Speichern über vorhandenen Belegtest prüfen. |
