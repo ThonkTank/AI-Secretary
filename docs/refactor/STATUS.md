@@ -12,7 +12,8 @@ Basis c3438959e659647c208fe7643bc40a7109910bb1. Vor Einstieg [Ablauf](README.md)
 | 3 | DONE | [A/B/C](COMPONENTS.md#3--blattprüfungen) · 3af #708 auf 0c77a162 integriert und kontrolliert. |
 | 4 | DONE | [Ursachen](TARGET.md) · #709 auf 49bf1e1c integriert und kontrolliert. |
 | 5 | DONE | [Verhaltensvertrag](TARGET.md#5--verhaltensvertrag) · #710 auf 26c60a3c integriert und kontrolliert. |
-| 6 | ACTIVE | refactor/auto-designs · Lauf 6-0101T0439 · 2027-01-01 04:40:28 UTC · Basis 26c60a3ca47c4d4062457ffef857a27f805c6a9f · Drei getrennte Entwürfe. |
+| 6 | REVIEW | [Drei Entwürfe](TARGET.md#6--drei-unabhängige-entwürfe) · #711 · Basis 26c60a3ca47c4d4062457ffef857a27f805c6a9f · unabhängig geprüft. |
+| 7 | ACTIVE | refactor/auto-designs · Lauf 7-0101T0441 · 2027-01-01 04:41:33 UTC · Basis 26c60a3ca47c4d4062457ffef857a27f805c6a9f · Vergleich mit Beibehalten. |
 
 ## Kontrolle zu Phase 2
 
@@ -197,6 +198,10 @@ Basis 49bf1e1c, 5a–c am inhaltsgleichen PR-Stand df00b07f. Statische Zuordnung
 
 Vier getrennte Analysen. Unabhängige Kontrollen an dc47c080, 58512664 und e524faa7 mit Korrekturen insbesondere zu Rückstau, Abrechnung, Pausensperre, Chat-Wiederanlauf, Laufaktionen und Upgrade. Gesamtabgleich an 9e16924c ergab 18 Zeilen mit allen 68 Ketten und 89 unterschiedlichen vorhandenen Testdateien vor Ergänzung weiterer Anker. Nachprüfung an b2896805 und Abschlusskontrolle an 6e5a3330 bestätigen auch Notizreichweite bei mehreren Laufangeboten, Transfer auf Einzelziel, schrittlosen Abschluss und Freigabe. Die signierte Modellprobe allein erzwingt keine Netztrennung.
 
+## Kontrolle zu Phase 6
+
+Drei parallele Agenten ohne Verlauf am 6b86bdd2, Greenfield ausschließlich Verhaltensvertrag (TARGET 43–119) und vier fachliche Szenarien. Ergebnisse erst nach allen Rückgaben gemeinsam gesichert. Unabhängige Abnahme an d590a412 anhand der Ausgangsmessung. Zwölf plausible statische Durchläufe. Gegenproben für verdeckte Titelzeile und lokalen Sortierfilter ergänzt. Keine Messung.
+
 ## Fortsetzung
 
-[Wiederaufnahme](README.md) und [Planung](PLANNING.md) lesen. Phase 6 auf refactor/auto-designs fortsetzen. Für alle dieselben vier Szenarien aus der Ausgangsmessung in rein fachlicher Form verwenden (Titelgestaltung, gespeicherter Aufgabentitel, Vorrangsortierung, Filter). Dem Greenfield-Agenten ausschließlich Abschnitt 5 aus TARGET mit diesen Szenarien ohne Quellverweise geben. [Zielbild](TARGET.md) als Arbeitsunterlage verwenden. Keine Produktänderungen. Bei geänderten Eingaben betroffene Prüfungen erneuern.
+[Wiederaufnahme](README.md) und [Planung](PLANNING.md) lesen. Vergleich auf refactor/auto-designs fortsetzen. Für alle dieselben vier Szenarien aus der Ausgangsmessung in rein fachlicher Form verwenden (Titelgestaltung, gespeicherter Aufgabentitel, Vorrangsortierung, Filter). Dem Greenfield-Agenten ausschließlich Abschnitt 5 aus TARGET mit diesen Szenarien ohne Quellverweise geben. [Zielbild](TARGET.md) als Arbeitsunterlage verwenden. Keine Produktänderungen. Bei geänderten Eingaben betroffene Prüfungen erneuern.
