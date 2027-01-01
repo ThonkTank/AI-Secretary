@@ -1,13 +1,14 @@
 # V2 · Arbeitsstand
 
-Basis 6b8cec74c04966031f6e1d6287e84fccbb1615ea. #739 integriert mit demselben Baum wie 7415553f. [Wiederaufnahme](README.md) und [Planung](PLANNING.md). Phasen 0–5 unten sind historische Evidenz. Altplanung ab 6 aufgehoben. Vor PR-Arbeit aktuellen main und eigene V2-Branches abgleichen.
+Basis bed0f3c877e101910e8af084c53feeb2e85bef3a. #740 integriert. [Wiederaufnahme](README.md) und [Planung](PLANNING.md). Phasen 0–5 unten sind historische Evidenz. Altplanung ab 6 aufgehoben. Vor PR-Arbeit aktuellen main und eigene V2-Branches abgleichen.
 
 | ID | Entscheidung und Umsetzung | Nachweis am Stand | Status und nächster Schritt |
 | --- | --- | --- | --- |
 | 6 Inventar | Ausgangsbestand plus S6b für app/src/test/java/de/thonktank/autosecretary/DatabaseReopenRoomTest.java bei P-S und Android-App | Git Trees c9e6e0e4 rekursiv ungekürzt, 1.213 Blobs. Vergleich 320ac00d…99e98d5b über 65 Commits, 37 Pfade, eine Ergänzung. | Erneuter Baumvergleich 320ac00d…d2191e6a, 37 Änderungen bestehender Dateien plus S6b, keine Löschung. Bei S6b Wiederöffnung mit S6 abgleichen. |
 | 6 T1, T2, Y1, Y2, V1, V3 | [Pilot Aufgabenliste](TARGET.md#6--v2-aufgabenliste) als Blattentwürfe | Vollständige Quellen an 99e98d5b statisch gelesen. Keine Produktänderung oder Laufzeitmessung. | Entwürfe. V1 und V6 bieten alternative Wege für die Eingaben, in K-V1–3 vergleichen. |
 | 6 V2, V4–V12 | [Bedienung, Verschieben und Nachweise](TARGET.md#v2--anzeigen-und-quittieren-trennen) als Blattentwürfe | 34 Dateien an d2191e6a vollständig gelesen, darunter zehn PNGs gesichtet. Statische Gegenprüfung, keine Laufzeitmessung. | #739 integriert. Bei K-V3 Selbstanker, bei X11 AT-04/10 nachverfolgen. |
-| 6 U2, U3, U5, U6 | [Katalog, Schreiben und Verschieben](TARGET.md#u2--geladene-daten-an-der-verwendung-ausrichten) | 16 Dateien an d2191e6a vollständig statisch gelesen. #739 änderte nur Arbeitsunterlagen. Keine Laufzeitmessung. | 20 von 295 Blatt-IDs mit Entwurf, 275 offen. Weiter R1, R2, F7 für K-V1, danach F3 und übrige Abnehmer. Bei K-V2/K-V3 die tatsächlichen Schreibmengen und Rückwege mit D5/D8, R3/R6/R8 und S5 abgleichen. |
+| 6 U2, U3, U5, U6 | [Katalog, Schreiben und Verschieben](TARGET.md#u2--geladene-daten-an-der-verwendung-ausrichten) | 16 Dateien an d2191e6a vollständig statisch gelesen. #739 änderte nur Arbeitsunterlagen. Keine Laufzeitmessung. | #740 integriert. Bei K-V2/K-V3 die tatsächlichen Schreibmengen und Rückwege mit D5/D8, R3/R6/R8 und S5 abgleichen. |
+| 5e, 6 U9 und R2 | [Bedienvergleich](TARGET.md#5e--bedienvergleich-der-bisherigen-listenentwürfe) für bisherige 20 Entwürfe. [#504](https://github.com/ThonkTank/AI-Secretary/issues/504) für Einzelaufschub und Abrechnung. | bed0f3c8, sechs weitere Dateien vollständig gelesen. SQLite-Teilprobe, keine App-Ausführung. | 22 von 295 Blattentwürfen, 273 offen. R1, F7, F3 für K-V1 und U8/R4/R7 für #504 fortsetzen. Zielverhalten in Phase 10 umsetzen, Room-, UI-, Wiederanlauf- und Buchungsproben in 10–12 unabhängig belegen. |
 | 6 Rest | Alle weiteren IDs offen, einschließlich 68 Ketten, 25 Gruppen und 9 Bereichen | [Historische Zuordnung](COMPONENTS.md) | Erst nach vollständigen Kindbefunden strukturelle Alternativen vergleichen. |
 | 7–12 | Noch offen | [Umbauten](PACKAGES.md) | Keine Produktfreigabe. |
 
