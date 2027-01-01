@@ -73,7 +73,7 @@ Gemeinsame Katalogbasis für Sortierung und Filter. LoadTaskCatalog 31–60 läd
 Seit der historischen Vollinventur wurde die eigenständige Android-/Room-Prüfung app/src/test/java/de/thonktank/autosecretary/DatabaseReopenRoomTest.java ergänzt. Der aktuelle Baum enthält damit 1.213 Blobs; die übrigen 1.212 historischen Pfade bleiben unverändert. Die Datei ist als eigenes Phase-6-Blatt **S6b** zugeordnet und wird mit **S6** (CurrentUpgradeSmokeRoomTest.java) verglichen, nicht in dessen breiteren Migrationsvertrag eingegliedert.
 
 - **S6b (1):** app/src/test/java/de/thonktank/autosecretary/DatabaseReopenRoomTest.java. Diagnosefreigabe, Room-Schreibvorgang, Schließen/Wiederöffnen, Migration-Recovery-Meldung, geerbte Satzpause, Timer-Reconcile, Sperre, Reset und erneute Materialisierung → isolierter Wiederöffnungsnachweis.
-- **Abgrenzung:** S6 deckt Produktionsstart über Schema 36–39, Folgetag, Migrationen, Historie, Undo, Rollback, Agent-Stale-Fall und Legacy-Timer ab. S6b deckt den engen normalen Wiederöffnungsweg mit Diagnose-Schutz und einer laufenden Satzpause ab. Beide bleiben getrennte Prüfstellen.
+- **Abgrenzung:** S6 deckt Room-/Use-Case-Startup-Smoke über Schema 36–39, Folgetag, Migrationen, Historie, Undo, Rollback, Agent-Stale-Fall und Legacy-Timer ab. S6b deckt den engen normalen Wiederöffnungsweg mit Diagnose-Schutz und einer laufenden Satzpause ab. Beide bleiben getrennte Prüfstellen.
 
 ## 2 · Blattzuordnung ab ef146914a90baf32ff0a307b56dd246068c8c38a
 
