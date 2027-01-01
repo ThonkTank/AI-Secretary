@@ -2091,7 +2091,7 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 ### AA8 · Journal und Symbole
 
 - A. Für ic_drag_handle.xml 2–5 und journal_pencil.xml 1–6 kein direkter App-Verweis gefunden. Die Vorlagenzeile bindet Ziehen und Bearbeiten an die Zeile und zeigt den anderen 20-dp-Stift (TodayComposeScreen.kt 243–257, template_edit.xml 2–5). Die Altdateien erschweren die Zuordnung. APK-Gewinn wegen Ressourcenbereinigung offen (app/build.gradle.kts 137–141).
-- B. 394a5579 entfernte die Griff-Aufrufer, 921d5dcb den Journalstift, 1ce8a8cf ergänzte template_edit. journal_woodland.webp (157.628 Byte, 784 × 1440) liefert die Waldsilhouetten für ForestBackdropView 14–16. nav_options bedient auch den Filter (FooterNavigationView 27–29, CalendarSheet.kt 141–148).
+- B. 394a5579 entfernte die Griff-Aufrufer, 921d5dcb den Aufruf des Journalstifts, 1ce8a8cf ergänzte template_edit. journal_woodland.webp (157.628 Byte, 784 × 1440) liefert die Waldsilhouetten für ForestBackdropView 14–16. nav_options bedient auch den Filter (FooterNavigationView 27–29, CalendarSheet.kt 141–148).
 - C. HomescreenGoldenRobolectricTest 52–62, 76–86 schützt Journal und Navigation bildlich. HomescreenPreviewActivity 86–106 wählt nur Aufgaben oder Assistent und übergibt eine leere Verwaltung. Aktive Optionen und Vorlagenstift bleiben in diesen Bildern ungeprüft.
 
 ### AA9 · Widget-Ressourcen
