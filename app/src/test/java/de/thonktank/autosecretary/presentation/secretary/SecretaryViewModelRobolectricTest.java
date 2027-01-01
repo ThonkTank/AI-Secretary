@@ -272,7 +272,7 @@ public final class SecretaryViewModelRobolectricTest {
         assertVisibleSequence(6, 45);
     }
 
-    @Test public void mixedDraftSurvivesReopeningAndOnlySelectedRevisionCanWrite() throws Exception {
+    private AgentInference startMixedDraft(AgentConversationStore store) throws Exception {
         app.catalog.definitions.create(TaskDefinition.basic("Alt", TaskSlot.MORNING, Recurrence.ONCE, 1, 0, List.of()));
         var interpreter = new FormInterpreter(new RoomAssistantTaskLookup(database.catalog(),
                 app.catalog.loadAgentTaskCatalog), DATE, TaskSlot.MIDDAY);
@@ -287,17 +287,114 @@ public final class SecretaryViewModelRobolectricTest {
             public AssistantReview review(List<AgentConversationStore.Message> history, AssistantReview previous,
                     java.util.concurrent.atomic.AtomicBoolean cancelled, AgentInference.Progress progress) {
                 if (history.get(history.size() - 1).body.equals("Was ist eine Routine?")) return null;
-                return interpreter.interpret(history.get(history.size() - 1).body, previous, cancelled, progress,
+                var result = interpreter.interpret(history.get(history.size() - 1).body, previous, cancelled, progress,
                         (prompt, grammar) -> previous == null
                                 ? "[{\"neu\":\"Yoga\",\"Rhythmus\":\"täglich\"},{\"löschen\":\"Alt\"}]"
                                 : "[{\"Entwurf\":\"Yoga\",\"Tageszeit\":\"abends\"}]");
+                beforeReply.run();
+                return result;
             }
         };
         worker = Executors.newSingleThreadExecutor();
-        owner = new SecretaryConversation(conversation, app.catalog, app.currentDay(() -> {}), inference,
+        owner = new SecretaryConversation(store, app.catalog, app.currentDay(() -> {}), inference,
                 new AgentJsonCodec(), () -> "message-" + ++ids, new SilentLogger(), worker);
         openHost();
         awaitIdle();
+        return inference;
+    }
+
+    @Test public void cancelledDraftCanRetryButCancellationAtCommitIsTooLate() throws Exception {
+        startMixedDraft(new FaultingConversationStore());
+        try (var inference = new Barrier()) {
+            beforeReply = inference;
+            assertTrue(owner.send("Yoga täglich und lösche Alt", null));
+            inference.awaitEntry();
+            owner.cancelAnalysis();
+        }
+        awaitIdle();
+        var cancelled = owner.state().getValue();
+        assertEquals("Verarbeitung abgebrochen.", cancelled.error);
+        assertFalse(cancelled.sending);
+        assertNull(cancelled.review);
+        assertVisibleSequence(1, 1);
+        assertEquals(1, conversation.latestMessages(2).size());
+        assertTrue(database.agent().proposals().isEmpty());
+
+        failNextProposalRead = true;
+        try (var commit = new Barrier()) {
+            beforeDecision = commit;
+            owner.retry(cancelled.messages.get(0).id, null);
+            commit.awaitEntry();
+            owner.cancelAnalysis();
+            assertTrue(owner.state().getValue().sending);
+            assertEquals("Vorschläge werden geprüft …", owner.state().getValue().progress);
+        }
+        awaitIdle();
+        var failed = owner.state().getValue();
+        assertFalse(failed.sending);
+        assertTrue(failed.progress.isEmpty());
+        assertEquals("Die Assistentendaten konnten nicht geladen werden.", failed.error);
+        assertNull(failed.review);
+        assertNull(failed.pendingProposal);
+        assertVisibleSequence(1, 2);
+        var messages = conversation.latestMessages(3);
+        assertEquals(2, messages.size());
+        assertEquals(cancelled.messages.get(0).id, messages.get(0).id);
+        assertEquals("assistant", messages.get(1).role);
+        assertEquals(messages.get(1).id, failed.messages.get(1).id);
+        var proposals = database.agent().proposals();
+        assertEquals(1, proposals.size());
+        var stored = proposals.get(0);
+        assertEquals("PENDING", stored.status);
+        assertEquals(messages.get(1).id, stored.sourceMessageId);
+        assertEquals(0, ReviewCodec.decode(stored.payloadJson).getRevision());
+
+        host.clear();
+        openHost();
+        awaitIdle();
+        var reopened = owner.state().getValue();
+        assertEquals(failed.error, reopened.error);
+        assertEquals(stored.id, reopened.review.getId());
+        assertEquals(0, reopened.review.getRevision());
+        assertVisibleSequence(1, 2);
+        assertEquals(2, conversation.latestMessages(3).size());
+        assertEquals(1, database.agent().proposals().size());
+    }
+
+    @Test public void oldestPendingProposalPrecedesTheDraftAndItsCorrection() throws Exception {
+        seedStoredCreateProposal();
+        startMixedDraft(conversation);
+        assertTrue(owner.send("Yoga täglich und lösche Alt", null));
+        awaitIdle();
+        var proposals = database.agent().proposals();
+        assertEquals(2, proposals.size());
+        assertTrue(proposals.stream().allMatch(p -> "PENDING".equals(p.status)));
+        assertEquals("proposal-1", owner.state().getValue().pendingProposal.id);
+        assertNull(owner.state().getValue().review);
+        String id = proposals.stream().filter(p -> !p.id.equals("proposal-1")).findFirst().orElseThrow().id;
+        assertEquals(0, ReviewCodec.decode(conversation.proposal(id).payloadJson).getRevision());
+
+        owner.reject("proposal-1");
+        awaitIdle();
+        assertEquals("REJECTED", conversation.proposal("proposal-1").status);
+        assertNull(owner.state().getValue().pendingProposal);
+        assertEquals(id, owner.state().getValue().review.getId());
+        assertEquals(0, owner.state().getValue().review.getRevision());
+        assertTrue(owner.send("Abends", null));
+        awaitIdle();
+        var corrected = owner.state().getValue().review;
+        assertEquals(id, corrected.getId());
+        assertEquals(1, corrected.getRevision());
+        assertTrue(corrected.getRows().get(0).ready(DATE));
+        assertEquals(2, database.agent().proposals().size());
+        assertEquals("PENDING", conversation.proposal(id).status);
+        assertEquals(1, ReviewCodec.decode(conversation.proposal(id).payloadJson).getRevision());
+        assertEquals(List.of("Alt"), app.catalog.loadTaskCatalog.execute().items.stream()
+                .map(item -> item.task.title).toList());
+    }
+
+    @Test public void mixedDraftSurvivesReopeningAndOnlySelectedRevisionCanWrite() throws Exception {
+        var inference = startMixedDraft(conversation);
         assertTrue(owner.send("Yoga täglich und lösche Alt", null));
         awaitIdle();
         var first = owner.state().getValue().review;
