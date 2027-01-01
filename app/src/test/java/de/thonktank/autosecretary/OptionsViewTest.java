@@ -21,6 +21,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
+import de.thonktank.autosecretary.calendar.CalendarResult;
 import de.thonktank.autosecretary.data.preferences.FocusStepLimit;
 import de.thonktank.autosecretary.data.preferences.UiThemeMode;
 import de.thonktank.autosecretary.presentation.options.OptionsAction;
@@ -81,6 +82,29 @@ public final class OptionsViewTest {
         assertEquals(Integer.valueOf(45), selected.get());
         assertTrue(more.performClick());
         assertEquals(Integer.valueOf(75), selected.get());
+    }
+
+    @Test public void calendarReadFailureDoesNotRevokeTheGrantedSettingsAction() {
+        Context context = ApplicationProvider.getApplicationContext();
+        OptionsView view = new OptionsView(context, action -> { });
+        OptionsScreenState granted = state(FocusStepLimit.AUTO);
+        view.bind(granted.withCalendar(CalendarUiState.from(new CalendarResult.PermissionMissing())), "test");
+        assertCalendarOptions(view, R.string.calendar_granted);
+        view.bind(granted.withCalendar(CalendarUiState.from(new CalendarResult.ProviderUnavailable())), "test");
+        assertCalendarOptions(view, R.string.calendar_provider_unavailable);
+        view.bind(granted.withCalendar(CalendarUiState.from(
+                new CalendarResult.Success(Collections.emptyList()))), "test");
+        assertCalendarOptions(view, R.string.calendar_granted);
+    }
+
+    private static void assertCalendarOptions(OptionsView view, int description) {
+        for (int id : new int[]{description, R.string.open_app_settings}) {
+            String text = view.getContext().getString(id);
+            ArrayList<View> matches = new ArrayList<>();
+            view.findViewsWithText(matches, text, View.FIND_VIEWS_WITH_TEXT);
+            assertEquals(text, 1, matches.size());
+            if (id == R.string.open_app_settings) assertTrue(matches.get(0).isClickable());
+        }
     }
 
     private static OptionsScreenState state(FocusStepLimit limit) {
