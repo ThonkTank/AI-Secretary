@@ -1,6 +1,6 @@
 # V2 · Arbeitsstand
 
-Basis `25b1e408f250bd242ad0b3c0adbe1106fccec197` (Remote-`main`, PR #755). Arbeitsbranch `refactor/v2-06-parent-pq-pv-pz`; bisherige Phase-6-Arbeit abgeglichen. [Wiederaufnahme](README.md) und [Planung](PLANNING.md). Phasen 0–5 unten sind historische Evidenz. Altplanung ab 6 aufgehoben.
+Basis `33082e95df66181f727049cd4af1a6c16eb66359` (integrierter Remote-`main`, PR #757). Nächster Themenbranch wird je Phase-6-Einheit neu angelegt; bisherige Phase-6-Arbeit abgeglichen. [Wiederaufnahme](README.md) und [Planung](PLANNING.md). Phasen 0–5 unten sind historische Evidenz. Altplanung ab 6 aufgehoben.
 
 | ID | Entscheidung und Umsetzung | Nachweis am Stand | Status und nächster Schritt |
 | --- | --- | --- | --- |
