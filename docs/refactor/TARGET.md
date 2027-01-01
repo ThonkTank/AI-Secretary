@@ -866,3 +866,30 @@ Eine frische, verlaufslose Gegenprüfung hat die folgenden Blätter am exakt gle
 ### Elternentwurf und Gegenprüfung
 
 E/I/O/Q/L/X werden als sechs gekoppelten Elternbereiche weitergeführt: je ein Index/Projection-Besitzer für Editorgraph und Tagesprojektion, ein zentraler Zeit-/Deadline-Umrechner, ein eindeutiger Zielschlüssel für Pending-Aktionen sowie ein gemeinsames Interaktions-/Golden-Protokoll. Prozess-/Generation-, Save-/Transaktions-, Reward-/Acknowledgement-, Offline-/Upgrade- und Gerätegrenzen bleiben eigenständig. Vor Phase 7 sind mindestens diese Wege mit gleicher Ausgangslage zu spielen: Editor mit verspätetem Note-Rückruf, Flow mit vier Ästen und Prozessneustart, identischer Wait über Today und Runs, Drag bei Katalogwechsel, Repetition mit Korrektur/Reward, Widget-`LATER` sowie Alpha-/Touch-/Large-font-Goldenänderung.
+
+
+## 6 · Unabhängige Phase-6-Blattbefunde A/W/C auf `52994a8`
+
+Eine zweite frische, verlaufslose Gegenprüfung hat A1–A8, W1–W3 und C1–C3 einschließlich der relevanten App- und Compose-Hosts vollständig gelesen. Z1–Z6 wurden wegen der bestehenden Phase-6-Statusbelege nicht doppelt aufgenommen. Die Befunde sind statisch.
+
+### A · Update
+
+- **A1–A2:** `UpdateConfiguration.Environment` und die Entwicklung-/Testmodi tragen doppelte bzw. ungenutzte Form; die 24-Stunden-Fälligkeit ist konzeptionell doppelt. Remote-Zugriff und automatische Prüfung bleiben getrennte Nutzerregeln. Kandidat: ein expliziter Update-Policy-Besitzer und ein gemeinsamer Due-after-Interval-Helfer. Clock-Seam bleibt für deterministische Tests.
+- **A3–A6:** Releaseauswahl, Allowlist, Metadaten-, Größen-, Checksum-, Paket-, Versions- und Signaturprüfung sowie atomarer `.partial`→`.apk`-Wechsel sind Schutzpflichten, keine Slop-Kandidaten. Vereinfachung nur an der Außenkante: ein `UpdateGateway.check/download`, interne Transport-/Metadaten-/Regelbesitzer bleiben getrennt. Offline-Kompatibilität `forest-offline-` erhalten.
+- **A7–A8:** `VerifiedUpdate`, typisierte Fehler, Saved-State und Permission-Rückkehr schützen die Installationsgrenze. Kleine Logging-/Host-Ports könnten zu einem Host-Adapter gebündelt werden; Verifikation darf niemals mit Installation verschmelzen. Automatischer Fehler bleibt Status/Log, manueller Fehler Status plus Dialog; Recreation revalidiert den Pfad.
+- **Bedienvergleich:** Produktion resume + abgelaufene Prüfung, Debug/Test ohne Netz, Angebot verschieben, neueres Angebot sofort, untrusted Redirect/Checksum/Paket/Signer und fehlende Unknown-Source-Erlaubnis müssen dieselbe Sicherheitsentscheidung über automatische, manuelle und wiederaufgenommene Wege liefern. Es gibt keinen belegten Anlass, die Schutzschritte zu verkürzen.
+
+### W · Widget
+
+- **W1–W3:** Ein Lesedurchlauf und größenabhängige Projektion sind sinnvoll. Drei kleine Widget-Modelle und ein spezieller Permission-Missing-Konstruktor sind Vereinfachungskandidaten; `WidgetUpdateCoordinator` und `TaskWidgetProvider` bleiben die richtige Grenze. Datenbank-/Kalenderarbeit nicht in den Provider verschieben.
+- **Bedienvergleich:** Keine Widgets startet keine Quelle; vier Größen teilen den aktuellen Dashboard-/Kalenderlesevorgang; eine langsame alte Leseantwort darf die neuere Invalidierung nicht überschreiben; fehlende Kalenderberechtigung bleibt ein leerer Kalenderzustand. Terminal-/Flow-Aktionen öffnen sicher die App, normale Schrittaktionen gehen über `TaskActionHandler` und invalidieren anschließend das Widget. Eine vermeintliche `LATER`-Handleraktion ohne sichtbare Factory-Aktion ist als Vertragsabweichung zu klären, nicht still zu lassen.
+
+### C · Kalender und Protokollierung
+
+- **C1–C3:** `CalendarPolicyProvider`, explizite `CalendarResult`-Varianten und `AppLogger` sind trotz ihrer Größe berechtigte Verträge: Permission fehlt, Provider fehlt und Providerfehler haben unterschiedliche sichtbare Folgen. Der permissive Default von `CalendarDataSource.isCurrent()` ist dagegen eine falsche Sicherheit; jede Quelle sollte Frische explizit liefern. `CalendarRepository` bleibt die einzige Cache-Implementierung.
+- **Bedienvergleich:** Fehlende Berechtigung erzeugt null Providerabfragen, Grant invalidiert und erlaubt den nächsten Read; Policy GOOGLE_ONLY/ALL_VISIBLE bleibt unterscheidbar; DST/Tag/Zone erzeugen ein neues exklusives Fenster; null Cursor ist unavailable, Exception ist error und wird geloggt. Options, Today und Widget verbrauchen denselben Kalendervertrag; nur passende Widgetgrößen präsentieren Termine.
+- **Schutzgrenze:** `DiagnosticBootstrap` bleibt außerhalb der Business-Services. Normaler App-Start, Activity und Receiver kehren während Diagnose früh zurück; Business-DB-Zugriff bleibt bis zur normalen Freigabe gesperrt.
+
+### Elternentwurf
+
+A/W/C werden gemeinsam mit F3/F9–F16, X und Update-/Widget-Ketten verglichen. Kandidat ist eine schmale Update-Gateway-/Policy-Außenkante, ein kompakter Widget-Snapshot und ein verpflichtender Kalender-Frischevertrag. Verifikation, Installer-Capability, Diagnoseguard, Kalenderstatusvarianten, Offlinebetrieb und Geräte-/Installationspflichten bleiben getrennte Schutzverträge.
