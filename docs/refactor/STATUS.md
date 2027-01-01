@@ -1,6 +1,6 @@
 # V2 · Arbeitsstand
 
-Basis 4415405feab94f7559295838f0a6f0e2327160b6. #741 integriert, Baum 3d234a59. [Wiederaufnahme](README.md) und [Planung](PLANNING.md). Phasen 0–5 unten sind historische Evidenz. Altplanung ab 6 aufgehoben. Vor PR-Arbeit aktuellen main und eigene V2-Branches abgleichen.
+Basis e5c33d9ee49f4b0732bb8ddc5fd518afa26462c1. #742 integriert, Baum d8eb0f0f. [Wiederaufnahme](README.md) und [Planung](PLANNING.md). Phasen 0–5 unten sind historische Evidenz. Altplanung ab 6 aufgehoben. Vor PR-Arbeit aktuellen main und eigene V2-Branches abgleichen.
 
 | ID | Entscheidung und Umsetzung | Nachweis am Stand | Status und nächster Schritt |
 | --- | --- | --- | --- |
@@ -9,8 +9,10 @@ Basis 4415405feab94f7559295838f0a6f0e2327160b6. #741 integriert, Baum 3d234a59. 
 | 6 V2, V4–V12 | [Bedienung, Verschieben und Nachweise](TARGET.md#v2--anzeigen-und-quittieren-trennen) als Blattentwürfe | 34 Dateien an d2191e6a vollständig gelesen, darunter zehn PNGs gesichtet. Statische Gegenprüfung, keine Laufzeitmessung. | #739 integriert. Bei K-V3 Selbstanker, bei X11 AT-04/10 nachverfolgen. |
 | 6 U2, U3, U5, U6 | [Katalog, Schreiben und Verschieben](TARGET.md#u2--geladene-daten-an-der-verwendung-ausrichten) | 16 Dateien an d2191e6a vollständig statisch gelesen. #739 änderte nur Arbeitsunterlagen. Keine Laufzeitmessung. | #740 integriert. Bei K-V2/K-V3 die tatsächlichen Schreibmengen und Rückwege mit D5/D8, R3/R6/R8 und S5 abgleichen. |
 | 5e, 6 U9 und R2 | [Bedienvergleich](TARGET.md#5e--bedienvergleich-der-bisherigen-listenentwürfe) für bisherige 20 Entwürfe. [#504](https://github.com/ThonkTank/AI-Secretary/issues/504) für Einzelaufschub und Abrechnung. | bed0f3c8, sechs weitere Dateien vollständig gelesen. SQLite-Teilprobe, keine App-Ausführung. | #741 integriert. Zielverhalten in Phase 10 umsetzen, Room-, UI-, Wiederanlauf- und Buchungsproben in 10–12 unabhängig belegen. Nach den Abrechnungsproben aus #504 die [Paarung #519](https://github.com/ThonkTank/AI-Secretary/issues/519) in U6/D8 fortführen. |
-| 6 R1, F7, F3, U8, R4, R7 | [Katalog und Tageswechsel](TARGET.md#r1--katalog-planung-und-schreibbelege) | 33 Dateien an 4415405f vollständig statisch gelesen. Vier isolierte SQLite-Fälle zu [#504](https://github.com/ThonkTank/AI-Secretary/issues/504), keine App-Ausführung. | 28 von 295 Blattentwürfen, 267 offen. Weiter F8, Q4, H1 für K-V1 sowie U16, U17 und R8 für Abrechnung und Rücknahme. Kettenvergleich nach den übrigen Kindbefunden. |
-| 6 Rest | Alle weiteren IDs offen, einschließlich 68 Ketten, 25 Gruppen und 9 Bereichen | [Historische Zuordnung](COMPONENTS.md) | Erst nach vollständigen Kindbefunden strukturelle Alternativen vergleichen. |
+| 6 R1, F7, F3, U8, R4, R7 | [Katalog und Tageswechsel](TARGET.md#r1--katalog-planung-und-schreibbelege) | 33 Dateien an 4415405f vollständig statisch gelesen. Vier isolierte SQLite-Fälle zu [#504](https://github.com/ThonkTank/AI-Secretary/issues/504), keine App-Ausführung. | #742 integriert. |
+| 6 U16, U17, R8, F8, Q4, H1 | [Abschluss](TARGET.md#u16--abschluss-nach-nutzerabsicht) und [Lesewege](TARGET.md#f8--leseauftrag-bis-zur-veröffentlichung) | 29 Dateien an e5c33d9e vollständig statisch gelesen. SQLite-Teilprobe zu [#504](https://github.com/ThonkTank/AI-Secretary/issues/504). | 34 von 295 Blattentwürfen, 261 offen. Weiter U14, U15, U18 sowie R3, R6, R9. Room und Gerät offen. |
+| 6 K-V1 | [Katalog und Chat](TARGET.md#k-v1--katalog-und-chat) | Zwei unabhängige Entwürfe auf e5c33d9e, statischer Vergleich. | Vorläufige Auswahl. Bei P-V und P-Q mit K-V2 und K-V3 gegenprüfen. |
+| 6 Rest | Alle weiteren IDs offen, einschließlich 67 weiterer Ketten, 25 Gruppen und 9 Bereichen | [Historische Zuordnung](COMPONENTS.md) | Erst nach vollständigen Kindbefunden strukturelle Alternativen vergleichen. |
 | 7–12 | Noch offen | [Umbauten](PACKAGES.md) | Keine Produktfreigabe. |
 
 ## Evidenz der Phasen 0–5
