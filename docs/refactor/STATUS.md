@@ -10,8 +10,9 @@ Basis c3438959e659647c208fe7643bc40a7109910bb1. Vor Einstieg [Ablauf](README.md)
 | 1 | DONE | [Inventur](COMPONENTS.md) am d7a467df. Beide Differenzen leer, Sonderbestände und korrigierter Basisvergleich unabhängig bestätigt. #671 auf ef146914 integriert. |
 | 2 | DONE | [Blätter und Ketten](COMPONENTS.md) · 2a #672 b8febbca, 2b #673 ebff7f4b, 2c/2d #674 005038eb, 2e/2f #675 3a1df3e3 integriert. 2g #676 auf 9cb64bee integriert und geprüft. |
 | 3 | DONE | [A/B/C](COMPONENTS.md#3--blattprüfungen) · 3af #708 auf 0c77a162 integriert und kontrolliert. |
-| 4 | REVIEW | [Ursachen](TARGET.md) · #709 refactor/auto-causes · Basis 0c77a1623ceca59ed43ef776bbc88d7f6d3af393 · nach geprüftem Squash DONE. |
-| 5 | OPEN | [Verhaltensvertrag](TARGET.md) gegen Einstiegspunkte, Tests und Produktziele prüfen. |
+| 4 | DONE | [Ursachen](TARGET.md) · #709 auf 49bf1e1c integriert und kontrolliert. |
+| 5 | REVIEW | [Verhaltensvertrag](TARGET.md#5--verhaltensvertrag) · #710 refactor/auto-contract · Basis 49bf1e1c2915c5aa126750c8ac220bf108367b26 · nach geprüftem Squash DONE. |
+| 6 | OPEN | Drei unabhängige Entwürfe nach [Planung](PLANNING.md), Ergebnisse erst gemeinsam offenlegen. |
 
 ## Kontrolle zu Phase 2
 
@@ -169,6 +170,33 @@ Gesamtsystem am f09adec4 untersucht, an 0fff68b3 unabhängig am Code geprüft. B
 
 Drei getrennte Analysen und unabhängige Gesamtprüfung an 0a6994fb mit Gegenproben am Code. Die Nachprüfung an ee3fa258 bestätigt Ursachen, Belege und Lastverschiebungen einschließlich Transfer ohne Zielplatz, Fokus, Planübertrag, Offline-Altdateien und vier entbehrlicher Scans bei fünf Soak-Läufen. Danach nur Kopfblattmaß und Aufschub präzisiert. Statische Befunde, keine Geräte- oder Laufzeitmessung.
 
+## Kontrolle zu Phase 5
+
+Basis 49bf1e1c, 5a–c am inhaltsgleichen PR-Stand df00b07f. Statische Zuordnung von [Verhalten](TARGET.md#5--verhaltensvertrag), [Produktzusagen](../produktziele.md), Einstieg und ausgewählten Testankern. Ketten in [COMPONENTS](COMPONENTS.md#3--kettenprüfungen) enthalten weitere Grenzfälle und Lücken. Keine Aussage über Testausführung. Bei späterer Übergabe an den Greenfield-Entwurf nur den Verhaltensvertrag einschließlich der beobachtbaren Änderungsszenarien verwenden.
+
+| Abschnitt und Zusage | Einstieg und Testanker | Ketten |
+| --- | --- | --- |
+| 5a Start und ruhiger Tagesblick | MainActivity, FooterNavigationView · PresentationStateRobolectricTest, DesignSystemTest, AccessibilityLayoutMatrixRobolectricTest, HomescreenGoldenRobolectricTest, WoodGrainGoldenRobolectricTest | K-F1–3, K-X1–3, K-AA1 |
+| Heute, Alle, Filter und manuelle Ordnung | TaskListControls · TaskListProjectionTest, TaskManagementUiStateTest, TaskManagementComposeInstrumentationTest, TaskManagementFeatureRobolectricTest, TaskListViewportTest, MoveScheduleEntryTest, TodayQueueTest | K-Y1, K-V1–3, K-D1, K-R3 |
+| Aufgabenblatt, Vorschau, Konflikte | TaskEditorNavigator · TaskEditorSheetTest, TaskEditorComposeInstrumentationTest, TaskEditorSessionStoreTest, TaskEditorSaveBoundaryRobolectricTest, TaskEditorWriteOwnershipTest | K-E1–3, K-U1, K-R1 |
+| Schrittänderung und Transfer | AddTodayStep, RemoveTodayStep · StepQuickEditRobolectricTest, TransferTaskStepsTest, AddTodayStepRobolectricTest, StepQuickEditInstrumentationTest, PersistedStepNotesTest | K-E4, K-Q3, K-V3, K-R5 |
+| Wiederholung, Übertrag, Rückblick | CurrentDayPreparation, LoadTaskHistory · ScheduleCalculatorTest, DuePlanningTest, UseCaseRobolectricTest, TaskEditorFeatureRobolectricTest | K-F1, K-U1–2, K-R1–2, K-E1 |
+| 5b Fokus, Menge, Gesten und Ordnung | TodayOverviewView, FocusStepRowView · TodayInteractionInstrumentationTest, TodayFocusProjectorTest, TodayReducerTest, TodayStepOrderRoomTest, TodayStepExecutionTest, TodayPlacementRoomTest, DashboardCharacterizationTest, FocusStepGrainVisibilityRobolectricTest | K-Y2–3, K-D1, K-Q1–3, K-L1–3 |
+| Ernte, Kombo, Storno und Tageswechsel | StepExecutionService, OccurrenceCompletionService, ApplyComboDecay · CompletionRoomTest, XpComboRobolectricTest, ScheduleAwareComboDecayTest, ComboDecayRoomTest, TodayActionIntegrationRobolectricTest | K-U2–3, K-D2, K-R2/4/6, K-F1, K-X2 |
+| Timer und Neustart | TimerManager, TimerAlarmReceiver, TimerBootReceiver · TimerSessionTest, TaskWritePathTest, TodayActionIntegrationRobolectricTest | K-Z1–3, K-S2 |
+| Widget | TaskWidgetProvider, TaskActionHandler · WidgetPresenterTest, WidgetDashboardMapperTest, WidgetRemoteViewsFactoryTest, TaskActionHandlerTest | K-W, K-Q4, K-F2 |
+| 5c Ablauf, Kapazität | Editor · FlowEditorViewModelTest, FlowEditorPersistenceViewModelTest, FlowEditorSessionStoreTest, FlowTileInteractionTest, FlowGraphEditorPersistenceTest | K-I1–3, K-G1, K-E1 |
+| Start, Ausführung und Ernte | Tagesfolge · GraphFlowRuntimePersistenceTest, StepFlowMaterializationRobolectricTest, FlowChainProjectionTest, FlowChainStripViewTest | K-U2–4, K-G2–4, K-O1, K-Y2 |
+| Lauf und Archiv | Monitor und Wecken · FlowRunsViewModelTest, GraphFlowRunWaitInstrumentationTest, FlowDeadlineIntegrationTest, FlowWakeSchedulerTest, CurrentUpgradeSmokeRoomTest | K-O2–3, K-G4, K-S1, K-AA3 |
+| Lokaler Erstchat und Verlauf | Assistent · BundledModelTest, SignedAssistantProbe, SecretaryHistoryInstrumentationTest, SecretaryViewModelRobolectricTest | K-N, K-H1–2, K-S3 |
+| Vorschau und Bestätigung | Wizard und Entscheidung · AssistantPromptTest, FormInterpreterTest, AssistantParityTest, AgentTaskIntegrationRobolectricTest, AgentJsonCodecRobolectricTest | K-H2–3, K-S3, K-DO1, K-U1 |
+| 5d Optionen und Kalender | Systemdialog und Rückkehr · OptionsViewTest, OptionsViewModelTest, OptionsActivityRecreationRobolectricTest, DayPaletteTest, ComboRulesTest, CalendarIntegrationRobolectricTest, WidgetCalendarRecoveryTest | K-F3, K-S4, K-C, K-W, K-Q1 |
+| GitHub-Update | Angebot, Download, Installer · UpdateConfigurationTest, SharedUpdatePreferencesRobolectricTest, GitHubUpdateRepositoryTest, UpdateDomainTest, UrlConnectionHttpTransportTest, AndroidUpdateDialogsRobolectricTest, UpdateInstallerRobolectricTest | K-A, K-F3 |
+| Bestehende Installation und Diagnose | Öffnen, Migration, Folgetag · CurrentUpgradeSmokeRoomTest, UpgradePersistenceProbe, test_current_upgrade_smoke.py, test_upgrade_runner.py, DiagnosticProbeInstrumentation, NormalDiagnosticRecoveryInstrumentation, test_diagnostic_lifecycle.py | K-S1–4, K-AA1–3, K-DO3, K-Z3 |
+| Betrieb und Nachweise | Build, Freigabe und Kartenvergleich · test_change_scope.py, test_instrumentation_runner.py, test_verification_gate.py, test_workflow_contract.py, test_release_tool.py, test_verify_apk.py, test_assistant_model.py, TaskCardComparisonInstrumentationTest, test_compare_task_card.py | K-CI1–2, K-N, K-DO2–3, K-X3, K-B, K-L1 |
+
+Vier getrennte Analysen. Unabhängige Kontrollen an dc47c080, 58512664 und e524faa7 mit Korrekturen insbesondere zu Rückstau, Abrechnung, Pausensperre, Chat-Wiederanlauf, Laufaktionen und Upgrade. Gesamtabgleich an 9e16924c ergab 18 Zeilen mit allen 68 Ketten und 89 unterschiedlichen vorhandenen Testdateien vor Ergänzung weiterer Anker. Nachprüfung an b2896805 und Abschlusskontrolle an 6e5a3330 bestätigen auch Notizreichweite bei mehreren Laufangeboten, Transfer auf Einzelziel, schrittlosen Abschluss und Freigabe. Die signierte Modellprobe allein erzwingt keine Netztrennung.
+
 ## Fortsetzung
 
-[Wiederaufnahme](README.md) und [Planung](PLANNING.md) lesen. Nach bestätigter Integration von #709 Phase 5 auf refactor/auto-contract beginnen. [Zielbild](TARGET.md) als Arbeitsunterlage verwenden. Keine Produktänderungen. Bei geänderten Eingaben betroffene Prüfungen erneuern.
+[Wiederaufnahme](README.md) und [Planung](PLANNING.md) lesen. Nach bestätigter Integration von #710 Phase 6 auf refactor/auto-designs beginnen. Für alle dieselben vier Szenarien aus der Ausgangsmessung in rein fachlicher Form verwenden (Titelgestaltung, gespeicherter Aufgabentitel, Vorrangsortierung, Filter). Dem Greenfield-Agenten ausschließlich Abschnitt 5 aus TARGET mit diesen Szenarien ohne Quellverweise geben. [Zielbild](TARGET.md) als Arbeitsunterlage verwenden. Keine Produktänderungen. Bei geänderten Eingaben betroffene Prüfungen erneuern.
