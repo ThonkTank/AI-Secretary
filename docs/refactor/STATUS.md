@@ -79,6 +79,8 @@ K-U1/K-U2 an 0e6743f9, K-U3 und K-U4 an 0c0a6065 unabhängig geprüft. Nachprobe
 
 **Kettenkontrolle** am e4339c37 gegen bbcef8ae unabhängig bestätigt. Git Trees ungekürzt. 1.212 Dateien mit gleichen Pfaden und Modi, nur COMPONENTS und STATUS geändert. Alle 68 Ketten genau einmal mit A/B/C in Listenfolge. Nachprobe K-CI1/2 und K-DO1 am e4339c37, K-DO3 am d810ac8a. Phase 3 bleibt für die Eltern offen.
 
+3ad · Eltern Y, N, B, M, U, D am d810ac8a untersucht. Auf c1573cb4 bis auf STATUS unverändert. #705 auf main geprüft (53084386514). Gegenproben P-Y, P-N und P-B am b0ab153c, P-M, P-U und P-D in Prüfung.
+
 ## Fortsetzung
 
 [Analyse](ANALYSIS.md) nach den Ketten für die Eltern in Listenreihenfolge fortsetzen. Erst die 25 Gruppen aus Abschnitt 2 (Y bis DO, T1/T2 mit ihren Besitzern), dann die übergreifenden Bereiche aus der Inventur und das Gesamtsystem. A/B/C zwischen den Kindern am Quelltext prüfen. Auf lokale Befunde verweisen. Offene Prüfpunkte in T1/T2 bei den jeweiligen Nachbarn mitführen. Keine Produktänderungen oder Zielplanung. Bei neuen Dateien die Blattzuordnung fortschreiben.
