@@ -2273,3 +2273,27 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. jahresringe.html 152–162, 215–218 aus 0292fa2f bildet Abstand und Dreiecksteilung aus WoodGrainGeometry 40–42 und WoodGrainContours 25–30 separat nach. Vergleichsstand kennzeichnen, um parallele Pflege als Produktreferenz zu vermeiden.
 - B. ADR-001 18–20, 35–36 nennt täglichen Fixabzug und Buchung erst beim Abschluss. ADR-024 30–40 und ADR-025 22–27 erklären Terminregel und sofortige Differenzen (ComboPolicy 5–6, 20–22, StepExecutionService 106–109, RewardAccounting 177–186, #577 477c5f4b).
 - C. ScheduleAwareComboDecayTest 41–55 und XpComboRobolectricTest 641–650 schützen freien Tag und Teilbuchungen. Bestätigter Nullabschluss löst die Pflicht, Korrektur auf null öffnet sie wieder (RewardAccounting 52–55, XpComboRobolectricTest 211–216, 696–710). Die Unterscheidung fehlt in ADR-025 25–27.
+
+### DO5 · Platzierung und Archiv
+
+- A. ADR-021 17–28 und produktziele.md 29–34 führen Karten und Archivbearbeitung doppelt. Der Produktvertrag genügt für die Bedienung. Schlüssel und Sortierfolgen erklären TaskListCatalog 53–65, 82 und TaskManagementUiState 112–118.
+- B. ADR-021 45–47 ersetzt zwei Aussagen aus ADR-017 25–27, übergeht die Notizsuche. Tatsächlich gelten nur Titel (ADR-021 29–31, TaskListCatalog 51–52, 70–75, TaskManagementUiStateTest 166–173). Vollständiger Ablösehinweis vermeidet falsche Erwartungen.
+- C. all-tasks-characterization.md 3–8 nennt 13 Bilder. Seit d850d596 prüft TaskManagementComposeGoldenRobolectricTest 38–68 zehn. Leere Suche und Filter prüft TaskManagementComposeInstrumentationTest 70–102 funktional. Beide Tests verlinken spart die veraltende Zählung.
+
+### DO6 · Fokus und Maserung
+
+- A. ADR-014 25–31, 44–47 nennt nur Drag als Ausnahme vom Zeilenlimit. Im Detail öffnet auch „weitere“ alle Zeilen (DashboardRenderer 353–355, FocusStepListLayout 164–173, 244–246). FocusTaskViewTest 451–474 verlangt den nicht klickbaren Hinweis nur im isolierten Test.
+- B. ADR-018 29–30 und wood-grain-benchmark.md 82–85 beschreiben Marching Squares. Seit ae68a2a3 laufen auch Ecken und Einzelanker über Dreiecke (WoodGrainRenderBuilder 13–23, 38–56, WoodGrainContours 25–30). Den damaligen Messstand kennzeichnen vermeidet einen vermeintlichen zweiten Algorithmus.
+- C. wood-grain-benchmark.md 7–10, 70–72, 89–97 nennt 8–14 Konturen und doppelt die Hostbudgets. WoodGrainBenchmarkTest 116–131, 146–155 setzt 12/10/8 zweimal, 31–32, 77–87 prüft optional nur den nichtnegativen Median. Gemeinsame Anker verhindern abweichende Messungen. Ein grüner Lauf belegt keine Budgeteinhaltung.
+
+### DO7 · Schritte und Satzpausen
+
+- A. ADR-040 59–80 und today-placement-actions.md 26–34 wiederholen seit e4b137b9 Auftrag, Anhängen und Wiederholung. Ein Verweis auf den Speichervertrag genügt (AddTodayStep 71–92, AddTodayStepRobolectricTest 233–301).
+- B. ADR-015 3, 20–27 gilt als ersetzt, ADR-032 17–20, 30–32 schließt virtuelle Aktionen aus. Mit ADR-039 13–18 kehrten Balken samt virtuellen Tasten zurück (FocusStepRowView 110–117, SetBarsView 192–237). Ein Hinweis dort macht die weiter benötigte Tastaturbedienung auffindbar.
+- C. ADR-015 45–46 nennt Mindestgrenzen. SetBarsViewTest 85–86, 96–126 misst die View, prüft Klick und Enter, aber keine Knotengrenzen. Ein verkleinertes touchBounds 234–237 bliebe grün. ADR-040 126 nennt API 26/35, seit d850d596 läuft StepQuickEditRobolectricTest 33–35 nur auf 35.
+
+### DO8 · Ablauf und Gefäße
+
+- A. ADR-036 100–102 beschreibt nur Verlängern. flow-sheet-chain-vessels.md 81–86 und FlowDeadlineIntegrationTest 75–84 belegen auch Verkürzen. Einmalige Beschreibung am Wartevertrag vermeidet eine falsche Einschränkung (FlowGraphExecution 136–181).
+- B. Seit 7a677c7e widersprechen Pfeile, Startrhythmus und Anordnung im Dialog ADR-036 29, 44–50 (FlowTileBoard 210–212, FlowTileEditorScreen 187–196). Historische Trennung kennzeichnen, um vorhandene Bedienwege zu schützen.
+- C. flow-sheet-chain-vessels.md 3–6, 55–56 beschreibt die frühere Titelhälfte aus 12a8aec4. Seit 7e600728 sitzt die Leiste über die volle Zeilenbreite (TodayOverviewView 329–334, 472–473). GraphFlowSheetGoldenRobolectricTest 71–97 zeigt weiter den Testkopf (FocusCardView 215–222). FlowDeadlineIntegrationTest 94–103 prüft Text und Auszahlung, keine Breite. Die Bildnachweise gelten nur für die isolierte Karte.
