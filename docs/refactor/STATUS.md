@@ -9,8 +9,8 @@ Basis c3438959e659647c208fe7643bc40a7109910bb1. Vor Einstieg [Ablauf](README.md)
 | 0 | DONE | Messwerte und vier Änderungspfade unabhängig geprüft. #669 auf main integriert (347eb19f). |
 | 1 | DONE | [Inventur](COMPONENTS.md) am d7a467df. Beide Differenzen leer, Sonderbestände und korrigierter Basisvergleich unabhängig bestätigt. #671 auf ef146914 integriert. |
 | 2 | DONE | [Blätter und Ketten](COMPONENTS.md) · 2a #672 b8febbca, 2b #673 ebff7f4b, 2c/2d #674 005038eb, 2e/2f #675 3a1df3e3 integriert. 2g #676 auf 9cb64bee integriert und geprüft. |
-| 3 | REVIEW | [A/B/C](COMPONENTS.md#3--blattprüfungen) · 3af Inventurbereiche und Gesamtsystem · refactor/auto-parent-system · Basis 343df5a36938b9c59538bb6021a8620e876518cb · Nach bestätigtem Squash auf main DONE. |
-| 4 | OPEN | Erst nach Integration von 3af gemäß [Planung](PLANNING.md) Ursachen und Lastverschiebungen am Bestand prüfen. |
+| 3 | DONE | [A/B/C](COMPONENTS.md#3--blattprüfungen) · 3af #708 auf 0c77a162 integriert und kontrolliert. |
+| 4 | ACTIVE | refactor/auto-causes · Lauf 4-0101T0423 · 2027-01-01 04:23 UTC · Basis 0c77a1623ceca59ed43ef776bbc88d7f6d3af393 · [Ursachen](TARGET.md) und Lastverschiebungen prüfen. |
 
 ## Kontrolle zu Phase 2
 
@@ -166,4 +166,4 @@ Gesamtsystem am f09adec4 untersucht, an 0fff68b3 unabhängig am Code geprüft. B
 
 ## Fortsetzung
 
-[Wiederaufnahme](README.md) und [Planung](PLANNING.md) lesen. Nach verifizierter Integration von 3af Phase 4 auf refactor/auto-causes beginnen. [Zielbild](TARGET.md) als Arbeitsunterlage verwenden. Keine Produktänderungen. Bei geänderten Eingaben betroffene Prüfungen erneuern.
+[Wiederaufnahme](README.md) und [Planung](PLANNING.md) lesen. Phase 4 auf refactor/auto-causes fortsetzen. [Zielbild](TARGET.md) als Arbeitsunterlage verwenden. Keine Produktänderungen. Bei geänderten Eingaben betroffene Prüfungen erneuern.
