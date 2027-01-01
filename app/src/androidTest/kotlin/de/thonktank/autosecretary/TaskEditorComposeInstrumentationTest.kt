@@ -91,7 +91,10 @@ class TaskEditorComposeInstrumentationTest {
             render(summary)
             if (previous.navigation.page != EditorUiState.Page.SUMMARY) ui.gone(By.res(pageTag(previous)))
             ui.find(By.res(pageTag(summary)))
-            ui.click(By.descContains(label), scroll())
+            val row = By.descContains(label)
+            // AnimatedContent can replace the row between scrolling and reading its bounds.
+            ui.find(row, scroll())
+            ui.click(row)
             ui.await("summary return target $label") {
                 it.state.navigation.page == target && it.state.navigation.returnToSummary
             }
