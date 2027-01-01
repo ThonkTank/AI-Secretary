@@ -2937,3 +2937,21 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 ### Drei deckungsgleiche Bereiche · 51
 
 Für Tagesansicht und Listen (42 einschließlich T1), Assistent (5) und Messung (4) gelten jeweils A/B/C aus P-Y, P-N und P-B. Die Bereiche umfassen dieselben Dateien wie ihre Gruppen.
+
+### Infrastruktur · 60
+
+- A. Der lokale Parser-Test scripts/benchmark/test_compare_task_card.py 15–31, 80–94 fällt durch die getrennten Pfadlisten. change_scope.py 102–119, 134–146 ergibt allein full mit Release, check-changes.sh 36–40 führt ihn selbst bei full nie aus. Eine konsistente Zuordnung von Hosttest und Aufruf vermeidet unnötige Releasevorbereitung.
+- B. releasing.md 64–73 grenzt reine Hosttests aus und fasst PR-Prüfungen im Gate zusammen. Den Parser prüft allein card-benchmark.yml 4–15, 42–45. verify.yml 71–80, 305–316 und reuse_pr_verification.py 110–124, 159–170 sehen nur Verify.
+- C. Isoliert Originalklassifizierer, validate und EvidenceApi(1) im Speicher geprüft. Bei nur diesem Pfad alle vier Verify-Stufen grün und Reuse möglich ohne Parserbeleg, rotes quality-host stoppt. Gegenfall nur diesen Parser scheitern lassen, Fehler getrennt am Benchmarkjob und Verify nachverfolgen. Kontrollpfad test_release_tool.py host/kein Release, Mischdiff mit gradle/wrapper/gradle-wrapper.properties full/Release (test_change_scope.py 24–36, 75–93). Keine Aussage über tatsächlichen Merge.
+
+### Dokumentation · 69
+
+- A. Die Inhaltsprüfungen in check-assistant-apk.py 18–27 und BundledModel 44–80 betreffen Paket und private Altdatei. Erstere erkennt keine fehlerhafte Altkopie. Cachetreffer lesen kein Asset, passende Altkopien werden verschoben. Keine weitere Änderung.
+- B. releasing.md 293–297 nennt den zusätzlichen Platz beim ersten Aufruf pauschal. Für Updates aus produktziele.md 54, 60–62 genügt der Verweis auf assistant.md 34–44. Bei passender Kopie entfällt die zweite Modelldatei, beim Inhaltswechsel bleibt die alte bis zum Erfolg (BundledModel 55–80, 122–131).
+- C. Die signierte Modellprobe läuft vor der Deinstallation, die Upgradeprobe startet separat (run-upgrade-test.sh 88–115, test_upgrade_runner.py 117–131). BundledModelTest 199–247 prüft zwei unpassende oder eine passende Altkopie. Mit den vier Testbytes (34–35) unter beiden LEGACY-Namen zuerst SECOND, danach FIRST ablegen und FIRST anfordern. Jede Assetöffnung muss scheitern, danach korrekter Cacheinhalt und beide Altnamen weg. Ein Abbruch der Suche nach dem ersten fehlgeschlagenen Inhaltsvergleich bliebe bisher grün. API 37 und beide signierten Pfade bleiben Pflicht.
+
+### Arbeitsunterlagen · 8
+
+- A. Beim Wechsel 343df5a3 → dc7bb86c ersetzt der Diff für 3ae/3af die gesamte STATUS-Zeile 12 (1.851 Zeichen mit 31 Integrationen). Die Gruppen von 3ad/3ae stehen auch in 82–88. Den laufenden Eintrag von den abgeschlossenen Belegen trennen und dort nur auf die Kontrolle verweisen. So bleiben Branch, Basis, Lauf und UTC-Start einzeln prüfbar (README 13–14).
+- B. IMPLEMENTATION 8 verlangt die Kennzeichnung vor dem Entfernen. Nur README 11 nennt „AutoSecretary Refactor FINAL“. Bei der Kennzeichnung direkt auf die Wiederaufnahmeregel verweisen. Nach Entfernen aller acht Dateien muss der PR selbst Kennung und Belege tragen.
+- C. Der frische Pilot prüft den Einstieg über vorhandenen Status (ANALYSIS 3, STATUS 8). Gegenprobe mit zwei Remote-Ständen ohne Arbeitsdateien auf main, jeweils identischer FINAL-Kennung. Bestätigter Squash auf main verhindert Neustart, geschlossen ohne Merge beweist keinen Abschluss. Bei offenem PR mit Lösch-Diff und laufender CI vorhandene Arbeit bewahren und keinen zweiten PR eröffnen (README 11–14, IMPLEMENTATION 5–8).
