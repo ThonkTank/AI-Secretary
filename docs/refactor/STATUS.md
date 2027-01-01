@@ -10,8 +10,8 @@ Basis c3438959e659647c208fe7643bc40a7109910bb1. Vor Einstieg [Ablauf](README.md)
 | 1 | DONE | [Inventur](COMPONENTS.md) am d7a467df. Beide Differenzen leer, Sonderbestände und korrigierter Basisvergleich unabhängig bestätigt. #671 auf ef146914 integriert. |
 | 2 | DONE | [Blätter und Ketten](COMPONENTS.md) · 2a #672 b8febbca, 2b #673 ebff7f4b, 2c/2d #674 005038eb, 2e/2f #675 3a1df3e3 integriert. 2g #676 auf 9cb64bee integriert und geprüft. |
 | 3 | DONE | [A/B/C](COMPONENTS.md#3--blattprüfungen) · 3af #708 auf 0c77a162 integriert und kontrolliert. |
-| 4 | REVIEW | [Ursachen](TARGET.md) · #709 refactor/auto-causes · Basis 0c77a1623ceca59ed43ef776bbc88d7f6d3af393 · nach geprüftem Squash DONE. |
-| 5 | OPEN | [Verhaltensvertrag](TARGET.md) gegen Einstiegspunkte, Tests und Produktziele prüfen. |
+| 4 | DONE | [Ursachen](TARGET.md) · #709 auf 49bf1e1c integriert und kontrolliert. |
+| 5 | ACTIVE | refactor/auto-contract · Lauf 5-0101T0428 · 2027-01-01 04:30:01 UTC · Basis 49bf1e1c2915c5aa126750c8ac220bf108367b26 · [Verhaltensvertrag](TARGET.md) mit Abdeckungsprüfung. |
 
 ## Kontrolle zu Phase 2
 
@@ -171,4 +171,4 @@ Drei getrennte Analysen und unabhängige Gesamtprüfung an 0a6994fb mit Gegenpro
 
 ## Fortsetzung
 
-[Wiederaufnahme](README.md) und [Planung](PLANNING.md) lesen. Nach bestätigter Integration von #709 Phase 5 auf refactor/auto-contract beginnen. [Zielbild](TARGET.md) als Arbeitsunterlage verwenden. Keine Produktänderungen. Bei geänderten Eingaben betroffene Prüfungen erneuern.
+[Wiederaufnahme](README.md) und [Planung](PLANNING.md) lesen. Phase 5 auf refactor/auto-contract fortsetzen. [Zielbild](TARGET.md) als Arbeitsunterlage verwenden. Keine Produktänderungen. Bei geänderten Eingaben betroffene Prüfungen erneuern.
