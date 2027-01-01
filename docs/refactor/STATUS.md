@@ -87,6 +87,8 @@ Nachproben P-F/I/O/Q/L/X am 1607fd78, P-L/AA/DO nach Präzisierung am c9f7c81c. 
 
 **Gruppenkontrolle** am 1607fd78 unabhängig bestätigt. Git Trees gegen f0250583 ungekürzt. Alle 1.212 Dateien mit gleichen Pfaden und Modi. Nur COMPONENTS und STATUS geändert. 294 Blätter, 68 Ketten und 25 Gruppen in Listenfolge mit je einmal A/B/C.
 
+3af · App am 1f2e098d, Fachlogik, Infrastruktur und Dokumentation am c9f7c81c, Arbeitsunterlagen am dc7bb86c, Wurzel am 343df5a3 untersucht. Unabhängige Gegenproben an dc7bb86c, f84df673 und f09adec4. Git-Baum und Quelltext, simulierte Prüfergebnisse bei der Infrastruktur. #707 auf main geprüft (53086656658).
+
 ## Fortsetzung
 
 [Analyse](ANALYSIS.md) nach den Ketten für die Eltern in Listenreihenfolge fortsetzen. Nächste Ebene in Inventurfolge. App 794 = P-A bis P-AA plus T2 genau einmal bei V/Q. Fachlogik 220 = P-M/U/D. Für die drei deckungsgleichen Bereiche P-Y (42 inkl. T1), P-N (5) und P-B (4) die vorhandenen Befunde verwenden. Infrastruktur 60 = P-CI ohne die sieben Wurzeldateien, einschließlich gradle/. Dokumentation 69 = DO1–16 ohne die drei Wurzeldateien. Arbeitsunterlagen 8 = DO17/18. Wurzel 10 = CI1 ohne gradle/ sowie README, AGENTS und CHANGELOG. Danach Gesamtsystem. A/B/C zwischen den Kindern am Quelltext prüfen. Auf lokale Befunde verweisen. Offene Prüfpunkte in T1/T2 bei den jeweiligen Nachbarn mitführen. Keine Produktänderungen oder Zielplanung. Bei neuen Dateien die Blattzuordnung fortschreiben.
