@@ -12,9 +12,10 @@ Basis c3438959e659647c208fe7643bc40a7109910bb1. Vor Einstieg [Ablauf](README.md)
 | 3 | DONE | [A/B/C](COMPONENTS.md#3--blattprüfungen) · 3af #708 auf 0c77a162 integriert und kontrolliert. |
 | 4 | DONE | [Ursachen](TARGET.md) · #709 auf 49bf1e1c integriert und kontrolliert. |
 | 5 | DONE | [Verhaltensvertrag](TARGET.md#5--verhaltensvertrag) · #710 auf 26c60a3c integriert und kontrolliert. |
-| 6 | REVIEW | [Drei Entwürfe](TARGET.md#6--drei-unabhängige-entwürfe) · #711 · Basis 26c60a3ca47c4d4062457ffef857a27f805c6a9f · unabhängig geprüft. |
-| 7 | REVIEW | [Vergleich](TARGET.md#7--vergleich-und-entscheidung) · #711 refactor/auto-designs · Basis 26c60a3ca47c4d4062457ffef857a27f805c6a9f · nach geprüftem Squash 6 und 7 DONE. |
-| 8 | OPEN | Ziel für alle Bereiche entwickeln und unabhängig gegen 5 prüfen. |
+| 6 | DONE | [Drei Entwürfe](TARGET.md#6--drei-unabhängige-entwürfe) · #711 auf 3d11441a integriert und kontrolliert. |
+| 7 | DONE | [Vergleich](TARGET.md#7--vergleich-und-entscheidung) · #711 auf 3d11441a integriert und kontrolliert. |
+| 8 | REVIEW | [Ziel und Grenzen](TARGET.md#8--ziel-und-grenzen) · #712 refactor/auto-target · Basis 3d11441a371e478c197db7e437ed1c54876d623a · nach geprüftem Squash DONE. |
+| 9 | OPEN | [Pakete](PACKAGES.md) vollständig zuordnen und unabhängig prüfen. |
 
 ## Kontrolle zu Phase 2
 
@@ -207,6 +208,10 @@ Drei parallele Agenten ohne Verlauf am 6b86bdd2, Greenfield ausschließlich Verh
 
 Vierter Agent verglich am 555fcc55 drei Entwürfe mit Beibehalten. Unabhängige Kontrolle am 237560e8 bestätigt sechs Kriterien und vier Proben gegen Code und Tests. Gleiche Priorität, Titelaktion und Identität vor Erstzugriff präzisiert. 6c nur bei nachweisbarem Gesamtvorteil je Eingriff.
 
+## Kontrolle zu Phase 8
+
+Drei Teilentwürfe am ff482401, unabhängige Kritik aller Bereiche gegen 5a–d am d330c64f. Korrekturen an 448e41ac und 1ffd80a6. Unabhängige Gesamtabnahme am 1ffd80a6 ohne wesentlichen Restwiderspruch. Insbesondere SORT vor Veröffentlichung, leerer Ergebnissatz, alte Fehlermeldung neben neuer Vorschau, Notwendigkeit vollständiger Editorbasis, ältester offener Vorschlag, Worker und Ereignisgrenzen der Freigabe. Zusätzlicher Downloadfilter entfällt. Beim migrierten DELETE bleibt STALE gespeichert, zweite Bestätigung meldet „nicht mehr offen“. Statische Zielprüfung, keine Geräteabnahme.
+
 ## Fortsetzung
 
-[Wiederaufnahme](README.md) und [Planung](PLANNING.md) lesen. Nach bestätigter Integration von #711 Phase 8 auf refactor/auto-target beginnen. [Zielbild](TARGET.md) gegen den Verhaltensvertrag, alle Ursachen und vollständigen Befunde aus [Komponenten](COMPONENTS.md) prüfen. Keine Produktänderungen. Bei geänderten Eingaben betroffene Prüfungen erneuern.
+[Wiederaufnahme](README.md) und [Planung](PLANNING.md) lesen. Nach bestätigter Integration von #712 Phase 9 auf refactor/auto-packages beginnen. [Zielbild](TARGET.md) gegen den Verhaltensvertrag, alle Ursachen und vollständigen Befunde aus [Komponenten](COMPONENTS.md) prüfen. Keine Produktänderungen. Bei geänderten Eingaben betroffene Prüfungen erneuern.
