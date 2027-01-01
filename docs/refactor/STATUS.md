@@ -20,7 +20,7 @@ Basis 483edc3fd98f30a852c439df8e62df9c338bd06c. #746 auf main verifiziert. [Wied
 | 6 M6, U7, R5 | [Ändern, Anlegen und Entfernen](TARGET.md#m6--was-am-schritt-geändert-wurde) | 13 Dateien vollständig auf 483edc3f. Java-Teilprobe zu konkurrierender Änderung, SQLite zu Schutz und Notiz. | Mit Q7 und E6 die Entwürfe und alte Notizen bis zur tatsächlichen Anzeige verfolgen. |
 | 6 K-Z1–3 | [Dauer](TARGET.md#k-z1--dauer-zwischen-bedienung-und-anzeige), [Pause](TARGET.md#k-z2--pause-beim-nächsten-satz), [Wiederanlauf](TARGET.md#k-z3--wiederanlauf-und-rückkehr) | Unabhängige Entwürfe, [Gegenproben](TARGET.md#teilproben-an-483edc3f) auf 483edc3f. | Vorläufige Auswahl. Bei P-Z zusammenführen. Geräte-, Offline- und Upgradeprüfung offen. |
 | 6 Rest | 60 von 295 Blattentwürfen. Weiter mit Y5, Y7, Y8 sowie Q2, Q7 und Q8. | [Historische Zuordnung](COMPONENTS.md) | 235 Blätter offen, einschließlich S6b. |
-| 6 Eltern | Noch 62 Ketten, 25 Gruppen und 9 Bereichen | [Historische Zuordnung](COMPONENTS.md) | Erst nach vollständigen Kindbefunden strukturelle Alternativen vergleichen. |
+| 6 Eltern | Noch 62 Ketten, 25 Gruppen und 9 Bereiche | [Historische Zuordnung](COMPONENTS.md) | Erst nach vollständigen Kindbefunden strukturelle Alternativen vergleichen. |
 | 7–12 | Noch offen | [Umbauten](PACKAGES.md) | Keine Produktfreigabe. |
 
 ## Evidenz der Phasen 0–5
