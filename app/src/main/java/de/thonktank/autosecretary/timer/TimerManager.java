@@ -33,7 +33,7 @@ public final class TimerManager {
 
         private Snapshot(List<TimerSession> sessions, Set<String> pending, long elapsedRealtime,
                  Boolean exactAlarmsAvailable, Boolean notificationsAvailable) {
-            this.sessions = Collections.unmodifiableList(new ArrayList<>(sessions));
+            this.sessions = Collections.unmodifiableList(sessions);
             this.pending = pending;
             this.elapsedRealtime = elapsedRealtime;
             permissionsKnown = exactAlarmsAvailable != null && notificationsAvailable != null;
@@ -48,8 +48,8 @@ public final class TimerManager {
         public static Snapshot of(List<TimerSession> sessions, long elapsedRealtime,
                                   boolean exactAlarmsAvailable,
                                   boolean notificationsAvailable) {
-            return new Snapshot(sessions, Collections.emptySet(), elapsedRealtime, exactAlarmsAvailable,
-                    notificationsAvailable);
+            return new Snapshot(new ArrayList<>(sessions), Collections.emptySet(), elapsedRealtime,
+                    exactAlarmsAvailable, notificationsAvailable);
         }
 
         public TimerSession forStep(String stepId) {

@@ -3,10 +3,15 @@ package de.thonktank.autosecretary;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
+
+import java.util.ArrayList;
+import java.util.List;
 
 import org.junit.Test;
 
+import de.thonktank.autosecretary.timer.TimerManager;
 import de.thonktank.autosecretary.timer.TimerSession;
 
 public final class TimerSessionTest {
@@ -33,6 +38,15 @@ public final class TimerSessionTest {
         assertFalse(finished.completionObserved);
         assertTrue(finished.observed().completionObserved);
         assertSame(finished, finished.paused(100_000));
+    }
+
+    @Test public void snapshotDefensivelyCopiesCallerSessionsAndRejectsMutation() {
+        TimerSession timer = running(61_000, 1_061_000, 2_061_000);
+        var source = new ArrayList<>(List.of(timer));
+        var snapshot = TimerManager.Snapshot.of(source, 1_000_000, true, true);
+        source.clear();
+        assertEquals(List.of(timer), snapshot.sessions);
+        assertThrows(UnsupportedOperationException.class, () -> snapshot.sessions.set(0, timer.finished()));
     }
 
     private static TimerSession running(long remaining, long elapsedTarget, long epochTarget) {
