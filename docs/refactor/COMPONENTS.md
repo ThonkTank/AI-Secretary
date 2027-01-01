@@ -2393,8 +2393,8 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 ### K-U1 · Katalog
 
 - A. M6s unverändertes Vorlagen-UPDATE (RoomStepEditRepository 23–25) kann den gesamten Verwaltungskatalog neu laden. task_steps löst über PresentationInvalidationSource 215–230 und TaskManagementViewModel 95–97 alle drei Abfragen aus (LoadTaskCatalog 31–32). Der Vorlagenvergleich aus M6 spart damit auch den erneuten Katalogaufbau. Änderungen der Ausführung unabhängig prüfen.
-- B. Seit 42366fe5 unterscheiden sich Platzänderungen nach Einstieg. TaskDefinitions 175 und DefinitionOrder 40–53 ändern die Vorlage, MoveScheduleEntry 62–67 zusätzlich offene Ausführungen. Ein Querverweis bei architecture-map.md 132–134, 159 erklärt die unterschiedlichen Folgen derselben Platzwahl.
-- C. StepQuickEditRobolectricTest 149–163 prüft aufgeschobene Mengen, AgentTaskIntegrationRobolectricTest 233–249 Veraltung separat. Im ersten Fall ausschließlich die Menge ändern. Der neu gelesene Katalog muss die neue Vorgabe zeigen, die laufende Ausführung die alte und ein zuvor erstellter Vorschlag STALE liefern. Das erkennt einen Fingerabdruck aus Ausführungsdaten (AgentTaskSnapshot 58–78).
+- B. 42366fe5 trennt die Schreibrechte für Definitionen und Platzwechsel. Die Folgen unterscheiden sich je nach Einstieg. TaskDefinitions 175 und DefinitionOrder 40–53 ändern die Vorlage, MoveScheduleEntry 62–67 zusätzlich offene Ausführungen. Ein Querverweis bei architecture-map.md 132–134, 159 erklärt die unterschiedlichen Folgen derselben Platzwahl.
+- C. StepQuickEditRobolectricTest 149–163 prüft aufgeschobene Mengen, AgentTaskIntegrationRobolectricTest 233–249 Veraltung separat. In einem zusätzlichen Fall nur die Wiederholungszahl ändern (3×12 → 3×13). Der neu gelesene Katalog muss die neue Vorgabe zeigen, die laufende Ausführung die alte und ein zuvor erstellter Vorschlag STALE liefern. Das erkennt einen Fingerabdruck aus Ausführungsdaten (AgentTaskSnapshot 58–78).
 
 ### K-U2 · Tageswechsel
 
