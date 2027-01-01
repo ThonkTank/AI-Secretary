@@ -59,7 +59,7 @@ P- kennzeichnet Pakete. Die Spalte „Nach“ enthält direkte Voraussetzungen. 
 | P-C42 | Leeransicht AA5 entfernen | P-C11 | Nur ohne Aufrufer, Laden und Leerzustand unverändert. |
 | P-C43 | Ressourcen AA8/9 bereinigen | P-C9, P-C29, P-C9b | Nur nach vollständiger Referenzprüfung, vier Widgetgrößen unverändert. |
 | P-C44 | Modellfälle X12/13 isolieren | – | Gleiche Validator- und Projektionsfälle ohne Room/Android. |
-| P-C45 | ArchitectureBoundaryTest AA17 vereinfachen | – | Elf Varianten ohne Dateien, echte Quellprüfung bleibt. |
+| P-C45 | REVIEW · refactor/auto-p-c45 · Lauf R0455 · 2027-01-01 05:02:59 UTC · Basis dc3bef811a1ac5c5dec61c002d02ea824bcb0bd3 · Die echte Quelldatei bleibt geprüft. Für die elf künstlichen Abhängigkeiten entfallen temporäre Datei und jeweils elf Schreib- und Lesevorgänge. Die Vorprüfung erkannte zehn Laufzeitzugriffe und einen Speicherzugriff. Nach geprüftem Squash DONE. ArchitectureBoundaryTest AA17 vereinfachen | – | Elf Varianten ohne Dateien, echte Quellprüfung bleibt. |
 | P-C46 | Einstieg DO1–18 ordnen | – | Vier Hauptverweise, Historie, Design und ausführbare Nachweise getrennt. Wiederaufnahme für offenen, geschlossen ungemergten und integrierten FINAL prüfen. Tatsächlicher FINAL-Squash und grüner main-Lauf erst in Phase 12. |
 | P-A1 | Filtervertrag in TaskManagementUiStateTest und TaskListProjectionTest ergänzen | – | Gegenläufige Katalog-/Planränge, ACTIVE in SORT, historische Plätze, unterschiedliche ALL-Zähler, Aufklappen, Vorrang und Quellenwechsel vor/nach Erstzugriff trennen. |
 | P-A3 | Schreibgrenzen in TaskWritePathTest und AgentTaskIntegration absichern | – | Gleiches Limit, Rest 1→0. Editor übernimmt live, Assistent lehnt veralteten Stand ab. Unverändertes Speichern über vorhandenen Belegtest prüfen. |
