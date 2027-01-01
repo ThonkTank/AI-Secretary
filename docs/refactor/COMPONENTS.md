@@ -2063,3 +2063,39 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. main/AndroidManifest.xml 13, mipmap-anydpi/ic_launcher.xml 3–5 und ic_launcher_foreground.xml 7–9 teilen die Vordergrundform für normales und monochromes Symbol. TimerNotificationPublisher 44–52 nutzt ic_timer_notification.xml 3–9 für beide Timerarten. Keine unnötige Kopie.
 - B. Seit b2e2151d ist Klartext gesperrt (Manifest 3, 11). Der HTTPS-Updater benötigt weiter Internet, der Assistent arbeitet lokal (AppContainer 126–146, releasing.md 263–273, 293–297). `verified_updates` benennt den URI-Pfad (update_file_paths.xml 3). Auch .partial liegt dort. Erst nach Prüfung und Umbenennung folgt die Freigabe (GitHubUpdateRepository 50, 115–134, UpdateInstaller 22–27, ADR-009 31–38).
 - C. test_workflow_contract.py 136–153 prüft Hochformat im Quellmanifest. run-diagnostic-lifecycle.py 80–82, 104–105, 111–118 adressiert Komponenten explizit. Fehlende Boot-, Paketwechsel- oder Launcher-Filter (Manifest 30–33, 39–42) können diese Prüfungen passieren. Aktionen und Launcher-Kategorie am gebauten APK abgleichen. Pfadbegrenzung siehe A8.
+
+### AA4 · Entwurfswerte, Textgrenzen und Fehler
+
+- A. ValidationIssue 9–18, 31–32, 57, 63–65 zählt die drei Schrittfelder zweimal auf. Eine Zuordnung für Seite und ID-Pflicht verhindert abweichende Prüfung beim Anlegen und Wiederherstellen. Doppelte *_set-Logik siehe E6.
+- B. ADR-036 150–158 und EditorUiState 22, 175–197 erklären den v4-Rückweg. Seit #568 teilen sich Editor und Assistent die Kürzung ohne getrennte Surrogatpaare (Utf16 7–12, TaskEditorComposePages 91, AssistantPrompt 63).
+- C. TaskEditorStateModelRobolectricTest 80–103 erhält einen gültigen Schrittfehler. Ein unbekanntes Feld und eine fehlende Schritt-ID neben dem gültigen Eintrag würden dessen isolierten Erhalt prüfen (TaskEditorFeedback 45–50). AssistantPromptTest 74–81 prüft die Zeichengrenze, TaskEditorActionValidationTest 20–31 umgeht die Eingabekürzung.
+
+### AA5 · Leeransicht
+
+- A. EmptyStateView 16–54 pflegt zwei Varianten samt Hinzufügen-Aktion. DashboardRenderer 207–210, 287–290 und TodayOverviewView 136–161 zeigen bei leerer Liste eine Textzeile. Auch die Testvorschau hat eigene Texte (MainActivity 139–142, TodayComposeScreen 131–138). Ohne weiteren Aufrufer entfiele die separate Gestaltung.
+- B. 4c9bb60e entfernte die Platzhalterverwendung, #399 die leere Ansicht aus DashboardRenderer. „Alles ansehen kommt später“ (strings.xml 172–173) ist seit der gemeinsamen Liste überholt (produktziele.md 3). Weitere Verwendung außerhalb der geprüften Pfade offen.
+- C. DashboardCharacterizationTest 323–344 prüft Sichtbarkeit und Reihenfolge von Übersicht und Verlauf. Eine fehlende Leerzeile bliebe grün. Den sichtbaren Text today_no_open_work im selben Aufbau prüfen.
+
+### AA6 · Befehlsschlüssel und Belohnungsanker
+
+- A. UiCommand 14–18, 34–39 hält Art und ID gemeinsam. TodayViewModel 473–475 reicht beide nur an den Konstruktor weiter, Editor und Verwaltung nutzen ihn direkt (TaskEditorViewModel 195, TaskManagementViewModel 130–135). Die Weiterleitung spart keine Entscheidung. Die getrennten Sperrmengen gelten jeweils nur im eigenen Bildschirm.
+- B. #483 bündelte die Belegübergabe. UiCommand 20–31 liefert die Quelle, RewardEffect 17–21 entnimmt Ziel und XP dem Beleg. Die Richtung folgt dem Vorzeichen (ADR-010 78–80). Keine weitere Beschreibung nötig.
+- C. PresentationStateRobolectricTest 1056–1099 prüft Art, Ziel, Doppelausführung und Schrittanker. RewardEffectQueueTest 15–41 prüft Reihenfolge. Vertauschte Quellen für HARVEST, COMPLETE_REMAINING und CLOSE blieben dort grün. Ein JVM-Vergleich von Ankertyp und ID reicht.
+
+### AA7 · Mengen- und Notiztexte
+
+- A. StepTextFormatter 23–37 prüft und zerlegt SetsReps zweimal. Nur die Ressourcen-ID unterscheidet sich (strings.xml 380–381). Eine gemeinsame Ausgabe mit der jeweils gewählten ID spart Doppelpflege. UiTextProvider ermöglicht den JVM-Test ohne Android-Kontext.
+- B. 9c8fce93 stellte auf StepAmount um. ADR-004 40–42 und ADR-011 24–29 wiederholen die gemeinsame Formatierung und nennen das Dashboard als Widget-Eingang. WidgetDashboardMapper 22–32 erhält inzwischen TodayAgenda.Focus. Ein aktueller Verweis verhindert abweichende Angaben.
+- C. StepTextFormatterTest 11–39 bildet sechs Ressourcen nach. WidgetDashboardMapperTest 70–85 und TaskEditorTextFormatterRobolectricTest 55–63 prüfen echte Satztexte. 45 und 120 Sekunden erkennen kein Abrunden von 61 auf eine Minute. Ein JVM-Fall mit 61 Sekunden prüft auch den kompakten Rückfall (23–29, 42–47).
+
+### AA8 · Journal und Symbole
+
+- A. Für ic_drag_handle.xml 2–5 und journal_pencil.xml 1–6 kein direkter App-Verweis gefunden. Die Vorlagenzeile bindet Ziehen und Bearbeiten an die Zeile und zeigt den anderen 20-dp-Stift (TodayComposeScreen.kt 243–257, template_edit.xml 2–5). Die Altdateien erschweren die Zuordnung. APK-Gewinn wegen Ressourcenbereinigung offen (app/build.gradle.kts 137–141).
+- B. 394a5579 entfernte die Griff-Aufrufer, 921d5dcb den Journalstift, 1ce8a8cf ergänzte template_edit. journal_woodland.webp (157.628 Byte, 784 × 1440) liefert die Waldsilhouetten für ForestBackdropView 14–16. nav_options bedient auch den Filter (FooterNavigationView 27–29, CalendarSheet.kt 141–148).
+- C. HomescreenGoldenRobolectricTest 52–62, 76–86 schützt Journal und Navigation bildlich. HomescreenPreviewActivity 86–106 wählt nur Aufgaben oder Assistent und übergibt eine leere Verwaltung. Aktive Optionen und Vorlagenstift bleiben in diesen Bildern ungeprüft.
+
+### AA9 · Widget-Ressourcen
+
+- A. Alle vier task_widget*.xml binden in Zeile 3 widget_background. Für widget_{add,button,forest,leaf_calendar,leaf_task,progress_off} seit der Bitmapdarstellung (858b46ee, WidgetRemoteViewsFactory 57, 78, 110–117, 155–156, 179–180) keine direkten Verweise gefunden. Der Kalenderinhalt ist doppelt gepflegt (tall 33–52, large 52–71). Die drei widget_step_row_* 1–16 unterscheiden sich durch separat gebundene IDs (Factory 15–22, 124–145).
+- B. xml/task_widget_info.xml 1–9 und xml-v31/task_widget_info.xml 1–11 unterscheiden sich durch die 2×2-Zielzellen seit e1c67d2e. ADR-004 27–34 lässt die Primäraktion bei WIDE unerwähnt (task_widget_wide 18–24, Factory 84–93, TaskWritePathTest 367–375).
+- C. 48-dp-Taupunkte liegen in 41-dp-Zeilen (widget_step_row_* 2–4), das 48-dp-Plus in einem 30-dp-Kopf (large 9–21). WidgetRemoteViewsFactoryTest 90–116 prüft deklarierte Maße, HomescreenGoldenRobolectricTest 88–105 vier Bildgrößen. Effektive Trefferfläche und Randklicks bleiben offen. Bei WIDE beanspruchen drei Zeilen plus Abstand 143 dp vor der Restzahl, bei 160 dp Höhe bleiben innen 137 dp (wide 7–8, 26–35, HomescreenPreviewActivity 142–145). Sichtbarkeit im Launcher unbestätigt.
