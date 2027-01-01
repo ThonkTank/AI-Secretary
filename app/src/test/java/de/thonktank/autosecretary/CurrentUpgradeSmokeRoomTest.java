@@ -12,6 +12,7 @@ import de.thonktank.autosecretary.agent.AgentJsonCodec;
 import de.thonktank.autosecretary.agent.RoomAgentConversationStore;
 import de.thonktank.autosecretary.data.local.DatabaseFactory;
 import de.thonktank.autosecretary.data.local.RewardLedgerMigration;
+import de.thonktank.autosecretary.data.local.TimerBootMigration;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.domain.model.TaskDefinition;
 import de.thonktank.autosecretary.domain.model.TaskId;
@@ -540,6 +541,14 @@ public final class CurrentUpgradeSmokeRoomTest {
     }
 
     @Test public void roomUpgradeFailureAfterLedgerCutoverRestoresEntireSourceSchema() throws Exception {
+        verifyUpgradeRollback(37);
+    }
+
+    @Test public void roomUpgradeFailureAfterTimerBootRestoresEntireSourceSchema() throws Exception {
+        verifyUpgradeRollback(39);
+    }
+
+    private void verifyUpgradeRollback(int target) throws Exception {
         Context context = ApplicationProvider.getApplicationContext();
         String name = "reward-migration-rollback-" + java.util.UUID.randomUUID();
         JSONObject fixture = readFixture(36, LocalDate.of(2026, 9, 12));
@@ -548,7 +557,11 @@ public final class CurrentUpgradeSmokeRoomTest {
                 "SELECT * FROM reward_bookings ORDER BY id",
                 "SELECT * FROM reward_assignments ORDER BY bookingId",
                 "SELECT * FROM stats ORDER BY id",
-                "SELECT * FROM combo_progress ORDER BY ownerId");
+                "SELECT * FROM combo_progress ORDER BY ownerId",
+                "SELECT * FROM task_steps ORDER BY id",
+                "SELECT * FROM occurrence_steps ORDER BY id",
+                "SELECT * FROM timer_sessions ORDER BY id",
+                "SELECT * FROM migration_recovery ORDER BY sourceSchema,sourceTable,sourceId");
         List<List<List<String>>> before = new ArrayList<>();
         try {
             try (SupportSQLiteOpenHelper old = source36(context, name, fixture)) {
@@ -558,11 +571,17 @@ public final class CurrentUpgradeSmokeRoomTest {
                         + "VALUES('step:upgrade-transferred-step','current-smoke-task','STEP',3,'2000-01-01')");
                 for (String query : queries) before.add(rows(sql, query));
                 assertEquals(36, sql.getVersion());
+                assertStepAndTimerUpgrade(sql, false);
             }
-            String marker = "test failure after complete reward ledger cutover";
-            var failingMigration = new androidx.room.migration.Migration(36, 37) {
+            String marker = "test failure after migration to " + target;
+            var failingMigration = new androidx.room.migration.Migration(target - 1, target) {
                 @Override public void migrate(SupportSQLiteDatabase sql) {
-                    RewardLedgerMigration.FROM_36_TO_37.migrate(sql);
+                    if (target == 39) {
+                        TimerBootMigration.FROM_38_TO_39.migrate(sql);
+                        assertStepAndTimerUpgrade(sql, true);
+                    } else {
+                        RewardLedgerMigration.FROM_36_TO_37.migrate(sql);
+                    }
                     assertEquals(0, count(sql, "SELECT COUNT(*) FROM sqlite_master WHERE name='reward_assignments'"));
                     assertEquals(before.get(1).size(), count(sql, "SELECT COUNT(*) FROM reward_bookings"));
                     assertEquals(1, count(sql, "SELECT COUNT(*) FROM sqlite_master "
@@ -585,6 +604,7 @@ public final class CurrentUpgradeSmokeRoomTest {
             try (SupportSQLiteOpenHelper old = source36(context, name, fixture)) {
                 var sql = old.getWritableDatabase();
                 assertEquals(36, sql.getVersion());
+                assertStepAndTimerUpgrade(sql, false);
                 for (int i = 0; i < queries.size(); i++)
                     assertEquals(queries.get(i), before.get(i), rows(sql, queries.get(i)));
                 try (var errors = sql.query("PRAGMA foreign_key_check")) { assertFalse(errors.moveToFirst()); }
@@ -593,6 +613,7 @@ public final class CurrentUpgradeSmokeRoomTest {
             try {
                 var sql = recovered.getOpenHelper().getWritableDatabase();
                 assertEquals(DatabaseContract.VERSION, sql.getVersion());
+                assertStepAndTimerUpgrade(sql, true);
                 assertEquals(before.get(1).size(), count(sql, "SELECT COUNT(*) FROM reward_bookings"));
                 assertEquals(0, count(sql, "SELECT COUNT(*) FROM sqlite_master WHERE name='reward_assignments'"));
                 assertEquals(before.get(3), rows(sql, queries.get(3)));
@@ -600,6 +621,21 @@ public final class CurrentUpgradeSmokeRoomTest {
                 try (var errors = sql.query("PRAGMA foreign_key_check")) { assertFalse(errors.moveToFirst()); }
             } finally { recovered.close(); }
         } finally { context.deleteDatabase(name); }
+    }
+
+    private static void assertStepAndTimerUpgrade(SupportSQLiteDatabase sql, boolean migrated) {
+        var first = List.of(migrated ? "0" : "6");
+        var second = List.of(migrated ? "1" : "8");
+        assertEquals(List.of(first, second), rows(sql, "SELECT position FROM task_steps "
+                + "WHERE taskId='current-smoke-task' ORDER BY id"));
+        assertEquals(List.of(second, first), rows(sql, "SELECT position FROM occurrence_steps "
+                + "WHERE occurrenceId='current-smoke-open' ORDER BY id"));
+        try (var timers = sql.query("SELECT * FROM timer_sessions")) {
+            int boot = timers.getColumnIndex("bootCount");
+            assertEquals(migrated, boot >= 0);
+            assertEquals(2, timers.getCount());
+            if (migrated) while (timers.moveToNext()) assertTrue(timers.isNull(boot));
+        }
     }
 
     @Test public void stepPositionUpgradePreservesIndependentOrdersAndAmbiguousGroups() throws Exception {
@@ -634,12 +670,13 @@ public final class CurrentUpgradeSmokeRoomTest {
         template.put("position", 9); // FLOW template remains untouched.
         snapshots.getJSONObject(0).put("position", 4); // Closed history remains untouched.
         snapshots.getJSONObject(2).put("position", 9);
-        for (String id : new String[]{"negative", "duplicate", "mixed", "flow-bound", "flow-kind", "flow-task"}) {
+        for (String id : new String[]{"negative", "duplicate", "mixed", "flow-bound", "flow-kind", "flow-task", "condition"}) {
             JSONObject group = new JSONObject(occurrence.toString()).put("id", "positions-" + id)
                     .put("sourceKey", "positions:" + id);
             if (id.equals("flow-bound")) group.put("flowRunId", "legacy-flow");
             if (id.equals("flow-kind")) group.put("kind", "FLOW_STEP");
             if (id.equals("flow-task")) group.put("taskId", "smoke-flow");
+            if (id.equals("condition")) group.put("kind", "CONDITION");
             occurrences.put(group);
             snapshots.put(positionRow(snapshot, id + "-a", "occurrenceId", "positions-" + id,
                     id.equals("negative") ? -1 : 2));
@@ -673,6 +710,8 @@ public final class CurrentUpgradeSmokeRoomTest {
                 if (id.startsWith("snapshot-")) row.set(2, Integer.toString(Integer.parseInt(id.substring(9)) - 2));
                 if (id.equals("upgrade-position-snapshot-b")) row.set(2, "3");
                 if (id.equals("upgrade-position-snapshot-a")) row.set(2, "4");
+                if (id.equals("condition-a")) row.set(2, "0");
+                if (id.equals("condition-b")) row.set(2, "1");
             }
             // Verify every column, not just the order, on upgrade and another Room opening.
             for (int pass = 0; pass < 2; pass++) {

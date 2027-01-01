@@ -13,6 +13,7 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.annotation.Config;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.Collections;
 
 import de.thonktank.autosecretary.domain.model.Recurrence;
@@ -100,6 +101,37 @@ public final class TaskEditorStateModelRobolectricTest {
         assertTrue(restored.feedback.attemptedPages.contains(EditorUiState.Page.SCHEDULE));
         assertEquals(EditorUiState.Page.SCHEDULE, restored.navigation.page);
         assertTrue(restored.navigation.returnToSummary);
+    }
+
+    @Test public void feedbackRestoresOnlyValidIssuesWithTheirOriginalScope() {
+        ValidationIssue amount = ValidationIssue.step(ValidationIssue.Field.STEP_AMOUNT, "draft:1");
+        ValidationIssue bound = ValidationIssue.task(ValidationIssue.Field.BOUND);
+        ArrayList<Bundle> issues = new ArrayList<>();
+        issues.add(amount.toBundle());
+        Bundle unknown = new Bundle();
+        unknown.putString("field", "UNKNOWN");
+        issues.add(unknown);
+        Bundle missing = new Bundle();
+        missing.putString("field", "STEP_TITLE");
+        issues.add(missing);
+        Bundle empty = new Bundle();
+        empty.putString("field", "STEP_INTERVAL");
+        empty.putString("step_id", "");
+        issues.add(empty);
+        Bundle task = bound.toBundle();
+        task.putString("step_id", "ignored");
+        issues.add(task);
+        Bundle feedback = new Bundle();
+        feedback.putParcelableArrayList("issues", issues);
+
+        TaskEditorFeedback restored = TaskEditorFeedback.fromBundle(feedback);
+        assertEquals(2, restored.issues.size());
+        assertTrue(restored.issues.contains(amount));
+        assertTrue(restored.issues.contains(bound));
+        assertEquals(EditorUiState.Page.STEPS, ValidationIssue.Field.STEP_TITLE.page);
+        assertTrue(amount.belongsTo(EditorUiState.Page.STEPS));
+        assertEquals(EditorUiState.Page.STEPS, ValidationIssue.Field.STEP_INTERVAL.page);
+        assertTrue(bound.belongsTo(EditorUiState.Page.TITLE));
     }
 
     @Test public void stepCadenceBundleKeepsSelectedEmptyInterval() {

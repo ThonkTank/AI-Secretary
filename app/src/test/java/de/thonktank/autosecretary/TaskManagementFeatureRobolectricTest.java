@@ -29,6 +29,10 @@ import de.thonktank.autosecretary.domain.model.TaskStepId;
 import de.thonktank.autosecretary.domain.model.TaskStepTemplate;
 import de.thonktank.autosecretary.domain.model.TimeOfDay;
 import de.thonktank.autosecretary.domain.usecase.IdGenerator;
+import de.thonktank.autosecretary.domain.usecase.LoadTaskHistory.Count;
+import de.thonktank.autosecretary.domain.model.TaskStepDefinition;
+import de.thonktank.autosecretary.domain.model.TaskBoundKind;
+import de.thonktank.autosecretary.testing.StepTestFixtures;
 import de.thonktank.autosecretary.domain.schedule.ScheduleMoveResult;
 import de.thonktank.autosecretary.domain.schedule.ScheduleMoveRequest;
 import de.thonktank.autosecretary.domain.steps.TransferTaskSteps;
@@ -251,6 +255,10 @@ public final class TaskManagementFeatureRobolectricTest {
         String bookingId = receipt.bookings.get(0).id;
         int xpBefore = repository.rewards.xp();
         var comboBefore = repository.rewards.combo(snapshot.comboOwnerId);
+        var history = app.catalog.loadTaskHistory;
+        var nextMonday = LocalDate.of(2026, 8, 24);
+        assertEquals(new Count(1, 2), history.load(source.id, nextMonday).lastWeek.steps);
+        assertEquals(new Count(0, 1), history.load(target.id, nextMonday).lastWeek.steps);
         var sql = database.getOpenHelper().getWritableDatabase();
         sql.execSQL("CREATE TRIGGER reject_step_content BEFORE UPDATE OF id,text,note,activationKind,"
                 + "amountKind,plannedSets,plannedReps,plannedDurationSeconds,restTimerMode,restTimerSeconds "
@@ -271,6 +279,16 @@ public final class TaskManagementFeatureRobolectricTest {
         OccurrenceStep movedSnapshot = repository.steps.findOccurrenceStep(snapshot.id);
         assertEquals(targetOccurrence.id, movedSnapshot.occurrenceId);
         assertTrue(movedSnapshot.done);
+        var resolved = repository.resolvedComboObligations(snapshot.comboOwnerId,
+                TaskSlot.MORNING, sourceOccurrence.id, TODAY);
+        assertEquals(1, resolved.size());
+        assertEquals(source.id, resolved.get(0).taskId);
+        assertEquals(TODAY, resolved.get(0).scheduledOn);
+        // The obligation stays behind, so neither history counts the moved completion.
+        assertEquals(new Count(0, 2), history.load(source.id, nextMonday).lastWeek.steps);
+        assertEquals(new Count(0, 1), history.load(target.id, nextMonday).lastWeek.steps);
+        assertEquals(targetOccurrence.id,
+                repository.rewards.findRewardBooking(bookingId).effectiveOccurrenceId);
         assertTrue(repository.rewards.rewardBookings(targetOccurrence.id).stream()
                 .anyMatch(value -> snapshot.id.equals(value.occurrenceStepId)));
         assertEquals("The immutable ledger row keeps its original occurrence",
@@ -375,6 +393,71 @@ public final class TaskManagementFeatureRobolectricTest {
         definitions.delete(owner.id);
         assertEquals(null, repository.rewards.findRewardBooking(earned.id));
         if (undo) assertEquals(null, repository.rewards.findRewardBooking(reversal.id));
+    }
+
+    @Test public void localTemplateMoveReordersDoneStepsAndPreservesPartialSets() {
+        var task = app.catalog.definitions.create(new TaskDefinition("Routine", 10, TaskSlot.MORNING,
+                Recurrence.DAILY, 1, 0, TimeOfDay.MORNING.bit, TaskBoundKind.FOREVER,
+                null, null, null, null, "", List.of(
+                        StepTestFixtures.definition("first", 0, "Erster", 0, StepAmount.none(), ""),
+                        StepTestFixtures.definition("done", 1, "Fertig", 0, StepAmount.none(), ""),
+                        StepTestFixtures.definition("sets", 2, "Sätze", 0, StepAmount.setsReps(3, 12), ""),
+                        StepTestFixtures.definition("last", 3, "Letzter", 0, StepAmount.none(), ""))));
+        app.today.materializeDue.execute();
+        var sheet = occurrence(task);
+        var rows = repository.steps.occurrenceSteps(sheet.id);
+        app.today.steps.toggleStep(rows.get(1).id);
+        app.today.steps.advanceStepWithPlannedResult(rows.get(2).id);
+        assertEquals(List.of("sets", "done", "first", "last"), repository.steps.occurrenceSteps(sheet.id)
+                .stream().map(s -> s.sourceTemplateId).toList());
+        var booking = repository.rewards.rewardBookings(sheet.id).stream()
+                .filter(b -> rows.get(2).id.equals(b.occurrenceStepId)).findFirst().orElseThrow();
+
+        var move = new StepMoveRequest(TaskStepId.of("first"), task, java.util.Optional.of(TaskStepId.of("sets")));
+        assertEquals(StepTransferResult.DEFINITION_AND_TODAY_MOVED, trace.measure(() -> transfers.execute(move)));
+
+        var after = repository.steps.occurrenceSteps(sheet.id);
+        assertMatchesTemplateOrder(task, after);
+        assertEquals(List.of("done", "first", "sets", "last"), after.stream().map(s -> s.sourceTemplateId).toList());
+        assertTrue(after.get(0).done);
+        assertFalse(after.get(2).done);
+        assertEquals(List.of(12), after.get(2).repetitionProgress.repetitions());
+        assertEquals(after.get(2).id, repository.rewards.findRewardBooking(booking.id).occurrenceStepId);
+        assertTrue(trace.writesTo("reward_bookings").isEmpty());
+    }
+
+    @Test public void editAfterUnpairedMoveRenamesTargetTemplateAndOriginalExecution() {
+        var source = app.catalog.definitions.create(TaskDefinition.basic("Quelle", TaskSlot.MORNING,
+                Recurrence.DAILY, 1, 0, List.of("A", "B", "C")));
+        var target = app.catalog.definitions.create(TaskDefinition.basic("Ziel", TaskSlot.EVENING,
+                Recurrence.DAILY, 1, 0, List.of("D", "E", "F")));
+        app.today.materializeDue.execute();
+        var morning = occurrence(source);
+        var evening = occurrence(target);
+        var first = repository.stepTemplates.templates(source).get(0);
+        var step = manuallyReordered(morning).stream()
+                .filter(s -> first.id.equals(s.sourceTemplateId)).findFirst().orElseThrow();
+        var before = manuallyReordered(evening);
+        var bookingId = app.today.steps.toggleStep(step.id).bookings.get(0).id;
+        var original = app.today.editStep.load(step.id).definition();
+
+        assertEquals(StepTransferResult.DEFINITION_ONLY_FOR_FUTURE, transfers.execute(
+                new StepMoveRequest(TaskStepId.of(first.id), target, java.util.Optional.empty())));
+        assertEquals(target, repository.rewards.combo(step.comboOwnerId).taskId);
+        var booking = repository.rewards.findRewardBooking(bookingId);
+        assertEquals(morning.id, booking.originOccurrenceId);
+        assertEquals(morning.id, booking.effectiveOccurrenceId);
+
+        var renamed = new TaskStepDefinition(original.id, original.position, "Neu", original.weekdayMask,
+                original.intervalDays, original.prescription, original.note, original.activationKind);
+        assertFalse(app.today.editStep.save(step.id, original, renamed));
+        var template = repository.findTemplate(first.id);
+        var execution = repository.steps.findOccurrenceStep(step.id);
+        assertEquals(target, template.taskId);
+        assertEquals("Neu", template.text);
+        assertEquals(morning.id, execution.occurrenceId);
+        assertEquals("Neu", execution.text);
+        assertSnapshotUnchanged(evening, before);
     }
 
     @Test public void swappingStepsInsideOneTaskKeepsIdsAndReordersTheOpenSnapshot() {
@@ -657,6 +740,8 @@ public final class TaskManagementFeatureRobolectricTest {
         OccurrenceStep firstSnapshot = repository.steps.occurrenceSteps(leftOccurrence.id).get(0);
         String bookingId = app.today.steps.toggleStep(firstSnapshot.id)
                 .bookings.get(0).id;
+        var secondSnapshot = repository.steps.occurrenceSteps(rightOccurrence.id).get(0);
+        var secondBookingId = app.today.steps.toggleStep(secondSnapshot.id).bookings.get(0).id;
 
         assertEquals(StepTransferResult.STEPS_SWAPPED,
                 transfers.execute(new StepSwapRequest(
@@ -668,6 +753,12 @@ public final class TaskManagementFeatureRobolectricTest {
                 database.rewards().ledgerRewardBooking(bookingId).occurrenceId);
         assertTrue(repository.rewards.rewardBookings(rightOccurrence.id).stream()
                 .anyMatch(value -> value.id.equals(bookingId)));
+        assertEquals(right.id, repository.rewards.combo(firstSnapshot.comboOwnerId).taskId);
+        assertEquals(left.id, repository.rewards.combo(secondSnapshot.comboOwnerId).taskId);
+        assertEquals(leftOccurrence.id, repository.steps.findOccurrenceStep(secondSnapshot.id).occurrenceId);
+        var returned = repository.rewards.findRewardBooking(secondBookingId);
+        assertEquals(rightOccurrence.id, returned.originOccurrenceId);
+        assertEquals(leftOccurrence.id, returned.effectiveOccurrenceId);
     }
 
     @Test public void archivedTargetRejectsMoveWithoutChangingDefinitionsOrHistory() {
