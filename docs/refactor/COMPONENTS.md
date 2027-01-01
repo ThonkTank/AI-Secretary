@@ -2327,3 +2327,33 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. ADR-005 7 schreibt Paket und Fingerprint auch dem Gradle-Vertrag zu. app/build.gradle.kts 65, 82–91 setzt die ID wörtlich und liest nur Repository, Assets und Präfix aus dem Releasevertrag. release_tool.py 178–185 und verify.yml 399–402, 420–424 prüfen die Identität separat.
 - B. CHANGELOG.md 3–5 und signing-and-recovery.md 20–23 verweisen bereits zentral (#544). Beim Recovery-Befehl 65–84 fehlen die Sollwerte aus verify.yml 512–513. validate allein akzeptiert intern stimmige Fremdkandidaten (test_release_tool.py 198–210). Der unabhängige Handvergleich bleibt entscheidend.
 - C. signing-and-recovery.md 216–220 untersagt Passwörter als Argumente bei der Secretpflege. Im Paketjob setzt keytool das Store-Passwort als Argument ein (verify.yml 399–400). test_workflow_contract.py 475–486 prüft die Umgebungsübergabe nur für apksigner (416–417). Dieselbe Kontrolle für beide Werkzeuge verkleinert die Offenlegungsfläche.
+
+### DO14 · Kachelbeispiele
+
+- A. approved-tiles.html 95–96, 137–141, 213–214 hält eigene Beispiele und Geometrie, der Beispielwechsel hängt von externem Tweak ab. Historischer Entwurf ohne Android-Prüfung.
+- B. README im Referenzordner flow-editor 7–13, 17–22 nennt vier Starts ohne Graph-Verzierungen. Seit 7a677c7e zeichnet FlowTileBoard 211–212 Pfeile, tiles-320.png zeigt fünf Starts. Getrennte Datierung vermeidet falsche Regressionsmeldungen.
+- C. FlowTileEditorRenderTest 31–44, 58–77, 115–117 vergleicht fünf Android-Bilder exakt, mit abweichenden Wäsche- und Essensbeispielen. Die Browserfälle aus README 30–35 sind dadurch nicht belegt.
+
+### DO15 · Tages- und Widgetbilder
+
+- A. README im Referenzordner homescreen 10–19 beschreibt sechs Telefon- und vier Widgetbilder. Alle vier zeigen Morgenroutine, die Vorschau nutzt ein gemeinsames Gym-Beispiel (HomescreenPreviewActivity 126–140, DebugPreviewFixtures 45–55). Eigenständiger Designbeleg.
+- B. 47da6577 und 76beb23c erklären die Ausgangsbilder. README 3–6, 21–23 verweist auf externes HTML und künftige Vergleiche. Der heutige Prüfumfang steht bereits in golden-risks.tsv 38–49, 77–83. Ein Verweis vermeidet eine zweite Zustandsliste.
+- C. HomescreenGoldenRobolectricTest 36–104, 132–148, 222–226 vergleicht 19 Android-Goldens exakt. Beim Abendbild 05 prüft der Test Titel, Beschnitt und Farbe, keine Pixelgleichheit mit dem Entwurf.
+
+### DO16 · Kontaktblätter des Editors
+
+- A. README im Referenzordner task-editor 19–29, 62–65, 81–86 und beide Kontaktblätter halten zehn plus fünf freigegebene Ansichten fest. Seit d850d596 nur drei adaptive Goldens (TaskEditorAdaptiveGoldenScenario 10–17). Die Trennung bewahrt die Freigabe ohne doppelte Baselinepflege.
+- B. README 5–8 und Golden 08-uebersicht.png zeigen „Löschen“ direkt. Seit 56740c3f führt Fall 08 mit ID ins Aufgabenblatt (DO1). Löschen erscheint erst in Details (TaskSheet 53, 70–73).
+- C. TaskEditorGoldenCatalogTest 18–50 prüft Dateinamen. TaskEditorComposeGoldenRobolectricTest 32–40, 56–64 erlaubt 64 Kanalstufen und 25 % abweichende Pixel. Ein grüner Vergleich belegt keine Pixelgleichheit (README 64–65). Den Löschpfad prüft TaskEditorComposeInstrumentationTest 223–230.
+
+### DO17 · Blattregister und Wiederaufnahme
+
+- A. Am 3148153e führen STATUS 7, 36, 58 und COMPONENTS 34 die offene T1-Zählprobe mehrfach. V4 1446–1447 trennt bereits Zeilen und Definitionen. Ein Verweis spart erneute Einordnung.
+- B. Seit 320ac00d stehen T1/T2 separat (COMPONENTS 30–39, 76). Die regulären Einträge 78–597 ergeben 292 Blätter und 1.210 Dateien. Erst die Ausnahme in STATUS 16 erklärt 294/1.212 und vermeidet falsche Lücken.
+- C. An 3148153e ergeben sich 282 vollständige A/B/C plus beide Piloten, 68 Kettenverweise. STATUS 54 zählt den integrierten Stand 276. Das docs-Profil prüft die Pfadklasse (test_change_scope.py 16–22), keine Abdeckung. Der Abgleich erkennt fehlende Blätter, keine falschen Aussagen.
+
+### DO18 · Spätere Arbeitsphasen
+
+- A. PLANNING 7 verteilt die Entwürfe, erst 9 begrenzt die Eingaben für den dritten. Die getrennte Vorgabe erschwert den unabhängigen Auftrag. Ein gemeinsamer Einstieg vermeidet Vorwissen.
+- B. d7a467df löste die Bindung an Altpläne. TARGET 3 und PACKAGES 3 wiederholen README 7 zu Altplanung und Fremd-PRs. Verweise sparen Doppelpflege. Beide Dateien enthalten noch keine Sachentscheidungen.
+- C. IMPLEMENTATION 5 verlangt grünen PR-Head und Merge-Beleg. releasing.md 49–52 verlangt zusätzlich grünes Main-Ergebnis am Squash-Commit. Ein bloßer Commitnachweis übersieht einen roten Folgelauf. Der Releasevertrag bleibt verbindlich.
