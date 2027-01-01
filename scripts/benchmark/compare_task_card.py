@@ -10,6 +10,8 @@ import re
 import statistics
 import sys
 
+TARGET = "de.thonktank.autosecretary.benchmark"
+ITERATIONS = 5
 ORDERS = ("native-first", "compose-first")
 SCENARIOS = ("training", "routine", "stress", "list")
 RENDERERS = ("native", "compose")
@@ -41,8 +43,8 @@ def runs(record, metric, sampled=False, optional=False):
         return None
     require(isinstance(entry, dict), f"Missing metric {metric} in {record['name']}")
     values = entry.get("runs")
-    require(isinstance(values, list) and len(values) >= 5,
-            f"Fewer than five iterations for {metric} in {record['name']}")
+    require(isinstance(values, list) and len(values) == ITERATIONS,
+            f"Expected exactly five iterations for {metric} in {record['name']}")
     flattened = []
     for value in values:
         samples = value if sampled else [value]
@@ -53,6 +55,34 @@ def runs(record, metric, sampled=False, optional=False):
                 f"Negative sample for {metric}")
         flattened.append(percentile(samples, .95) if sampled else value)
     return flattened
+
+
+def check_traces(directory, order, measurements):
+    # Macrobenchmark adds _iterNNN and a timestamp to the parameterized JUnit name.
+    # Ignore punctuation that may be sanitized while copying files to the host.
+    def normalize(label):
+        return re.sub(r"[^a-zA-Z0-9]", "", label)
+
+    expected = {
+        (scenario, normalize(f"{mode}[scenario={scenario},renderer={renderer},order={order}]_iter{i:03d}"))
+        for scenario, renderer, mode in measurements for i in range(ITERATIONS)
+    }
+    missing = expected.copy()
+    prefix = CLASS.rsplit(".", 1)[1]
+    for path in directory.rglob("*.perfetto-trace"):
+        if not path.is_file() or not path.stat().st_size:
+            continue
+        # Only the measurement label goes straight to the timestamp. Extra profiling
+        # phases append -methodTracing or -memoryProfiling after the iteration number.
+        iteration = re.search(r"_iter[0-9]{3}(?=_|$)", path.stem)
+        if not iteration:
+            continue
+        label = normalize(path.stem[:iteration.end()]).partition(prefix)[2]
+        key = (path.relative_to(directory).parts[0], label)
+        require(key in missing, f"Unexpected or duplicate raw traces in {order}: {path}")
+        missing.remove(key)
+    require(not missing, f"Missing raw traces in {order}: {sorted(missing)}")
+    return len(expected)
 
 
 def read_block(directory, order, sdk):
@@ -71,9 +101,14 @@ def read_block(directory, order, sdk):
             params = record.get("params", {})
             # AndroidX extracts name=value parameters in supported runners. Retain compatibility
             # with runners that keep them only in the JUnit display name.
-            params = {**dict(re.findall(r"(scenario|renderer|order)=([a-z-]+)", name)), **params}
+            named = dict(re.findall(r"(scenario|renderer|order)=([a-z-]+)", name))
+            require(all(params.get(k, v) == v for k, v in named.items()),
+                    f"Wrong renderer order or conflicting parameters in {path}: {name}")
+            params = {**named, **params}
             key = (params.get("scenario"), params.get("renderer"), mode)
             require(params.get("order") == order, f"Wrong renderer order in {path}: {name}")
+            require(path.relative_to(directory).parts[0] == key[0],
+                    f"Wrong scenario directory for {name} in {path}")
             require(key not in records, f"Duplicate measurement {key} in {directory}")
             measurements = {}
             if mode == "coldStartup":
@@ -98,16 +133,11 @@ def read_block(directory, order, sdk):
                     if values is not None:
                         measurements[metric] = values
             require(bool(measurements), f"Unexpected measurement {name}")
-            require(len({len(x) for x in measurements.values()}) == 1,
-                    f"Different iteration counts within {name}")
             records[key] = measurements
     expected = {(s, r, m) for s in SCENARIOS for r in RENDERERS for m in MODES}
     require(set(records) == expected, f"Incomplete {order}: missing {expected - set(records)}; "
             f"unexpected {set(records) - expected}")
-    trace_count = sum(path.stat().st_size > 0 for path in directory.rglob("*.perfetto-trace"))
-    minimum_traces = sum(len(next(iter(values.values()))) for values in records.values())
-    require(trace_count >= minimum_traces,
-            f"Missing raw traces in {order}: {trace_count} for {minimum_traces} iterations")
+    trace_count = check_traces(directory, order, expected)
     return records, report_paths, contexts, trace_count
 
 
@@ -121,7 +151,7 @@ def compare(directory):
             "Missing source commit")
     require(sha256(directory / "source.tar.gz") == metadata.get("sourceArchiveSha256"),
             "Source archive does not match run metadata")
-    require(metadata.get("targetPackage") == "de.thonktank.autosecretary.benchmark",
+    require(metadata.get("targetPackage") == TARGET,
             "Wrong benchmark target package")
     require(metadata.get("compilationMode") == "Full", "Unexpected compilation mode")
     require({apk["name"] for apk in metadata.get("apks", [])} == {"target.apk", "driver.apk"},
@@ -158,8 +188,6 @@ def compare(directory):
                 all_values = {renderer: [] for renderer in RENDERERS}
                 for order in ORDERS:
                     measurements = {r: blocks[order][(scenario, r, mode)][metric] for r in RENDERERS}
-                    require(len(measurements["native"]) == len(measurements["compose"]),
-                            f"Unequal repeat counts for {scenario}/{metric}/{order}")
                     for renderer, values in measurements.items():
                         all_values[renderer].extend(values)
                     per_block.append({"order": order, **measurements,
@@ -216,14 +244,18 @@ def markdown(report):
     return "\n".join(lines) + "\n"
 
 
+def write_comparison(directory):
+    report = compare(directory)
+    (directory / "comparison.json").write_text(json.dumps(report, indent=2) + "\n")
+    (directory / "comparison.md").write_text(markdown(report))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
     args = parser.parse_args()
     try:
-        report = compare(args.directory)
-        (args.directory / "comparison.json").write_text(json.dumps(report, indent=2) + "\n")
-        (args.directory / "comparison.md").write_text(markdown(report))
+        write_comparison(args.directory)
     except (ValueError, KeyError, OSError, TypeError) as error:
         print(f"Incomplete benchmark evidence: {error}", file=sys.stderr)
         return 1

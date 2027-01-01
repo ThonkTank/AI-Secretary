@@ -9,8 +9,9 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import xml.etree.ElementTree as ET
 
-from compare_task_card import CLASS, ORDERS, SCENARIOS, compare, markdown, sha256
+from compare_task_card import CLASS, ORDERS, SCENARIOS, TARGET, require, sha256, write_comparison
 
 ROOT = Path(__file__).resolve().parents[2]
 MODULE = ROOT / "card-benchmark"
@@ -41,6 +42,32 @@ def apk_paths():
             raise RuntimeError(f"Expected one cardBenchmark APK for {module}, found {matches}")
         result[name] = matches[0]
     return result
+
+
+def verify_apks(apks):
+    """Check the packaged manifests before starting the first instrumentation pair."""
+    analyzer = shutil.which("apkanalyzer")
+    if not analyzer:
+        sdk = os.getenv("ANDROID_HOME") or os.getenv("ANDROID_SDK_ROOT")
+        if not sdk:
+            raise RuntimeError("Set ANDROID_HOME or put apkanalyzer on PATH")
+        analyzer = Path(sdk) / "cmdline-tools/latest/bin/apkanalyzer"
+
+    def manifest(name):
+        try:
+            return ET.fromstring(capture(analyzer, "manifest", "print", apks[name]))
+        except ET.ParseError as error:
+            raise ValueError(f"Invalid manifest for {name}") from error
+
+    android = "{http://schemas.android.com/apk/res/android}"
+    require(manifest("target.apk").get("package") == TARGET, "Wrong target APK package")
+    driver = manifest("driver.apk")
+    package = CLASS.rsplit(".", 1)[0]
+    require(driver.get("package") == package, "Wrong driver APK package")
+    require([entry.get(android + "targetPackage") for entry in driver.findall("instrumentation")]
+            == [package], "Expected self-instrumenting benchmark driver")
+    require(TARGET in {entry.get(android + "name") for entry in driver.findall("queries/package")},
+            "Missing target in driver APK queries")
 
 
 def save_metadata(destination, metadata):
@@ -87,7 +114,7 @@ def main():
     args = parser.parse_args()
     destination = args.output.resolve()
     metadata = {"schemaVersion": 1, "status": "running", "orders": list(ORDERS),
-                "targetPackage": "de.thonktank.autosecretary.benchmark", "compilationMode": "Full",
+                "targetPackage": TARGET, "compilationMode": "Full",
                 "emulatorExploration": args.emulator_exploration, "commands": [],
                 "startedUtc": datetime.now(timezone.utc).isoformat()}
     created = False
@@ -126,6 +153,7 @@ def main():
         save_metadata(destination, metadata)
         run_logged(build, destination / "build.log", env)
         apks = apk_paths()
+        verify_apks(apks)
         (destination / "apks").mkdir()
         metadata["apks"] = []
         for name, path in apks.items():
@@ -150,9 +178,7 @@ def main():
         metadata["status"] = "complete"
         metadata["finishedUtc"] = datetime.now(timezone.utc).isoformat()
         save_metadata(destination, metadata)
-        report = compare(destination)
-        (destination / "comparison.json").write_text(json.dumps(report, indent=2) + "\n")
-        (destination / "comparison.md").write_text(markdown(report))
+        write_comparison(destination)
         print(f"Evidence retained: {destination}")
         print("Physical-device and visual/functional review remain required for a migration decision.")
         return 0
