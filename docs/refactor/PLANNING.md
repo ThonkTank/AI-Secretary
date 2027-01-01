@@ -40,3 +40,9 @@ Die repräsentativen Vergleiche werden um verspätete Note-Rückrufe, vierarmige
 ### Update-, Widget- und Kalenderpfad
 
 A1–A8, W1–W3 und C1–C3 sind zusätzlich unabhängig geprüft. In Phase 7 werden drei Gesamtentwürfe gegeneinander gestellt: (1) schmale Update-Policy/Gateway-Außenkante bei unveränderten Verifikationspflichten, (2) kompakter Widget-Snapshot bei einem Lesedurchlauf, (3) verpflichtender Kalender-Frischevertrag mit unverändertem Diagnoseguard. Die Szenarien automatische/manuelle Prüfung, untrusted Download, Permission-Rückkehr, vier Widgetgrößen, langsame Invalidierung, DST und Providerfehler laufen über alle betroffenen Wege. Kein Entwurf darf Installer-Capability, Offlinebetrieb, Daten-/Einstellungsbestand oder Gerätepflichten entfernen.
+
+### Domain-, Flow-, Use-Case- und Repository-Gesamtentwurf
+
+Die unabhängige Prüfung der verbleibenden M/U/D-Blätter bestätigt sechs dauerhafte Grenzen, die in Phase 7 nicht versehentlich zusammengelegt werden dürfen: Draft versus persistierte Definition, Kandidat versus gefrorener Run, Vorlage versus gefrorene Ausführung, Dashboard versus sichtbare Today-Agenda, Kapazitätsvorschau versus transaktionale Aufnahme sowie lokaler Tag versus Epoch-Zeit. Gegenentwürfe dürfen nur die interne Berechnung bündeln, wenn identische typed results, IDs, Rollback, Offline-/Upgrade-Semantik und Gerätewirkung nachgewiesen bleiben.
+
+Zu vergleichen sind drei strukturelle Varianten: gemeinsamer Due-Stream für normale und Flow-Planung, gemeinsamer immutable Read-Snapshot für Dashboard/Today/Widget sowie dünnere Use-Case-Façades mit direkter parent-result-Übergabe. Die repräsentativen Szenarien umfassen stale Agent-Bestätigung, ONCE-/Intervallwechsel, Vorschau mit nachträglicher Kapazitätsänderung, Prozessneustart, doppelte Collection, einzelne Schrittverschiebung/-ausblendung und Mitternacht/DST/Zone. Keine dieser Varianten wird vor dem vollständigen Elternvergleich als Umsetzungsvorgabe behandelt.
