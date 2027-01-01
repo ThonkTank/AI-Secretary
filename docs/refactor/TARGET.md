@@ -893,3 +893,37 @@ Eine zweite frische, verlaufslose Gegenprüfung hat A1–A8, W1–W3 und C1–C3
 ### Elternentwurf
 
 A/W/C werden gemeinsam mit F3/F9–F16, X und Update-/Widget-Ketten verglichen. Kandidat ist eine schmale Update-Gateway-/Policy-Außenkante, ein kompakter Widget-Snapshot und ein verpflichtender Kalender-Frischevertrag. Verifikation, Installer-Capability, Diagnoseguard, Kalenderstatusvarianten, Offlinebetrieb und Geräte-/Installationspflichten bleiben getrennte Schutzverträge.
+
+
+## 6 · Unabhängige Phase-6-Blattbefunde M/U/D auf `52994a8`
+
+Eine dritte frische Gegenprüfung hat M2, M3, M5, M7, M11–M15, U4, U10–U13, U19–U23 sowie D1, D2, D4, D6, D7, D9–D17 vollständig gelesen. M8–M10 und U1–U3 waren bereits in dieser Arbeitsunterlage enthalten und werden nicht doppelt gezählt. Der gemeinsame Befund: Die Architekturgrenzen UI/Assistent/Widget/Worker → typisierter Use Case → Room-Transaktion → Domain-Repositories → Room sind funktional; scheinbare Kopien sind meist eingefrorene Ausführung, Vorschau/Admission, Dashboard/Today oder lokale Tageszeit/Epoch-Zeit.
+
+### Domainblätter
+
+- **M2:** Drei-Wege-Merge aus Basis, aktuellem Stand und Draft ist zentral und die erneute Persistenzprüfung nötig. Konflikte bleiben transient; kein zweiter Faktenspeicher. Szenarien: unabhängige Titeländerung bewahrt aktuellen Planfortschritt; ONCE-Wechsel mit verlorener Kadenz wird explizit konfligiert; veraltetes Speichern überschreibt nichts.
+- **M3:** `TaskCalendar` besitzt Rekurrenz, Anker, Cursor, Grenzen und Missed-Policy; `ScheduleCalculator` berechnet Termine. Room und Materialisierung sind Projektionen, keine zweite Datumsautorität. Intervallanker, Wochentage, ausgeschöpfte Grenzen und Mitternachtswiederholung müssen identisch bleiben.
+- **M5:** Schrittdefinitionen, Prescriptions und Mengen werden bewusst in eingefrorene Occurrence-/Flow-Schritte kopiert, damit Vorlagenänderungen keine Historie ändern. Konstruktor-Revalidierung ist Schutz, kein YAGNI. Resttimer entstehen erst nach erfolgreicher Transaktion.
+- **M7:** Agent-ChangeSets tragen Snapshot/Fingerprint; Bestätigung lädt nur referenzierte Aufgaben und schreibt als atomare Batch mit Receipt. Stale, doppelte, 100er-Batch- und FLOW-Ablehnung bleiben sichtbar; Receipt ist Idempotenznachweis, kein zweiter Katalog.
+- **M11–M12:** Flow-Kandidat, Startangebot, gefrorener Run und Run-Summary sind unterschiedliche Lebenszyklen. Kandidaten reservieren keine Kapazität; der Run friert Graph, Schritte, Waits, Zahlungen und Claims. Vorschau-/Admission-Trennung und Run-Rollback nicht zusammenlegen.
+- **M13–M15:** Combo-Fortschritt, Verpflichtung und Verfallsbeleg bleiben getrennt; Reward-Receipt bündelt unveränderliche Buchungen, Ledger bleibt autoritativ; Dashboard ist reichhaltiger als die sichtbare Today-Projektion. Eine gemeinsame Read-Snapshot-Schicht ist nur als späterer Gesamtentwurf mit Paritätstests vertretbar.
+
+### Use-Case-Blätter
+
+- **U4:** Agent-Katalog wird gezielt und kanonisch geladen; Vorvalidierung plus erneutes Laden beim Schreiben schützt vor stale/archived/FLOW-Zielen und Teilwrites. Nicht entfernen.
+- **U10:** Flow-Kandidatenplanung erzeugt stabile Source-Keys und prüft vorhandene Kandidaten batchweise. Gemeinsamer Due-Iterator mit normaler Planung ist ein späterer Performancekandidat, aber unterschiedliche durable facts bleiben.
+- **U11–U12:** Dashboard lädt eine reichhaltige immutable Projektion; TodayQueue/Agenda lädt selektiv sichtbare Arbeit. Reward/History/Undo und FLOW_STEP-Ausschluss machen die getrennten Projektionen sinnvoll.
+- **U13:** Item-Bewegung/Hide/Restore/Defer und Schrittbewegung schreiben verschiedene Fakten. „Später“, Ausführungsrang und Cross-Occurrence-Schutz dürfen nicht in einen generischen Move-Command verschmolzen werden.
+- **U19–U20:** Flow-Load/Save mappt temporäre Editor-Keys zu dauerhaften IDs in einer Transaktion. Preview-Capacity reserviert nichts; Start revalidiert live. FlowCapacityEdit kann nur bei identischen keyed errors und Transaktionsfolgen in SaveFlowGraph aufgehen.
+- **U21–U23:** `GraphFlowRuntime` ist einziger Besitzer der Lauf-/Reward-Änderung; WakeScheduling folgt erst nach Commit. FlowOccurrences, RunRepository, Monitor und Agenda teilen stabile Runtime-IDs, bleiben aber interne Ausführung, Monitor und sichtbare Sheets. Start, Wait, Completion, Collection, stale action und Doppelzahlung als einheitliche Szenarien prüfen.
+
+### Daten-, Repository- und Prüfverträge
+
+- **D1/D2/D4/D6/D7:** Domain bleibt Android-/Room-frei; lokale Kalenderdaten, Epoch-Timer und Zonen bleiben getrennte Zeitquellen. `ScheduleCalculator` bleibt einzige Rekurrenzlogik; Katalog-/Storage-Codes und immutabile Snapshots bleiben unabhängig prüfbar; Completion/Undo ändern den sichtbaren Projektionstand, nicht den Rekurrenzcursor.
+- **D9/D10/D11/D12:** Positionskompaktierung gilt für normale Aufgaben, nicht für graphbesessene FLOW-Schritte. Hidden, deferred, skipped und whole-task resumption sind unterschiedliche Nutzerziele. `TodayAgenda` bleibt sichtbare Arbeit ohne Dashboard-Historie; typed move results schützen no-op, invalid, closed und cross-occurrence Fälle.
+- **D13/D14/D15:** Execution-, Advancement-, Rest- und Repetition-Ergebnisse bleiben getrennt, weil sie unterschiedliche Rückmeldungen/Schreibfolgen besitzen. Fixtures sind keine Produktionsduplikate; unabhängige Reward-/Combo-Oracles schützen Rundung, Partial Harvest und signed Undo.
+- **D16/D17:** Task-Art und Graph-Topologie sowie Runtime-Identity sind getrennte Invarianten. Roots, cycles, joins, waits, resources, collection, double-click idempotence und Ausschluss interner FLOW_STEP-Karten bleiben als Verträge erhalten.
+
+### Elternschluss
+
+Keines dieser Blätter rechtfertigt eine sichere Phase-6-Löschung. Die belastbaren Kandidaten für Phase 7 sind: gemeinsamer Due-Stream für normale/Flow-Planung, gemeinsamer immutable Read-Snapshot erst nach Today/Dashboard/Widget-Paritätsnachweis und dünnere typisierte Façades, wenn Aufrufer parent-result direkt übernehmen können. Die wiederkehrenden Szenarien sind stale Agent-Bestätigung, ONCE-/Intervallwechsel, Vorschau→Kapazitätsänderung→Start, Flow-Prozessneustart, Collection doppelt auslösen, einzelne Schritte verschieben/verbergen sowie Mitternacht/DST/Zone.
