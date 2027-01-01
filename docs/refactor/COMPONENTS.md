@@ -2177,3 +2177,27 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. verification_gate.py 31–38 rekonstruiert für die Konsistenzprüfung aus ChangeScope.github_output() ein Wörterbuch und verwirft die Gründe. test_verification_gate.py 17–21 wiederholt den Umweg. Gemeinsame Feldwerte vor der Textausgabe (change_scope.py 65–76) sparen Zerlegung, eine unabhängige Ausgabeprobe bleibt nötig.
 - B. 9009b27a erklärt frühere Produzentenversuche desselben Laufs (verification_gate.py 57–81, releasing.md 157–180). Quellenwahl liegt vor dem Gate bei current_upgrade_smoke.py 85–95, 120–132 und verify.yml 371–380, 478–481.
 - C. test_verification_gate.py 35–46, 146–167, 199–217 schützt IDs und Sammelergebnis. validate akzeptiert bei grünem Aggregat auch nur baseline-production oder fehlendes upgrade_sources. Das zeigt die Gate-Grenze. test_current_upgrade_smoke.py 162–182 prüft die Auswahl, test_workflow_contract.py 290–292 nur den Matrixausdruck. Ein Wegfall einer Quelle bei Übergabe ans Workflow-Output bliebe dort unerkannt.
+
+### CI6 · Prüfprofile
+
+- A. check-changes.sh 21–32 druckt die Scope-Ausgabe und liest das Profil in beiden Zweigen gleich aus (change_scope.py 65–76). Ein gemeinsamer Auswertungsschritt erhält die Begründungen und spart doppelte Pflege.
+- B. d850d596 ersetzte fünf Einstiege. teststrategie.md 99–106 und verify.yml 115–116, 135–139, 196 erklären den geteilten Volllauf. --build-only verhindert doppelte Hostprüfungen.
+- C. test_quality_runners.py 31–37, 59–75, 84–104 prüft Gradle-Aufrufe, Identitätsaufruf und Budgets. Die Python-Aufzeichnung wird nur für --build-only ausgewertet. Das Weglassen einer der beiden Testsuiten (check-changes.sh 36–38) bestünde den Profiltest, selbst bei docs.
+
+### CI7 · Modell und APK
+
+- A. prepare_model.py 20–29, 36–42 liest beim Download die vollständige temporäre Datei zur Hashprüfung erneut. Ein beim Schreiben mitgeführter Hash spart einen Lesedurchgang über 639.029.504 Bytes (model.properties 2), prüft allerdings nur die eingelesenen Bytes. Cache- und APK-Inhaltsprüfung sowie atomarer Austausch schützen andere Übergänge.
+- B. Seit 4ec6924d lesen Bereitstellung und APK-Prüfung denselben Deskriptor (model_contract.py 6–43, app/build.gradle.kts 29–36, 79–81). assistant.md 24–44 trennt gemeinsamen Buildcache und privaten Offlinebestand. Keine weitere Modellkonfiguration nötig.
+- C. test_assistant_model.py 49–130 schützt Offlinebezug, Austausch, Fehlerrücknahme, Paketinhalt und fehlende ABI. test_quality_runners.py 84–93 simuliert die Ablehnung. Ein Wegfall der drei Grenzprüfungen in check-assistant-apk.py 33–37 bliebe in beiden Tests grün. Kleine ZIPs mit verkleinerter MiB-Konstante können Gleichheit und Überschreitung je Grenze isolieren.
+
+### CI8 · Bildbericht und Übernahme
+
+- A. golden_review.py 196–197, 320–325, 480–485 liest denselben Vergleichsdatensatz je Schritt getrennt zum Parsen und Hashen. Ein Bytebestand je Schritt spart den zweiten Lesezugriff und bindet Prüfsumme und Inhalt an dieselbe Dateifassung. Die erneute Prüfung bei Übernahme bleibt nötig.
+- B. 54de4527 bindet die Einzelfreigabe an den Lauf (teststrategie.md 201–222, 239–255). golden-review.gradle.kts 23 verspricht unverändertes Testergebnis. Der Bericht kann bei widersprüchlichen Nachweisen den Build trotz grünem Testtask stoppen (10–11, golden_review.py 548–551, test_golden_review_gradle.py 202–206).
+- C. test_golden_risk_register.py 13–41 gleicht Dateien und Register ab. golden_review.py 313–352 prüft nur vorliegende Vergleiche gegen ausgeführte JUnit-Klassen. Fehlt im vollständigen Hostlauf einer von 80 PNG-Vergleichen, können die übrigen 79 grünen Fälle passed ergeben. Eine Vollständigkeitsprüfung nur im Gesamtlauf erhält gezielte Teilprüfungen und no-goldens (test_golden_review.py 285–295).
+
+### CI9 · Instrumentierungsidentität
+
+- A. check-changes.sh 49 und run-diagnostic-lifecycle.py 221–234 prüfen dasselbe APK-Paar nach dem Build und vor privilegierter Einrichtung. Die zweite Prüfung schützt auch den direkten Diagnoseaufruf. Kein sicherer Wegfall belegt.
+- B. 3c0a873e erklärt die getrennten Diagnosezugänge. app/build.gradle.kts 71–78, 132–135, 182–184 wählt AndroidManifest.xml 2–21 oder AndroidManifest-upgrade.xml 2–11 unter src/androidTest. releasing.md 104–106, 118–119 trennt Diagnose und Upgrade. Der signierte Helfer enthält keinen Fixture- oder Wiederanlauf-Runner.
+- C. instrumentation_manifest.py 32–44 liest android:name auch aus eingerückten Kindelementen. Ein gültiger Runner mit benannter meta-data würde als doppeltes Attribut scheitern. test_instrumentation_manifest.py 6–10, 14–46 erzeugt nur flache Einträge. Ein verschachtelter Testfall trennt direkte Attribute von Kindattributen ohne Geräteausführung.
