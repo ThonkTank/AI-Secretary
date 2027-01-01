@@ -975,3 +975,48 @@ Aus AA12–AA17 folgt kein sicherer Wegfall eines gesamten Runners oder Schutzte
 | AA15 | Trace und Awaiter sollen parallele Übergänge in echter Reihenfolge zeigen. | Emitter: Nummerierung vor Einfügen → Nummerierung und Einfügen atomar, Listener außerhalb des Schlosses. | Zwei parallele Emitter, Timeout und normale serielle Folge; keine Änderung am Listener-Rückweg. | Statisch; strukturelle Vereinfachung mit Mehrthreadprobe offen. |
 | AA16 | Ein nativer Scroll-Klick soll begrenzt genau einmal auslösen oder diagnostisch scheitern. | Suche: viele eigene Wartebudgets → eine Deadline für Suche, Stale-Neusuche und Bounds; danach genau ein Tap. | Fehlender Selektor, Stale-Node, große Schrift, Insets; Abbruch ohne Tap und keine Wiederholung. | Statisch; struktureller Kandidat, API-37-Geräteprobe offen. |
 | AA17 | Architektur-Gate soll indirekten Room-Zugriff zuverlässig abweisen. | Quelltest: `container.database` wird erkannt, `Application.from(...).container().database` nicht → Negativfall bzw. Symbolklassifikation. | Direkter und indirekter Zugriff, Debug/Release und Containerverdrahtung getrennt prüfen; keine Produktionswirkung. | Statisch; Prüfkorrektur, In-memory-Gegenprobe offen. |
+
+## 6 · Elternvergleich P-Q, P-V und P-Z auf `25b1e408`
+
+Diese Elternprüfung baut ausschließlich auf den konkreten Blatt- und Kettenbefunden auf und übernimmt die ausdrücklich zugeordnete Nutzervorgabe aus [Issue #504](https://github.com/ThonkTank/AI-Secretary/issues/504): Bei täglich fälligen Schritten A–D darf das Verschieben nur von A weder B–D am aktuellen Tag noch deren erneute Fälligkeit am Folgetag unterdrücken. Die Untersuchung ist statisch; sie ist keine Produktfreigabe und ersetzt keine Room-, Robolectric-, Geräte-, Offline- oder Upgradeprobe.
+
+### P-Q · Tageszustand und Aktionen
+
+**Konflikt.** `MoveTodayItem.tomorrow(A)` markiert A, während `TodayPlacementDao.preservedOccurrenceIds()`, `OccurrenceRollover` und `OccurrencePlanner.retainedStepOrders()` die gesamte Ausführung als erhalten behandeln können. Damit können B–D sowohl aus der heutigen sichtbaren Karte als auch aus der Folgetagsmaterialisierung fallen. Gleichzeitig darf `TaskResumption.SKIPPED_STEP` nicht mit „morgen“ gleichgesetzt werden: der Schreibschutz, die Tagesende-Transaktion und die Rücknahme bleiben fachlich getrennt.
+
+| Entwurf | Zuständigkeit | Vorteil | Risiko/Abgrenzung |
+| --- | --- | --- | --- |
+| A · zentraler Due-Stream | `CurrentDayPreparation`/`MaterializeDueOccurrences` liefern einen unveränderlichen Due-Stand für Heute, Alle, Widget und Tagesende. | Eine Fälligkeitsentscheidung, weniger doppelte Berechnung. | Großer Eingriff in Buchung, Verfall, Timer und Offlinepfade; neue gemeinsame Grenze wäre schwerer als der belegte Fehler. |
+| B · enger Fälligkeitsfix plus Read-Snapshot | `OccurrencePlanner` unterscheidet fachlich offene Leistung, aufgeschobene A und neu fällige B–D; ein nicht persistierter `TodayReadSnapshot` versorgt Queue, Dialogtext und Aktionsziele. Schreibwege bleiben getrennt. | Behebt den konkreten Nutzerfehler mit kleinerer Wirkung auf Schutz- und Persistenzgrenzen; falscher Dialogtext wird nach Laden korrigierbar. | Obligation-/Leistungsidentität muss in einer Room-Gegenprobe belegt werden; Snapshot darf keine neue Wahrheitsquelle werden. |
+
+**Auswahl als Planungsentscheidung:** B. Zuerst derselbe Room-Fall A–D (A morgen, B–D erledigt), mit Tageswechsel, Neuladen und Prozessneustart: am Folgetag A–D genau einmal ausführbar, A mit erhaltenem Fortschritt, B–D ohne Doppelvergütung. Erst danach die kleinstmögliche Änderung in `OccurrenceRollover`/`OccurrencePlanner`; den Read-Snapshot nur für Anzeige, Dialogtext und Ziele. `TodayRequestSavedStateAdapter`, `OccurrenceCompletionService`, `RoomTransactionRunner` und `TimerManager` bleiben getrennte Schutz-/Rückweggrenzen.
+
+### P-V · Verwaltung und gemeinsame Listen
+
+**Konflikt.** Heute/Alle, Verwaltung, Flow Runs und Widget zeigen teilweise dieselben Aufgaben, besitzen aber absichtlich unterschiedliche Lebensdauern und Schutzverträge. `TaskListCatalog`/`TaskListProjection` werden mehrfach projiziert; `TaskManagementViewModel` erzeugt beim Reset in SORT Zwischenstände. Ein globaler Oberflächenzustand würde SavedState, Widget-Serialisierung, Flow-Wiederanlauf und Offlinegrenzen vermischen.
+
+| Entwurf | Zuständigkeit | Vorteil | Risiko/Abgrenzung |
+| --- | --- | --- | --- |
+| A · gemeinsamer unveränderlicher Read-Snapshot | Ein `TaskListCatalog`-/`TaskListProjection`-Snapshot trägt Generation, stabile Ausführungs-/Vorlagen-IDs und Filterbasis. Jede Oberfläche leitet ihr eigenes Modell ab; ein typisierter Command vereinheitlicht nur die Absicht. | Weniger doppelte Sortier-/Filterberechnung und Kopien, gleiche Zielidentitäten über Bedienwege. | Generation/Staleness müssen explizit geprüft werden; Widget-, Flow- und Today-Modelle bleiben eigene Verträge. |
+| B · zentraler Surface-Coordinator | Ein Besitzer dispatcht Zustand und Aktionen für Heute, Alle, Verwaltung, Flow und Widget. | Syntaktisch maximale Vereinheitlichung. | Vermischt Activity-, Widget- und Prozesslebensdauer und gefährdet Timer-, Kalender-, Room- und Offlineverträge. |
+
+**Auswahl als Planungsentscheidung:** A. Vor einer Umsetzung sind die gleichen Zielidentitäten und genau eine Room-Wirkung über Heute, Alle, Verwaltung, Flow Runs und Widget nachzuweisen. Den Reset je Scope als einen Endzustand veröffentlichen, ohne die absichtlich unterschiedlichen Rücksetzungsreichweiten zu vereinheitlichen: Heute/Alle behalten den lokalen Wochentag, SORT behält ihn nicht. `TodayUiModel`, `WidgetUiModel`, `FlowRunsScreenState` und ihre Wiederanlauf-/Persistenzgrenzen werden nicht zusammengelegt.
+
+### P-Z · Timer
+
+**Konflikt.** Dauer und Satzpause sind getrennte persistierte Sitzungen und müssen es bleiben, werden aber in Native und Compose je Zeile mehrfach gesucht. `forStep()` und `restBlocks()` haben unterschiedliche fachliche Bedeutungen; eine laufende REST kann die Eingabe sperren, während eine Dauer sichtbar ist. Beim Post-Commit-Ersatz kann zwischen Entfernen und Übernahme ein falscher leerer UI-Zwischenstand erscheinen.
+
+| Entwurf | Zuständigkeit | Vorteil | Risiko/Abgrenzung |
+| --- | --- | --- | --- |
+| A · gemeinsamer unveränderlicher Schritt-Snapshot | `TimerManager` berechnet pro Schritt einmal sichtbaren Timer, aktive REST, Sperre, Recovery-Status und Bedien-IDs; Native und Compose lesen denselben Snapshot. Room, `RoomSetRest`, Alarm, Boot-Recovery und Post-Commit bleiben Besitzer ihrer Grenzen. | Entfernt doppelte UI-Suche und kann den Ersatz atomar veröffentlichen, ohne fachliche Timerarten zu verschmelzen. | Auswahlregeln für Dauer, REST, Skip und Reset müssen explizit bleiben; ein einzelnes `timer`-Feld wäre falsch. |
+| B · globaler TimerCoordinator | Koordinator übernimmt Start, Pause, Reset, Alarm, Boot-Recovery, Adoption und Veröffentlichung. | Eine Ereignisreihenfolge und weniger Queue-Zustände. | Größerer Eingriff, neue Vermittlungsschicht, Risiko verzögerter Stornos und Rückwirkung auf die Room-Transaktion. |
+
+**Auswahl als Planungsentscheidung:** A mit atomarer Post-Commit-Veröffentlichung. Vor Umsetzung müssen beide Renderer bei paralleler Dauer/REST, beiden `notificationId`-Reihenfolgen, `RUNNING`/`PAUSED`/`FINISHED`/`recoveryPending`, unbekanntem Boot, Alarmfehler und Berechtigungswechsel denselben sichtbaren Zustand und dieselben Bedienziele liefern. Skip bleibt an die REST-ID, Reset an die sichtbare Dauer-ID gebunden. Gerätewirkung bleibt nachgelagert und darf Room weder zurückrollen noch die Offline-/Upgradepflichten verändern.
+
+### Verknüpfte Gegenproben und Status
+
+| Eltern-ID | Gleiche Ausgangslage / Bedienwege | Pflichtnachweis vor Umsetzung | Status |
+| --- | --- | --- | --- |
+| P-Q | A–D täglich; A morgen; B–D erledigt; Heute, Alle, Tagesende, Neuladen, Neustart | A–D am Folgetag genau einmal; keine Doppelbuchung; Dialogtext nach verspätetem Laden korrekt | Entwurf B gewählt; Room-Probe offen |
+| P-V | gleiche Aufgabe mit sichtbarem/archiviertem Platz, Rückstand, laufendem Flow; Heute, Alle, Verwaltung, Flow Runs, Widget | stabile Ziel-ID, genau eine Wirkung, korrekte Rücknahme, kein stale Widget-Doppelschreiben; Reset nur ein Endstand | Entwurf A gewählt; End-to-End-Probe offen |
+| P-Z | Dauer + REST an einem Schritt; beide Renderer, Boot/Alarm/Resume | kein falsches Freigabefenster, atomarer Ersatz, gleiche IDs und Sperre | Entwurf A gewählt; kombinierte Renderer-/Geräteprobe offen |

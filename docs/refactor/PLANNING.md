@@ -59,7 +59,7 @@ Für spätere Elternvergleiche ist S6b an K-S1/K-S2/K-Z3, S1/S4/S5/S6/S11 sowie 
 
 ### Maßgeblicher Phase-6-Referenzstand
 
-Der maßgebliche Vergleichsstand für die weitere Phase-6-Arbeit ist der aktuelle Remote-`main` `29074762` (PR #751, 2027-01-01). Ältere Hashes in den Befundüberschriften sind historische Lesestände; vor einer strukturellen Auswahl sind betroffene Produktpfade gegen `29074762` zu revalidieren. Der Vorher-Nachher-Vergleich muss je Szenario genau diesen Bestand als Vorher festhalten.
+Der maßgebliche Vergleichsstand für die weitere Phase-6-Arbeit ist der aktuelle Remote-`main` `25b1e408f250bd242ad0b3c0adbe1106fccec197` (PR #755, 2027-01-01). Ältere Hashes in den Befundüberschriften sind historische Lesestände; vor einer strukturellen Auswahl sind betroffene Produktpfade gegen `25b1e408f250bd242ad0b3c0adbe1106fccec197` zu revalidieren. Der Vorher-Nachher-Vergleich muss je Szenario genau diesen Bestand als Vorher festhalten.
 
 ### Verbindliche Vergleichszeile
 
@@ -75,3 +75,9 @@ GitHub-Issues und PRs liefern nur ausdrücklich übernommene Nutzervorgaben oder
 | [#519](https://github.com/ThonkTank/AI-Secretary/issues/519) | ausdrücklich übernommene Paarungsentscheidung als Folge von #504 | ja, nur innerhalb des V2-Refactors |
 | [#533](https://github.com/ThonkTank/AI-Secretary/issues/533) | Gegenprobe/Abgrenzung fehlender Vorlagen | nein, nicht als eigenes Backlog |
 | [#491](https://github.com/ThonkTank/AI-Secretary/pull/491), [#502](https://github.com/ThonkTank/AI-Secretary/pull/502), [#545](https://github.com/ThonkTank/AI-Secretary/pull/545), [#663](https://github.com/ThonkTank/AI-Secretary/pull/663), [#667](https://github.com/ThonkTank/AI-Secretary/pull/667) | fremde offene Entwürfe bzw. Prüfkontext; nur als Quelle/Gegenprobe, unverändert lassen | nein |
+
+### Elternvergleich P-Q/P-V/P-Z am integrierten Stand `25b1e408`
+
+Die frischen Gegenprüfungen bestätigen drei unterschiedliche Strukturentscheidungen. P-Q wählt den engen Fälligkeitsfix mit nicht persistiertem Read-Snapshot, weil der konkrete Einzelaufschub-Fehler sonst in einen neuen zentralen Due-/Buchungsbesitzer ausgreifen würde. P-V wählt einen gemeinsamen unveränderlichen Lesestand mit getrennten Verbrauchern und typisiertem, generationsgebundenem Befehl; Widget, Flow und Today behalten ihre eigenen Lebensdauer-, Offline- und Wiederanlaufverträge. P-Z wählt einen gemeinsamen Schritt-Read-Snapshot und atomare Post-Commit-Veröffentlichung, ohne Dauer- und REST-Sitzungen oder ihre Schutzregeln zusammenzulegen.
+
+Die Entscheidungen gelten erst nach den in [TARGET](TARGET.md#6--elternvergleich-p-q-p-v-und-p-z-auf-25b1e408) verknüpften Gegenproben als umsetzbar. Insbesondere bleibt der Nutzerfehler aus #504 eine Verhaltenskorrektur, keine bloße Codevereinfachung: A auf morgen darf B–D heute und am Folgetag nicht unterdrücken. Die vier appweiten Vergleichsszenarien, Fehler-, Rücknahme-, Neustart-, Offline-, Upgrade- und Geräteprüfungen werden in Phase 9/10 je Bedienweg wiederholt. Keine dieser Elternprüfungen berechtigt bereits zu Produktcode oder zur Erstellung eines Umsetzungspakets.

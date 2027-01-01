@@ -1,6 +1,6 @@
 # V2 · Arbeitsstand
 
-Basis 29074762 (Remote-`main`, PR #751). Arbeitsbranch `refactor/v2-06-aa12-aa17`; bisherige Phase-6-Arbeit abgeglichen. [Wiederaufnahme](README.md) und [Planung](PLANNING.md). Phasen 0–5 unten sind historische Evidenz. Altplanung ab 6 aufgehoben.
+Basis `25b1e408f250bd242ad0b3c0adbe1106fccec197` (Remote-`main`, PR #755). Arbeitsbranch `refactor/v2-06-parent-pq-pv-pz`; bisherige Phase-6-Arbeit abgeglichen. [Wiederaufnahme](README.md) und [Planung](PLANNING.md). Phasen 0–5 unten sind historische Evidenz. Altplanung ab 6 aufgehoben.
 
 | ID | Entscheidung und Umsetzung | Nachweis am Stand | Status und nächster Schritt |
 | --- | --- | --- | --- |
@@ -28,8 +28,9 @@ Basis 29074762 (Remote-`main`, PR #751). Arbeitsbranch `refactor/v2-06-aa12-aa17
 | 6 M2, M3, M5, M7, M11–M15, U4, U10–U13, U19–U23, D1, D2, D4, D6, D7, D9–D17 | [Unabhängige M/U/D-Blattbefunde](TARGET.md#6--unabhängige-phase-6-blattbefunde-mud-auf-52994a8) | Frische Gegenprüfung der Domain-, Flow-, Use-Case-, Repository- und Testverträge; 31 neue Blätter statisch gelesen. M8–M10/U1–U3 waren bereits dokumentiert und nicht doppelt gezählt. | Keine sichere Phase-6-Löschung belegt. Kandidaten für Phase 7: Due-Stream, immutable Read-Snapshot nach Parität und dünnere Façades; Elternvergleich und echte Proben offen. |
 | 6 Eltern C | [Elternvergleich C1–C3 → K-C → P-C](TARGET.md#elternvergleich-c1c3--k-c--p-c) | C1–C3, K-C und P-C von Blatt über Kette bis Abnehmer vollständig gelesen; drei Entwürfe unabhängig angegriffen, Nutzerwege und Prüfstellen verknüpft. Nur statische Evidenz. | Variante 2 als Phase-7-Kandidat ausgewählt: unveränderlicher Read-Snapshot bei getrennten Verbrauchergrenzen. Umsetzung, Laufzeit-, Geräte-, Offline-, Upgrade- und Diagnosebelege offen. |
 | 6 AA12–AA17 | [Diagnose, Recovery, Upgrade und Geräteprüfungen](TARGET.md#6--unabhängige-phase-6-blattbefunde-aa12aa17-auf-29074762) | Sechs Dateien-/Aufrufergruppen vollständig statisch gelesen; Diagnose-Gate, Workerbeleg, Upgradeinhalt, Trace-Reihenfolge, Klickbudget und Architekturgrenze verfolgt. Keine Laufzeit-, Geräte-, Offline- oder Upgradeausführung. | Befunde dokumentiert. Kandidat: gemeinsamer Diagnoseparser/Gate, begrenzter Recovery-Nachweis, atomare Trace-Sequenz, gemeinsamer Klickresolver und präzisere Grenzprüfung. Unabhängige Elternprüfung und echte Proben offen. |
-| 6 Rest | 195 von 295 Blattentwürfen. Weiter mit den übrigen offenen Blättern. | [Historische Zuordnung](COMPONENTS.md) | 100 Blätter offen. S6b und AA12–AA17 sind abgeschlossen; Ketten- und Elternvergleiche bleiben offen. |
-| 6 Eltern | Noch 62 Ketten, 24 Gruppen und 9 Bereiche | [Historische Zuordnung](COMPONENTS.md) | Erst nach vollständigen Kindbefunden strukturelle Alternativen vergleichen. |
+| 6 Eltern P-Q, P-V, P-Z | [Elternvergleich P-Q/P-V/P-Z](TARGET.md#6--elternvergleich-p-q-p-v-und-p-z-auf-25b1e408) | Drei frische unabhängige Gegenprüfungen am integrierten Stand `25b1e408`; konkrete Nutzerwege, konkurrierende Entwürfe und Schutzgrenzen dokumentiert. Keine Laufzeit-, Room-, Geräte-, Offline- oder Upgradeausführung. | P-Q: enger Fälligkeitsfix plus Read-Snapshot; P-V: gemeinsamer Read-Snapshot mit getrennten Verbrauchern; P-Z: gemeinsamer Timer-Read-Snapshot mit atomarer Post-Commit-Veröffentlichung. Pflichtproben vor Phase 7/Umsetzung offen. |
+| 6 Rest | 195 von 295 Blattentwürfen. Weiter mit den übrigen offenen Blättern. | [Historische Zuordnung](COMPONENTS.md) | 100 Blätter offen. S6b und AA12–AA17 sind abgeschlossen; drei Elternvergleiche ergänzt, übrige Ketten/Gruppen/Bereiche offen. |
+| 6 Eltern | 3 von 24 Elternprüfungen abgeschlossen; 62 Ketten, 21 Gruppen und 9 Bereiche bleiben zu vergleichen. | [Historische Zuordnung](COMPONENTS.md) | P-Q, P-V und P-Z sind nur Planungsentscheidungen. Weitere Kindbefunde und unabhängige Elternangriffe vor Phase 7 fortführen. |
 | 7–12 | Noch offen | [Umbauten](PACKAGES.md) | Keine Produktfreigabe. |
 
 ## Evidenz der Phasen 0–5
