@@ -11,7 +11,8 @@ Basis c3438959e659647c208fe7643bc40a7109910bb1. Vor Einstieg [Ablauf](README.md)
 | 2 | DONE | [Blätter und Ketten](COMPONENTS.md) · 2a #672 b8febbca, 2b #673 ebff7f4b, 2c/2d #674 005038eb, 2e/2f #675 3a1df3e3 integriert. 2g #676 auf 9cb64bee integriert und geprüft. |
 | 3 | DONE | [A/B/C](COMPONENTS.md#3--blattprüfungen) · 3af #708 auf 0c77a162 integriert und kontrolliert. |
 | 4 | DONE | [Ursachen](TARGET.md) · #709 auf 49bf1e1c integriert und kontrolliert. |
-| 5 | ACTIVE | refactor/auto-contract · Lauf 5-0101T0428 · 2027-01-01 04:30:01 UTC · Basis 49bf1e1c2915c5aa126750c8ac220bf108367b26 · [Verhaltensvertrag](TARGET.md) mit Abdeckungsprüfung. |
+| 5 | REVIEW | [Verhaltensvertrag](TARGET.md#5--verhaltensvertrag) · #710 refactor/auto-contract · Basis 49bf1e1c2915c5aa126750c8ac220bf108367b26 · nach geprüftem Squash DONE. |
+| 6 | OPEN | Drei unabhängige Entwürfe nach [Planung](PLANNING.md), Ergebnisse erst gemeinsam offenlegen. |
 
 ## Kontrolle zu Phase 2
 
@@ -176,11 +177,11 @@ Basis 49bf1e1c, 5a–c am inhaltsgleichen PR-Stand df00b07f. Statische Zuordnung
 | Abschnitt und Zusage | Einstieg und Testanker | Ketten |
 | --- | --- | --- |
 | 5a Start und ruhiger Tagesblick | MainActivity, FooterNavigationView · PresentationStateRobolectricTest, DesignSystemTest, AccessibilityLayoutMatrixRobolectricTest, HomescreenGoldenRobolectricTest, WoodGrainGoldenRobolectricTest | K-F1–3, K-X1–3, K-AA1 |
-| Heute, Alle, Filter und manuelle Ordnung | TaskListControls · TaskListProjectionTest, TaskManagementUiStateTest, TaskManagementComposeInstrumentationTest, TaskManagementFeatureRobolectricTest, TaskListViewportTest | K-Y1, K-V1–3, K-D1, K-R3 |
-| Aufgabenblatt, Vorschau, Konflikte | TaskEditorNavigator · TaskEditorSheetTest, TaskEditorComposeInstrumentationTest, TaskEditorSessionStoreTest, TaskEditorSaveBoundaryRobolectricTest | K-E1–3, K-U1, K-R1 |
-| Schrittänderung und Transfer | AddTodayStep, RemoveTodayStep · StepQuickEditRobolectricTest, TransferTaskStepsTest | K-E4, K-Q3, K-V3, K-R5 |
+| Heute, Alle, Filter und manuelle Ordnung | TaskListControls · TaskListProjectionTest, TaskManagementUiStateTest, TaskManagementComposeInstrumentationTest, TaskManagementFeatureRobolectricTest, TaskListViewportTest, MoveScheduleEntryTest, TodayQueueTest | K-Y1, K-V1–3, K-D1, K-R3 |
+| Aufgabenblatt, Vorschau, Konflikte | TaskEditorNavigator · TaskEditorSheetTest, TaskEditorComposeInstrumentationTest, TaskEditorSessionStoreTest, TaskEditorSaveBoundaryRobolectricTest, TaskEditorWriteOwnershipTest | K-E1–3, K-U1, K-R1 |
+| Schrittänderung und Transfer | AddTodayStep, RemoveTodayStep · StepQuickEditRobolectricTest, TransferTaskStepsTest, AddTodayStepRobolectricTest, StepQuickEditInstrumentationTest, PersistedStepNotesTest | K-E4, K-Q3, K-V3, K-R5 |
 | Wiederholung, Übertrag, Rückblick | CurrentDayPreparation, LoadTaskHistory · ScheduleCalculatorTest, DuePlanningTest, UseCaseRobolectricTest, TaskEditorFeatureRobolectricTest | K-F1, K-U1–2, K-R1–2, K-E1 |
-| 5b Fokus, Menge, Gesten und Ordnung | TodayOverviewView, FocusStepRowView · TodayInteractionInstrumentationTest, TodayFocusProjectorTest, TodayReducerTest, TodayStepOrderRoomTest, TodayStepExecutionTest, TodayPlacementRoomTest | K-Y2–3, K-D1, K-Q1–3, K-L1–3 |
+| 5b Fokus, Menge, Gesten und Ordnung | TodayOverviewView, FocusStepRowView · TodayInteractionInstrumentationTest, TodayFocusProjectorTest, TodayReducerTest, TodayStepOrderRoomTest, TodayStepExecutionTest, TodayPlacementRoomTest, DashboardCharacterizationTest, FocusStepGrainVisibilityRobolectricTest | K-Y2–3, K-D1, K-Q1–3, K-L1–3 |
 | Ernte, Kombo, Storno und Tageswechsel | StepExecutionService, OccurrenceCompletionService, ApplyComboDecay · CompletionRoomTest, XpComboRobolectricTest, ScheduleAwareComboDecayTest, ComboDecayRoomTest, TodayActionIntegrationRobolectricTest | K-U2–3, K-D2, K-R2/4/6, K-F1, K-X2 |
 | Timer und Neustart | TimerManager, TimerAlarmReceiver, TimerBootReceiver · TimerSessionTest, TaskWritePathTest, TodayActionIntegrationRobolectricTest | K-Z1–3, K-S2 |
 | Widget | TaskWidgetProvider, TaskActionHandler · WidgetPresenterTest, WidgetDashboardMapperTest, WidgetRemoteViewsFactoryTest, TaskActionHandlerTest | K-W, K-Q4, K-F2 |
@@ -194,6 +195,8 @@ Basis 49bf1e1c, 5a–c am inhaltsgleichen PR-Stand df00b07f. Statische Zuordnung
 | Bestehende Installation und Diagnose | Öffnen, Migration, Folgetag · CurrentUpgradeSmokeRoomTest, UpgradePersistenceProbe, test_current_upgrade_smoke.py, test_upgrade_runner.py, DiagnosticProbeInstrumentation, NormalDiagnosticRecoveryInstrumentation, test_diagnostic_lifecycle.py | K-S1–4, K-AA1–3, K-DO3, K-Z3 |
 | Betrieb und Nachweise | Build, Freigabe und Kartenvergleich · test_change_scope.py, test_instrumentation_runner.py, test_verification_gate.py, test_workflow_contract.py, test_release_tool.py, test_verify_apk.py, test_assistant_model.py, TaskCardComparisonInstrumentationTest, test_compare_task_card.py | K-CI1–2, K-N, K-DO2–3, K-X3, K-B, K-L1 |
 
+Vier getrennte Analysen. Unabhängige Kontrollen an dc47c080, 58512664 und e524faa7 mit Korrekturen insbesondere zu Rückstau, Abrechnung, Pausensperre, Chat-Wiederanlauf, Laufaktionen und Upgrade. Gesamtabgleich an 9e16924c ergab 18 Zeilen mit allen 68 Ketten und 89 unterschiedlichen vorhandenen Testdateien vor Ergänzung weiterer Anker. Nachprüfung an b2896805 und Abschlusskontrolle an 6e5a3330 bestätigen auch Notizreichweite bei mehreren Laufangeboten, Transfer auf Einzelziel, schrittlosen Abschluss und Freigabe. Die signierte Modellprobe allein erzwingt keine Netztrennung.
+
 ## Fortsetzung
 
-[Wiederaufnahme](README.md) und [Planung](PLANNING.md) lesen. Phase 5 auf refactor/auto-contract fortsetzen. [Zielbild](TARGET.md) als Arbeitsunterlage verwenden. Keine Produktänderungen. Bei geänderten Eingaben betroffene Prüfungen erneuern.
+[Wiederaufnahme](README.md) und [Planung](PLANNING.md) lesen. Nach bestätigter Integration von #710 Phase 6 auf refactor/auto-designs beginnen. Für alle dieselben vier Szenarien aus der Ausgangsmessung in rein fachlicher Form verwenden (Titelgestaltung, gespeicherter Aufgabentitel, Vorrangsortierung, Filter). Dem Greenfield-Agenten ausschließlich Abschnitt 5 aus TARGET mit diesen Szenarien ohne Quellverweise geben. [Zielbild](TARGET.md) als Arbeitsunterlage verwenden. Keine Produktänderungen. Bei geänderten Eingaben betroffene Prüfungen erneuern.
