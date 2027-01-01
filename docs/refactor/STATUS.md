@@ -1,6 +1,6 @@
 # V2 · Arbeitsstand
 
-Basis 483edc3fd98f30a852c439df8e62df9c338bd06c. #746 auf main verifiziert. [Wiederaufnahme](README.md) und [Planung](PLANNING.md). Phasen 0–5 unten sind historische Evidenz. Altplanung ab 6 aufgehoben. Vor PR-Arbeit aktuellen main und eigene V2-Branches abgleichen.
+Basis 7113f3fdd81866dac5e78edef205a6748ab6d734. #747 integriert, Baum ab8aa6f7. [Wiederaufnahme](README.md) und [Planung](PLANNING.md). Phasen 0–5 unten sind historische Evidenz. Altplanung ab 6 aufgehoben. Vor PR-Arbeit aktuellen main und eigene V2-Branches abgleichen.
 
 | ID | Entscheidung und Umsetzung | Nachweis am Stand | Status und nächster Schritt |
 | --- | --- | --- | --- |
@@ -18,9 +18,10 @@ Basis 483edc3fd98f30a852c439df8e62df9c338bd06c. #746 auf main verifiziert. [Wied
 | 6 K-V2, K-V3 | [Ordnen und Löschen](TARGET.md#k-v2--rang-und-löschumfang), [Verschieben](TARGET.md#k-v3--vom-markierten-ziel-bis-zum-neuen-stand) | Je zwei unabhängige Entwürfe auf 3b795c50, mit K-V1 abgeglichen. | Vorläufige Auswahl. Bei P-V die drei Ketten gemeinsam prüfen. Abrechnung vor endgültiger Paarung nach D8. |
 | 5f, 6 Z1–3, Z5–6, S4, S11, F17 | [Zeitbasis bis Gerätewirkung](TARGET.md#z1--zeitbasis-der-sitzung), Z4 erneut geprüft | 17 Dateien und Z4 vollständig gelesen auf 483edc3f. Isolierte Java-21- und SQLite-Proben, keine Android-Ausführung. | [Bedienziele](TARGET.md#5f--satz-zeit-und-schrittänderung) bei Q2/Q8 und beiden Renderern prüfen. Abweichung von ADR-041 beim kompakten Neusatz in 10 umsetzen und unabhängig nachweisen. |
 | 6 M6, U7, R5 | [Ändern, Anlegen und Entfernen](TARGET.md#m6--was-am-schritt-geändert-wurde) | 13 Dateien vollständig auf 483edc3f. Java-Teilprobe zu konkurrierender Änderung, SQLite zu Schutz und Notiz. | Mit Q7 und E6 die Entwürfe und alte Notizen bis zur tatsächlichen Anzeige verfolgen. |
-| 6 K-Z1–3 | [Dauer](TARGET.md#k-z1--dauer-zwischen-bedienung-und-anzeige), [Pause](TARGET.md#k-z2--pause-beim-nächsten-satz), [Wiederanlauf](TARGET.md#k-z3--wiederanlauf-und-rückkehr) | Unabhängige Entwürfe, [Gegenproben](TARGET.md#teilproben-an-483edc3f) auf 483edc3f. | Vorläufige Auswahl. Bei P-Z zusammenführen. Geräte-, Offline- und Upgradeprüfung offen. |
-| 6 Rest | 60 von 295 Blattentwürfen. Weiter mit Y5, Y7, Y8 sowie Q2, Q7 und Q8. | [Historische Zuordnung](COMPONENTS.md) | 235 Blätter offen, einschließlich S6b. |
-| 6 Eltern | Noch 62 Ketten, 25 Gruppen und 9 Bereiche | [Historische Zuordnung](COMPONENTS.md) | Erst nach vollständigen Kindbefunden strukturelle Alternativen vergleichen. |
+| 6 K-Z1–3 | [Dauer](TARGET.md#k-z1--dauer-zwischen-bedienung-und-anzeige), [Pause](TARGET.md#k-z2--pause-beim-nächsten-satz), [Wiederanlauf](TARGET.md#k-z3--wiederanlauf-und-rückkehr) | Unabhängige Entwürfe, [Gegenproben](TARGET.md#teilproben-an-483edc3f) auf 483edc3f. | Vorläufige Auswahl. In P-Z zusammengeführt. Geräte-, Offline- und Upgradeprüfung offen. |
+| 6 D3 und P-Z | [Erfassung](TARGET.md#d3--betroffene-ausführungen-vor-änderungen-erfassen) und [Timer](TARGET.md#p-z--timer-als-gemeinsamer-ablauf) | TransactionRunner und alle 14 Timerdateien auf 483edc3f vollständig gelesen, unverändert auf 7113f3fd. Zwei unabhängige Gruppenentwürfe und isolierte Java-Probe. | Vorläufige Auswahl. Bei K-S2 und P-Q die Schreibgrenzen und Fehlerrückgabe prüfen. |
+| 6 Rest | 61 von 295 Blattentwürfen. Weiter mit Y5, Y7, Y8 sowie Q2, Q7 und Q8. | [Historische Zuordnung](COMPONENTS.md) | 234 Blätter offen, einschließlich S6b. |
+| 6 Eltern | Noch 62 Ketten, 24 Gruppen und 9 Bereiche | [Historische Zuordnung](COMPONENTS.md) | Erst nach vollständigen Kindbefunden strukturelle Alternativen vergleichen. |
 | 7–12 | Noch offen | [Umbauten](PACKAGES.md) | Keine Produktfreigabe. |
 
 ## Evidenz der Phasen 0–5
