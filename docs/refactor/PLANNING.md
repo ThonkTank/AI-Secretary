@@ -1,10 +1,17 @@
-# Zielbild entwickeln
+# V2 · Vom Verhalten zur Struktur
 
-Jede Nummer separat von einem frischen Agenten am angegebenen Ergebnis prüfen lassen. [Zielbild](TARGET.md) und [Pakete](PACKAGES.md) kompakt fortschreiben.
+## 6 · Von unten nach oben
 
-4. Lokale Symptome zu gemeinsamen Ursachen gruppieren. An vollständigen Ketten prüfen, ob lokale Vereinfachung Last verlagert. Jede wesentliche Ursache auf betroffene Komponenten und Belege zurückführen.
-5. Alle bestehenden Funktionen, Randfälle, Fehlerverhalten und Datenverträge implementierungsneutral beschreiben. Abdeckung gegen Einstiegspunkte, Tests und Produktziele prüfen. Ungeklärte Abweichungen erhalten und kennzeichnen.
-6. Drei voneinander unabhängige Entwürfe. Minimalarchitektur, Greenfield nur aus Anforderungen ohne Kenntnis der Implementierung, gezielte Bestandsoptimierung. Jeweils dieselben Änderungsszenarien durchspielen. Bei getrennten Läufen je Entwurf einen eigenen Arbeitsbranch verwenden und im gemeinsamen Status nur den Fortschritt ausweisen. Ergebnisse erst nach allen drei Entwürfen offenlegen.
-7. Vierter Agent vergleicht alle drei und Beibehalten nach Verhalten, Einfachheit, Änderungsaufwand, Laufzeit, Absicherung und Migrationsrisiko. Bei Konflikten Funktionserhalt zuerst, dann einfachstes Gesamtsystem. Duplizierte Zeilen allein rechtfertigen keine gemeinsame Abstraktion.
-8. Ziel iterativ bis zu eindeutigen Zuständigkeiten, Flüssen, Tests, Infrastruktur, Doku und Migration ausarbeiten. Ziel und Reihenfolge allein aus belegtem Verhalten, Prüfbefunden, Abhängigkeiten und Aufwand ableiten. Dem Greenfield-Agenten ausschließlich den rekonstruierten Verhaltensvertrag geben. Bei Umsetzung die Architekturkarte an die tatsächlich übernommenen Änderungen anpassen. Unabhängige Kritik prüft insbesondere entbehrliche Teile, offene wesentliche Einwände und jede Anforderung gegen das Ziel.
-9. Ursachen vor Symptomen. Für jedes Paket Ziel, berührte Komponenten, Abhängigkeiten, Verhaltenstest, Abnahme und Rückfallweg festlegen. Vollständige Zuordnung aller Entscheidungen prüfen. Keine Zyklen, Doppelarbeit oder dauerhaften Übergangspfade. Jedes Paket muss in einem Agentenkontext bearbeitbar sein.
+Die IDs in [COMPONENTS](COMPONENTS.md) sind die Prüfliste. Zuerst T1 und T2 sowie alle Überschriften der Blattprüfungen, dann Ketten, Gruppen und Inventurbereiche mit Änderungen am aktuellen main abgleichen. Zu große Einheiten nachvollziehbar teilen. Fehlende V2-Einträge sind offen. Keine historische A/B/C-Prüfung zählt als neuer Entwurf.
+
+Für jedes Blatt alle zugehörigen Dateien lesen. Benenne reale Abnehmer, nötige Entscheidungen, erzwungene Arbeit, einfachsten vollständigen Ablauf und die übergeordnete Änderung, die das Blatt entbehrlich machen könnte. Belege am Quelltext und Gegenproben mit IDs in [TARGET](TARGET.md) bündeln. Offen gebliebene Konflikte zum zuständigen Elternteil tragen.
+
+Je Kette, Gruppe und Bereich aus den konkreten Kindbefunden unabhängig konkurrierende Zuschnitte entwickeln. Verfolge Ereignis, Zustand, Speicherung, Gerätewirkung und Rückweg soweit zutreffend. Vergleiche, welche Verantwortung samt alten Aufrufern wirklich entfällt und welche Kosten anderswo entstehen. Begründe Auswahl oder Kombination. Überschneidungen explizit auflösen, gegenteilige Befunde zurückspielen. Vor Phase 7 ID-Mengen und Pfadabdeckung unabhängig gegen den aktuellen Baum prüfen.
+
+## 7 · Vergleich
+
+Mehrere Gesamtentwürfe aus den Einzelentscheidungen zusammensetzen und unabhängig angreifen. Zuerst Wartbarkeit, Verständlichkeit, Effizienz, Kopplung, KISS, DRY und YAGNI vergleichen. Migration gesondert kalkulieren. Für Bestand und Kandidaten dieselbe mehrteilige UI-Änderung, persistentes Aufgabenfeld, Sortierung und Wiederanlauf durchspielen. Eingriffsdateien von bloßen Prüfstellen trennen. Entscheidungen, Zustandsquellen, Übergaben und doppelte Berechnung ausweisen. Schätzungen markieren. Bei ähnlichem Aufwand neu entwerfen oder konkret belegen, weshalb weitere Vereinfachung schadet.
+
+## 8 und 9 · Rückweg
+
+Von Bereich bis Blatt jede ID mit Zielort, Abnehmern, Begründung und Nachweis verknüpfen. Behalten, vereinfachen, zusammenlegen, teilen, ersetzen oder entfernen. Widersprüche iterativ lösen. Erst dann [Umbauten](PACKAGES.md) nach messbarem Nutzen und echten Abhängigkeiten planen. Vollständigkeit, Nutzen, Schutz und Rückfall unabhängig prüfen und Lücken vor der Umsetzung schließen.

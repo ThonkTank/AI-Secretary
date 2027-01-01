@@ -1,4 +1,15 @@
-# Arbeitsstand
+# V2 · Arbeitsstand
+
+Basis 99e98d5bc7d27f21c0809a6cb877341f55081c39. [Wiederaufnahme](README.md) und [Planung](PLANNING.md). Phasen 0–5 unten sind historische Evidenz. Altplanung ab 6 aufgehoben. Vor PR-Arbeit aktuellen main und eigene V2-Branches abgleichen.
+
+| ID | Entscheidung und Umsetzung | Nachweis am Stand | Status und nächster Schritt |
+| --- | --- | --- | --- |
+| 6 Inventar | Ausgangsbestand plus S6b für app/src/test/java/de/thonktank/autosecretary/DatabaseReopenRoomTest.java bei P-S und Android-App | Git Trees c9e6e0e4 rekursiv ungekürzt, 1.213 Blobs. Vergleich 320ac00d…99e98d5b über 65 Commits, 37 Pfade, eine Ergänzung. | Offen für laufende Aktualisierung. Bei S6b Wiederöffnung mit S6 abgleichen. |
+| 6 T1, T2, Y1 | [Pilot Aufgabenliste](TARGET.md#6--v2-aufgabenliste) als Blattentwürfe | Vollständige Quellen an 99e98d5b statisch gelesen. Keine Produktänderung oder Laufzeitmessung. | Entwürfe. Als Nächstes Y2, V1 und V3 parallel vollständig prüfen, danach V4/V5 und offene Kindbefunde von K-Y1 und K-V1. |
+| 6 Rest | Alle weiteren IDs offen, einschließlich 68 Ketten, 25 Gruppen und 9 Bereichen | [Historische Zuordnung](COMPONENTS.md) | Erst nach vollständigen Kindbefunden strukturelle Alternativen vergleichen. |
+| 7–12 | Noch offen | [Umbauten](PACKAGES.md) | Keine Produktfreigabe. |
+
+## Evidenz der Phasen 0–5
 
 Basis c3438959e659647c208fe7643bc40a7109910bb1. Vor Einstieg [Ablauf](README.md) lesen. Nur Analyse, keine Produktänderungen. Pilotbasis oben. Aktuelle Messbasis 320ac00d6ef81eef12f1a854357dd6f5b708ba9a.
 
@@ -12,11 +23,6 @@ Basis c3438959e659647c208fe7643bc40a7109910bb1. Vor Einstieg [Ablauf](README.md)
 | 3 | DONE | [A/B/C](COMPONENTS.md#3--blattprüfungen) · 3af #708 auf 0c77a162 integriert und kontrolliert. |
 | 4 | DONE | [Ursachen](TARGET.md) · #709 auf 49bf1e1c integriert und kontrolliert. |
 | 5 | DONE | [Verhaltensvertrag](TARGET.md#5--verhaltensvertrag) · #710 auf 26c60a3c integriert und kontrolliert. |
-| 6 | DONE | [Drei Entwürfe](TARGET.md#6--drei-unabhängige-entwürfe) · #711 auf 3d11441a integriert und kontrolliert. |
-| 7 | DONE | [Vergleich](TARGET.md#7--vergleich-und-entscheidung) · #711 auf 3d11441a integriert und kontrolliert. |
-| 8 | DONE | [Ziel und Grenzen](TARGET.md#8--ziel-und-grenzen) · #712 auf 8ba74d5b integriert und kontrolliert. |
-| 9 | DONE | [Pakete](PACKAGES.md) · #713 auf dc3bef81 integriert und kontrolliert. |
-| 10 | ACTIVE | [Umsetzung je Paket](PACKAGES.md) · Stand und Wiederaufnahme bei der jeweiligen ID. |
 
 ## Kontrolle zu Phase 2
 
@@ -200,23 +206,3 @@ Basis 49bf1e1c, 5a–c am inhaltsgleichen PR-Stand df00b07f. Statische Zuordnung
 | Betrieb und Nachweise | Build, Freigabe und Kartenvergleich · test_change_scope.py, test_instrumentation_runner.py, test_verification_gate.py, test_workflow_contract.py, test_release_tool.py, test_verify_apk.py, test_assistant_model.py, TaskCardComparisonInstrumentationTest, test_compare_task_card.py | K-CI1–2, K-N, K-DO2–3, K-X3, K-B, K-L1 |
 
 Vier getrennte Analysen. Unabhängige Kontrollen an dc47c080, 58512664 und e524faa7 mit Korrekturen insbesondere zu Rückstau, Abrechnung, Pausensperre, Chat-Wiederanlauf, Laufaktionen und Upgrade. Gesamtabgleich an 9e16924c ergab 18 Zeilen mit allen 68 Ketten und 89 unterschiedlichen vorhandenen Testdateien vor Ergänzung weiterer Anker. Nachprüfung an b2896805 und Abschlusskontrolle an 6e5a3330 bestätigen auch Notizreichweite bei mehreren Laufangeboten, Transfer auf Einzelziel, schrittlosen Abschluss und Freigabe. Die signierte Modellprobe allein erzwingt keine Netztrennung.
-
-## Kontrolle zu Phase 6
-
-Drei parallele Agenten ohne Verlauf am 6b86bdd2, Greenfield ausschließlich Verhaltensvertrag (TARGET 43–119) und vier fachliche Szenarien. Ergebnisse erst nach allen Rückgaben gemeinsam gesichert. Unabhängige Abnahme an d590a412 anhand der Ausgangsmessung. Zwölf plausible statische Durchläufe. Gegenproben für verdeckte Titelzeile und lokalen Sortierfilter ergänzt. Keine Messung.
-
-## Kontrolle zu Phase 7
-
-Vierter Agent verglich am 555fcc55 drei Entwürfe mit Beibehalten. Unabhängige Kontrolle am 237560e8 bestätigt sechs Kriterien und vier Proben gegen Code und Tests. Gleiche Priorität, Titelaktion und Identität vor Erstzugriff präzisiert. 6c nur bei nachweisbarem Gesamtvorteil je Eingriff.
-
-## Kontrolle zu Phase 8
-
-Drei Teilentwürfe am ff482401, unabhängige Kritik aller Bereiche gegen 5a–d am d330c64f. Korrekturen an 448e41ac und 1ffd80a6. Unabhängige Gesamtabnahme am 1ffd80a6 ohne wesentlichen Restwiderspruch. Insbesondere SORT vor Veröffentlichung, leerer Ergebnissatz, alte Fehlermeldung neben neuer Vorschau, Notwendigkeit vollständiger Editorbasis, ältester offener Vorschlag, Worker und Ereignisgrenzen der Freigabe. Zusätzlicher Downloadfilter entfällt. Beim migrierten DELETE bleibt STALE gespeichert, zweite Bestätigung meldet „nicht mehr offen“. Statische Zielprüfung, keine Geräteabnahme.
-
-## Kontrolle zu Phase 9
-
-Drei getrennte Paketlisten. Unabhängige Kontrolle am bab59d34 gegen alle Zielentscheidungen, zusätzliche Gegenproben für Schutzregeln und Anwendungswege. Nach Korrektur der Schutzreihenfolge, Aufteilung der APK-Prüfung und Abgrenzung bereits vorhandener Tests erneute unabhängige Abnahme am ea531abb. 86 eindeutige Pakete, 78 explizite Abhängigkeiten ausschließlich zu früheren Zeilen. 27 ohne Tabellenvorgänger. Einschlägige Schutzbedingungen bleiben vorrangig. Keine Geräteabnahme.
-
-## Fortsetzung
-
-[Wiederaufnahme](README.md) und [Umsetzung](IMPLEMENTATION.md) lesen. Erste ausführbare Zeile in [Pakete](PACKAGES.md) aufnehmen. Pro Paket eigener Branch refactor/auto-p-… (z. B. refactor/auto-p-c1). Vorher betroffene Pfade und fremde PRs aktuell abgleichen, Ist-Verhalten unabhängig prüfen. Keine offene Abweichung aus [Verhaltensvertrag](TARGET.md#5--verhaltensvertrag) stillschweigend ändern.
