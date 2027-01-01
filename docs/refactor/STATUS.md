@@ -12,9 +12,9 @@ Basis c3438959e659647c208fe7643bc40a7109910bb1. Vor Einstieg [Ablauf](README.md)
 | 3 | DONE | [A/B/C](COMPONENTS.md#3--blattprüfungen) · 3af #708 auf 0c77a162 integriert und kontrolliert. |
 | 4 | DONE | [Ursachen](TARGET.md) · #709 auf 49bf1e1c integriert und kontrolliert. |
 | 5 | DONE | [Verhaltensvertrag](TARGET.md#5--verhaltensvertrag) · #710 auf 26c60a3c integriert und kontrolliert. |
-| 6 | REVIEW | [Drei Entwürfe](TARGET.md#6--drei-unabhängige-entwürfe) · #711 · Basis 26c60a3ca47c4d4062457ffef857a27f805c6a9f · unabhängig geprüft. |
-| 7 | REVIEW | [Vergleich](TARGET.md#7--vergleich-und-entscheidung) · #711 refactor/auto-designs · Basis 26c60a3ca47c4d4062457ffef857a27f805c6a9f · nach geprüftem Squash 6 und 7 DONE. |
-| 8 | OPEN | Ziel für alle Bereiche entwickeln und unabhängig gegen 5 prüfen. |
+| 6 | DONE | [Drei Entwürfe](TARGET.md#6--drei-unabhängige-entwürfe) · #711 auf 3d11441a integriert und kontrolliert. |
+| 7 | DONE | [Vergleich](TARGET.md#7--vergleich-und-entscheidung) · #711 auf 3d11441a integriert und kontrolliert. |
+| 8 | ACTIVE | refactor/auto-target · Lauf 8-0101T0445 · 2027-01-01 04:45:40 UTC · Basis 3d11441a371e478c197db7e437ed1c54876d623a · Ziel und Kritik. |
 
 ## Kontrolle zu Phase 2
 
@@ -209,4 +209,4 @@ Vierter Agent verglich am 555fcc55 drei Entwürfe mit Beibehalten. Unabhängige 
 
 ## Fortsetzung
 
-[Wiederaufnahme](README.md) und [Planung](PLANNING.md) lesen. Nach bestätigter Integration von #711 Phase 8 auf refactor/auto-target beginnen. [Zielbild](TARGET.md) gegen den Verhaltensvertrag, alle Ursachen und vollständigen Befunde aus [Komponenten](COMPONENTS.md) prüfen. Keine Produktänderungen. Bei geänderten Eingaben betroffene Prüfungen erneuern.
+[Wiederaufnahme](README.md) und [Planung](PLANNING.md) lesen. Phase 8 auf refactor/auto-target fortsetzen. [Zielbild](TARGET.md) gegen den Verhaltensvertrag, alle Ursachen und vollständigen Befunde aus [Komponenten](COMPONENTS.md) prüfen. Keine Produktänderungen. Bei geänderten Eingaben betroffene Prüfungen erneuern.
