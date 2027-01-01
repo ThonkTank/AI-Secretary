@@ -23,3 +23,10 @@ Mehrere Gesamtentwürfe aus den Einzelentscheidungen zusammensetzen und unabhän
 ## 8 und 9 · Rückweg
 
 Von Bereich bis Blatt jede ID mit Zielort, Abnehmern, Begründung und Nachweis verknüpfen. Behalten, vereinfachen, zusammenlegen, teilen, ersetzen oder entfernen. Widersprüche iterativ lösen. Erst dann [Umbauten](PACKAGES.md) nach messbarem Nutzen und echten Abhängigkeiten planen. Je Umbau Quellen, betroffene Bedienwege und erwartete Ergebnisse bis zu Regressionstests und Rückfall verfolgen. Vollständigkeit, technischen und nutzerseitigen Nutzen, Schutz und Rückfall unabhängig prüfen und Lücken vor der Umsetzung schließen.
+
+
+### Laufende Blattbasis auf `52994a8`
+
+M8, M9, M10, U1, U2 und U3 sind als eigenständige Phase-6-Blätter geprüft und in [TARGET](TARGET.md#6--phase-6-blattbefunde-auf-52994a8) verknüpft. Die vorläufigen Strukturkandidaten werden nicht isoliert umgesetzt: Occurrence-Abschluss/Progress/Buchung gehören mit M13/M14 und U14–U18 zusammen; Flow-Append mit E/I, U3 und K-Verschieben; Tagesadapter mit D3/P-Z; History und Katalog bleiben getrennt; Vorlagen-IDs mit E2 und SaveFlowGraph. Die Elternprüfung muss diese Abhängigkeiten auflösen, bevor Phase 7 beginnt.
+
+Ab jetzt ist jede Prüfung zusätzlich ein konkreter Vorher-Nachher-Vergleich über gleiche oder ähnlich wirkende Bedienwege. „Einfacherer Code“ ist kein Verhaltensgrund. Die Prüfung erwartet nachvollziehbare Gleichheit nur bei gleichem Nutzerziel und gleichem Schutzbedarf; Unterschiede werden begründet erhalten. Für jede spätere Umsetzung gelten die Szenarien „Schritt anhängen“, „Satz ändern“, „Einzelaufschub“ und „Definition ändern“ aus TARGET samt Fehler-, Wiederaufnahme- und Rücknahmeweg.
