@@ -8,6 +8,7 @@ import static org.junit.Assert.assertTrue;
 import androidx.room.Room;
 import androidx.test.core.app.ApplicationProvider;
 
+import de.thonktank.autosecretary.agent.AssistantDay;
 import de.thonktank.autosecretary.domain.model.Occurrence;
 import de.thonktank.autosecretary.domain.model.OccurrenceState;
 import de.thonktank.autosecretary.domain.model.OccurrenceStep;
@@ -22,6 +23,7 @@ import de.thonktank.autosecretary.domain.model.TaskBoundKind;
 import de.thonktank.autosecretary.domain.model.TaskDefinition;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.domain.model.TimeOfDay;
+import de.thonktank.autosecretary.domain.model.TodayPlacement;
 import de.thonktank.autosecretary.domain.repository.ComboPolicySource;
 import de.thonktank.autosecretary.domain.usecase.TodayUseCases;
 import de.thonktank.autosecretary.testing.StepTestFixtures;
@@ -32,6 +34,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.annotation.Config;
+import org.robolectric.shadows.ShadowLog;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -106,6 +109,7 @@ public final class StepExecutionReadTest {
         // A non-contiguous result still protects a prescription, even if restoration ignores it.
         db.execSQL("INSERT INTO repetition_results(stepId,slotIndex,actualRepetitions) VALUES (?,7,0)",
                 new Object[]{sets.id});
+        assertTrue(repository.steps.occurrenceSteps(occurrence.id).get(1).repetitionProgress.results.isEmpty());
         trace.clear();
         assertTrue(commands.editStep.load(sets.id).prescriptionProtected);
         assertEquals(1, reads().size());
@@ -402,10 +406,31 @@ public final class StepExecutionReadTest {
         assertEquals(original == null ? null : original.id, selected == null ? null : selected.id);
     }
 
+    @Test public void assistantOmitsCompletedResultsDespiteStaleFlagAfterPartialDeferral() {
+        assertTrue(commands.moveItem.tomorrow(TodayPlacement.Kind.OCCURRENCE, occurrence.id, plain.id));
+        database.getOpenHelper().getWritableDatabase().execSQL(
+                "INSERT INTO repetition_results VALUES(?,0,0)", new Object[]{reps.id});
+        assertFalse(database.steps().occurrenceStep(reps.id).done);
+
+        var agenda = commands.loadDashboard.agenda(day);
+        assertEquals(1, agenda.items.size());
+        var visible = agenda.items.get(0).steps;
+        assertEquals(List.of(sets.id, reps.id), visible.stream().map(step -> step.id).toList());
+        assertFalse(visible.get(0).done);
+        assertTrue(visible.get(1).done);
+        assertEquals(List.of("B"), AssistantDay.from(agenda, null).items.get(0).openSteps);
+    }
+
     @Test public void zeroClosureUsesCanonicalOpenSlotsIncludingLegacyFlagsAndGaps() {
         var db = database.getOpenHelper().getWritableDatabase();
         db.execSQL("UPDATE occurrence_steps SET done=1 WHERE id=?", new Object[]{plain.id});
         db.execSQL("INSERT INTO repetition_results VALUES(?,0,0),(?,2,0)", new Object[]{sets.id, sets.id});
+        var initial = repository.steps.occurrenceSteps(occurrence.id);
+        assertEquals(List.of(0), initial.get(1).repetitionProgress.repetitions());
+        assertTrue(initial.get(2).repetitionProgress.results.isEmpty());
+        assertTrue(ShadowLog.getLogsForTag("RoomExecutionStepRepository").stream().anyMatch(log ->
+                log.type == android.util.Log.WARN && log.msg.equals(
+                        "Ignoring non-contiguous result for " + sets.id + " at slot 2")));
         assertEquals(List.of(sets.id, reps.id), repository.steps.stepOrder(occurrence.id).openStepIds());
         commands.steps.recordRepetitionResult(reps.id, 0);
         assertEquals(OccurrenceState.OPEN, repository.today.findOccurrence(occurrence.id).state);
@@ -415,6 +440,21 @@ public final class StepExecutionReadTest {
         assertEquals(OccurrenceState.COMPLETED, repository.today.findOccurrence(occurrence.id).state);
         assertFalse(repository.steps.hasOpenSteps(occurrence.id));
         assertEquals(0, repository.rewards.xp());
+        assertEquals(List.of(0, 1), database.steps().repetitionResults(sets.id).stream()
+                .map(row -> row.slotIndex).toList());
+        assertTrue(repository.rewards.rewardBookings(occurrence.id).isEmpty());
+
+        trace.clear();
+        var undo = commands.occurrences.undoOccurrence(occurrence.id);
+        assertTrue(undo.bookings.isEmpty());
+        assertTrue(trace.writesTo("reward_bookings").isEmpty());
+        assertEquals(OccurrenceState.OPEN, repository.today.findOccurrence(occurrence.id).state);
+        assertFalse(database.steps().occurrenceStep(reps.id).done);
+        var restored = repository.steps.occurrenceSteps(occurrence.id);
+        assertTrue(restored.stream().allMatch(step -> step.done));
+        assertEquals(List.of(0, 0), restored.get(1).repetitionProgress.repetitions());
+        assertEquals(List.of(0), restored.get(2).repetitionProgress.repetitions());
+        assertTrue(repository.rewards.rewardBookings(occurrence.id).isEmpty());
     }
 
     @Test public void moveAndPlannedAdvanceReadOnlyPositionsOutsideTheChosenStep() {
