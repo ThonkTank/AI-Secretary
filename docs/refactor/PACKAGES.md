@@ -53,7 +53,7 @@ P- kennzeichnet Pakete. Die Spalte „Nach“ enthält direkte Voraussetzungen. 
 | P-C36 | Nachtpalette wiederverwenden | P-C35 | AUTO 04:18–04:20, Restzeit 3→2→1, Grußwechsel, LIGHT, Sonne und Tageswechsel erhalten. |
 | P-C37 | Journal X2 entlasten | P-C11 | Keine unnötigen Vektoren, Journal- und Widgetbilder identisch. |
 | P-C38 | Gradle-Versionen AA1 bündeln | P-C9, P-C9b | Gleiche Varianten, Klassenpfade, Modulgrenzen. |
-| P-C39 | ValidationIssue AA4 bündeln | – | Seite und ID-Pflicht beim Wiederherstellen identisch. |
+| P-C39 | ACTIVE · refactor/auto-p-c39 · Lauf R0455 · 2027-01-01 05:05:15 UTC · Basis dc3bef811a1ac5c5dec61c002d02ea824bcb0bd3 · ValidationIssue AA4 bündeln | – | Seite und ID-Pflicht beim Wiederherstellen identisch. |
 | P-C40 | StepTextFormatter AA7 bündeln | P-C29, P-C11 | Mengen, Notizen und Ressourcenwahl identisch. |
 | P-C41 | Filtertext AA11 teilen | P-C11 | Beide leeren Filteransichten identisch. |
 | P-C42 | Leeransicht AA5 entfernen | P-C11 | Nur ohne Aufrufer, Laden und Leerzustand unverändert. |
