@@ -36,6 +36,7 @@ case "$profile" in docs|host|full) ;; *) usage ;; esac
 if [ "$build_only" = false ]; then
   python3 -m unittest discover -s scripts/ci -p 'test_*.py' -v
   python3 -m unittest discover -s scripts/release -p 'test_*.py' -v
+  python3 scripts/benchmark/test_compare_task_card.py -v
   if [ "$profile" != docs ]; then
     ./gradlew :core-domain:test :today-core:test :app:testInstrumentationUnitTest
   fi

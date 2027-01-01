@@ -23,6 +23,10 @@ reorder preview. Dropping a step emits one `ReorderWrite` whose ID correlates su
 failure with that drag. Open normal steps can be reordered directly by long-press drag
 or the existing accessibility move actions; there is no separate sort mode or dialog.
 The order still belongs to the selected execution, not the reusable template.
+`MoveTodayStep` reads the full execution order in one transaction. A step deferred until
+tomorrow stays in that order. Moving B before A in [A, deferred X, B] persists [B, A, X].
+Only a non-null target absent from the full order needs a second owner lookup to distinguish
+a missing step from a step in another execution.
 The footer's + Schritt button opens a complete creation draft in the shared Compose step
 editor. `TodayStepDialogs` owns its fixed execution target, fields, errors and request ID.
 `AddTodayStep.executeOnce` appends the template, selected execution snapshot and durable

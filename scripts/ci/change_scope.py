@@ -100,6 +100,8 @@ def _is_documentation(path: str) -> bool:
 
 
 def _is_host_test(path: str) -> bool:
+    if path == "scripts/benchmark/test_compare_task_card.py":
+        return True
     return path.startswith(("app/src/test/", "core-domain/src/test/", "today-core/src/test/",
                             "core-domain/src/testFixtures/", "today-core/src/testFixtures/")) or (
         path.startswith(("scripts/ci/", "scripts/release/"))
