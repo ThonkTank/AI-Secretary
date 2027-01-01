@@ -154,3 +154,26 @@ Modulgrenzen, Zustandsinhaber, Schreibwege und Geräteanbindung bleiben bestehen
 4. **Filter, mittel.** Dialog → gemeinsamer gespeicherter Zustand → TaskManagementViewModel → TaskListCatalog → Projektion. Suche in Aufgaben- und Schritttiteln, Status, Ursprungstageszeit und Rhythmus kombinieren. Schritttreffer öffnen, Platzanzahl, historische Plätze und Kalenderausblendung prüfen. Separate Verwaltungsfolge je unveränderlichem TaskManagementUiState erst beim ersten Zugriff berechnen. LIST spart gewöhnlich Liste und Sortierung. Direkte Leser, lokaler Wochentag, ACTIVE in SORT und früher Chat-Einstieg bleiben erhalten. Risiko sind veraltete Ergebnisse bei zustandsübergreifender Wiederverwendung.
 
 Änderungen einzeln rücknehmbar, keine Formatmigration. Zeitgewinn ungemessen.
+
+## 7 · Vergleich und Entscheidung
+
+Statische Prüfung am 555fcc55 gegen [Ausgangsmessung](COMPONENTS.md#ausgangsmessung-am-320ac00d) und 5a–d. Aufwand umfasst die Umstellung und spätere Änderungen. Laufzeitgewinne sind ungemessen.
+
+| Kriterium | Beibehalten | 6a Minimalarchitektur | 6b Greenfield | 6c Bestandsoptimierung |
+| --- | --- | --- | --- | --- |
+| Verhalten | Referenz samt Abweichungen | Ladezeitpunkte und erneute Prüfung kritisch | Wiederanlauf und Teilfehler neu nachzubilden | Zwei lokal prüfbare Eingriffe in den vier Szenarien |
+| Einfachheit | Bestehende Zuständigkeiten, unnötige Arbeit bleibt | Klare Aufrufrichtung, Grenzen weitgehend vorhanden | Fachbereiche verständlich, Übergänge bleiben nötig | Wenig Änderung, zusätzliche Logik für Wiederverwendung |
+| Änderungsaufwand | Keiner vorab, vier bekannte Wege | Mittel, danach ähnliche Wege | Hoch, danach kein belegter Vorteil | Gering, danach ähnliche Wege |
+| Laufzeit | Kopien und Zusatzsortierung | Weniger Prüfungen und Sortierungen möglich | Gebündeltes Lesen bereits vorhanden | Eine Schrittkopie je Zeichen und ungenutzte Sortierungen vermeidbar |
+| Absicherung | Vorhandene Tests mit Lücken aus 4c | Pfadweise Vergleichstests | Vollständiger Vertragsvergleich über Bereichsgrenzen | Bestehende Tests plus gezielte Gegenproben |
+| Migrationsrisiko | Kein zusätzliches | Mittel bei Zuständigkeitswechsel | Hoch auch bei gleichem Schema | Gering bei unveränderten Speicherformaten |
+
+**Kartentitel.** Alle vier erlauben lokale Gestaltung. TodayOverviewView 377–413 bindet auch ausgeblendete Zeilen. Wiederverwendung, Aufklappen und Bedienziele prüfen. Ein neuer Renderer bringt hier keinen Vorteil.
+
+**Speichern.** Alle benötigen Entwurf, Konfliktprüfung, atomaren Beleg und Rücklesen. 6c vermeidet eine Kopie (TaskEditorDraft 40, 51–70). Fremdlisten weiter kopieren. 6a darf nur identische Prüfungen einsparen. Paralleländerungen verlangen aktuelle Daten.
+
+**Vorrang.** Die vorhandene Projektion sortiert nur bei Bedarf (TaskListProjection 99–125). Keine Variante erspart die getrennte Schreibregel. Bei archiviertem B ergibt A hinter C dauerhaft B,C,A. Ein Tageszug erhält verdeckte Plätze.
+
+**Filter.** 6a und 6c können Arbeit in LIST sparen. Eine eigene Berechnung je Zustand verliert jedoch die getestete Identität beim Aufklappen und Vorrangwechsel. Direkte LIST-Leser erhalten. Nur bei gleicher Katalogauswahl und gleichem wirksamem Wochentag teilen (TaskManagementUiState 50–59, TaskManagementUiStateTest 200–210). Sonst Bestand bewahren.
+
+**Entscheidung für 6c mit diesen Grenzen.** Gesamtweit bleiben die belegten Ursachen aus 4 einzeln zu prüfen. Ein gemeinsamer Wiederholungsmechanismus könnte unbelegte Editoraufträge automatisch ausführen, während der Ablaufeditor denselben Auftrag fortsetzen muss. Eine gespeicherte Satzpause übersteht Gerätefehler. Solche Unterschiede rechtfertigen getrennte Wege. Für Offline-Inferenz, Widget, Einstellungen, Datenübernahme ab Schema 36, CI und signierte Auslieferung bleiben sämtliche Nachweise aus 5 verbindlich. Keine gemeinsame Abstraktion allein wegen ähnlicher Zeilen.
