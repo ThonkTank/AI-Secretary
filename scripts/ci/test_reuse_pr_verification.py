@@ -161,6 +161,7 @@ class ReusePrVerificationTest(unittest.TestCase):
         self.assertFalse(decision(profile="unknown").reuse)
         self.assertFalse(decision(policy_version="old").reuse)
         self.assertFalse(decision(profile="host").reuse)
+        self.assertFalse(decision(profile="host", release_required=False).reuse)
         self.assertFalse(decision(jobs_by_run={RUN: jobs() + [
             {"name": policy_job("host"), "status": "completed", "conclusion": "success"}
         ]}).reuse)
@@ -303,6 +304,15 @@ class ReusePrVerificationTest(unittest.TestCase):
                 self.assertEqual("latest_pr_run_not_green", api.decide().reason)
                 self.assertEqual([], api.job_calls)
                 self.assertEqual(4, len(api.calls))
+
+    def test_live_missing_run_timestamp_prevents_reuse_before_job_lookup(self):
+        api = EvidenceApi(2)
+        newer = api.responses[api.runs_path]["workflow_runs"][-1]
+        newer["conclusion"] = "failure"
+        del newer["created_at"]
+        self.assertFalse(api.decide().reuse)
+        self.assertEqual([], api.job_calls)
+        self.assertEqual(4, len(api.calls))
 
     def test_live_rejects_identity_before_reading_dependent_evidence(self):
         for count in (1, 10):
