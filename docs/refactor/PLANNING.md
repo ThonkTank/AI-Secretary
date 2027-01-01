@@ -23,3 +23,26 @@ Mehrere Gesamtentwürfe aus den Einzelentscheidungen zusammensetzen und unabhän
 ## 8 und 9 · Rückweg
 
 Von Bereich bis Blatt jede ID mit Zielort, Abnehmern, Begründung und Nachweis verknüpfen. Behalten, vereinfachen, zusammenlegen, teilen, ersetzen oder entfernen. Widersprüche iterativ lösen. Erst dann [Umbauten](PACKAGES.md) nach messbarem Nutzen und echten Abhängigkeiten planen. Je Umbau Quellen, betroffene Bedienwege und erwartete Ergebnisse bis zu Regressionstests und Rückfall verfolgen. Vollständigkeit, technischen und nutzerseitigen Nutzen, Schutz und Rückfall unabhängig prüfen und Lücken vor der Umsetzung schließen.
+
+
+### Laufende Blattbasis auf `52994a8`
+
+M8, M9, M10, U1, U2 und U3 sind als eigenständige Phase-6-Blätter geprüft und in [TARGET](TARGET.md#6--phase-6-blattbefunde-auf-52994a8) verknüpft. Die vorläufigen Strukturkandidaten werden nicht isoliert umgesetzt: Occurrence-Abschluss/Progress/Buchung gehören mit M13/M14 und U14–U18 zusammen; Flow-Append mit E/I, U3 und K-Verschieben; Tagesadapter mit D3/P-Z; History und Katalog bleiben getrennt; Vorlagen-IDs mit E2 und SaveFlowGraph. Die Elternprüfung muss diese Abhängigkeiten auflösen, bevor Phase 7 beginnt.
+
+Ab jetzt ist jede Prüfung zusätzlich ein konkreter Vorher-Nachher-Vergleich über gleiche oder ähnlich wirkende Bedienwege. „Einfacherer Code“ ist kein Verhaltensgrund. Die Prüfung erwartet nachvollziehbare Gleichheit nur bei gleichem Nutzerziel und gleichem Schutzbedarf; Unterschiede werden begründet erhalten. Für jede spätere Umsetzung gelten die Szenarien „Schritt anhängen“, „Satz ändern“, „Einzelaufschub“ und „Definition ändern“ aus TARGET samt Fehler-, Wiederaufnahme- und Rücknahmeweg.
+
+### Unabhängige Erweiterung der Blattbasis
+
+Die frische Gegenprüfung hat E, I, O, Q3/Q5/Q6/Q9–Q13, L und X ergänzt (70 Blätter; Q1/Q2/Q4/Q7/Q8 waren bereits erfasst). Für den Elternvergleich werden nicht einzelne Kopien isoliert entfernt, sondern konkurrierende Gesamtentwürfe gebildet: gemeinsame Graph-/Viewport-Projektion, eindeutiger Pending-Zielschlüssel, ein Zeit-/Deadline-Besitzer und eine gemeinsame Interaktions-/Golden-Spezifikation. Generation-/Prozessschutz, Transaktions-/Save-Grenzen, Reward-Acknowledgement, Offline, Upgrade und Gerätepflichten bleiben getrennte Verträge.
+
+Die repräsentativen Vergleiche werden um verspätete Note-Rückrufe, vierarmigen Flow mit Prozessneustart, denselben Wait aus Today und Runs, Drag bei Katalogwechsel, Repetition mit Korrektur/Reward, Widget-`LATER` sowie Alpha-/Touch-/Large-font-Goldenänderungen ergänzt. Jede strukturelle Auswahl muss zeigen, welche Zustandsquelle, Übergabe und doppelte Berechnung tatsächlich entfällt und welche Regression an allen betroffenen Bedienwegen sie erkennt.
+
+### Update-, Widget- und Kalenderpfad
+
+A1–A8, W1–W3 und C1–C3 sind zusätzlich unabhängig geprüft. In Phase 7 werden drei Gesamtentwürfe gegeneinander gestellt: (1) schmale Update-Policy/Gateway-Außenkante bei unveränderten Verifikationspflichten, (2) kompakter Widget-Snapshot bei einem Lesedurchlauf, (3) verpflichtender Kalender-Frischevertrag mit unverändertem Diagnoseguard. Die Szenarien automatische/manuelle Prüfung, untrusted Download, Permission-Rückkehr, vier Widgetgrößen, langsame Invalidierung, DST und Providerfehler laufen über alle betroffenen Wege. Kein Entwurf darf Installer-Capability, Offlinebetrieb, Daten-/Einstellungsbestand oder Gerätepflichten entfernen.
+
+### Domain-, Flow-, Use-Case- und Repository-Gesamtentwurf
+
+Die unabhängige Prüfung der verbleibenden M/U/D-Blätter bestätigt sechs dauerhafte Grenzen, die in Phase 7 nicht versehentlich zusammengelegt werden dürfen: Draft versus persistierte Definition, Kandidat versus gefrorener Run, Vorlage versus gefrorene Ausführung, Dashboard versus sichtbare Today-Agenda, Kapazitätsvorschau versus transaktionale Aufnahme sowie lokaler Tag versus Epoch-Zeit. Gegenentwürfe dürfen nur die interne Berechnung bündeln, wenn identische typed results, IDs, Rollback, Offline-/Upgrade-Semantik und Gerätewirkung nachgewiesen bleiben.
+
+Zu vergleichen sind drei strukturelle Varianten: gemeinsamer Due-Stream für normale und Flow-Planung, gemeinsamer immutable Read-Snapshot für Dashboard/Today/Widget sowie dünnere Use-Case-Façades mit direkter parent-result-Übergabe. Die repräsentativen Szenarien umfassen stale Agent-Bestätigung, ONCE-/Intervallwechsel, Vorschau mit nachträglicher Kapazitätsänderung, Prozessneustart, doppelte Collection, einzelne Schrittverschiebung/-ausblendung und Mitternacht/DST/Zone. Keine dieser Varianten wird vor dem vollständigen Elternvergleich als Umsetzungsvorgabe behandelt.

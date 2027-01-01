@@ -44,6 +44,12 @@ Basis 0c77a1623ceca59ed43ef776bbc88d7f6d3af393. Kürzel verweisen auf [Blätter,
 
 Die Abschnitte 5a–d dokumentieren den Ausgangszustand. Appweit gehen begründete Bedienziele und ausdrücklich zugeordnete Produktentscheidungen vor, auch gegenüber bisherigen Tests und älteren Entwürfen. Abweichungen anhand gleicher Ausgangslagen untersuchen. Verhalten und UI-Details nur bei konkretem Nutzervorteil ändern, Funktionen, Designsprache, Daten und Schutzpflichten bewahren. Bestehende Gerätepflichten gelten weiter. Die Prüfnachweise stehen getrennt im Status.
 
+### 5g · Appweiter Vorher-Nachher-Vergleich
+
+Für jede Refactor-Entscheidung werden gleiche Ausgangslage, Nutzerziel, erwartetes Ergebnis, tatsächliches Ergebnis, Aufwand, Rückmeldung, Fehler und Rücknahme vor und nach dem Entwurf nebeneinandergestellt. Gleich oder ähnlich wirkende Aktionen werden über alle Bedienwege und Komponentengrenzen hinweg zusammengeführt; das gilt auch für bereits bearbeitete Entwürfe. Eine Vereinfachung des Codes allein ändert kein Verhalten. Verhalten oder UI wird nur bei belegtem Nutzervorteil angeglichen; Unterschiede bleiben bestehen, wenn Ziel, Kontext oder Schutzbedarf abweichen, und werden sichtbar erklärt. Funktionen, Daten, Einstellungen, Designsprache, Offlinebetrieb, Neuinstallation, Upgrades, Geräte- und Schutzpflichten bleiben erhalten.
+
+Die Gegenprobe muss mindestens den direkten App-Weg, alternative Bedienwege (z. B. Widget, Kopfblatt, Dialog oder Assistent, soweit betroffen), Wiederherstellung/Neustart und den Fehler- bzw. Rücknahmeweg abdecken. Statische Ableitung, isolierte JVM-/SQLite-Probe, Room/Robolectric, Android-Gerät, Offline- und Upgrade-Nachweis werden getrennt bezeichnet. Ein Befund aus einem konkreten Szenario wird mit seiner Blatt-, Ketten- und Eltern-ID verknüpft; pauschale Vereinheitlichungen gelten nicht.
+
 ### 5a · Einstieg, Katalog und Planung
 
 **Einstieg.** Deutsch, offline, Start in „Heute“. Hauptansicht, Ablaufeditor und Laufübersicht fordern Hochformat an. Keine sozialen Vergleiche, Strafprotokolle oder zum Erledigen drängende Gesamtliste. Manuelle Reihenfolgen nie anhand der Nutzung überschreiben. Fußleiste mit Aufgaben, Assistent und Optionen, Verwaltung über Filter mit aktivem Aufgabentab. Zurück behandelt zuerst den Editor, aus Verwaltung und Chat geht es zur Liste zurück. Navigation, Auswahl, Filter, offene Karten, Entwürfe und unquittierte Anfragen wiederherstellen. Startaufträge einmal verarbeiten. Kopfblatt und Widget öffnen die Wahl Aufgabe/Ablauf. Nur die Aufgabenwahl über den Kopf animiert den Übergang. Offene Entwürfe schützen. Wald, Sonne, Blattkonturen, textfreie Maserung, Schrift, Bedienrollen, Fokus, Bewegungseinstellungen und Größenvarianten erhalten. Gruß und automatische Farbverläufe folgen der Ortszeit mit Grenzen 04:20, 06:30, 09:40, 13:05, 17:10, 19:35, 21:40 und 23:50.
@@ -750,3 +756,174 @@ Für K-Z2 den bei R11 vorgeschlagenen gemeinsamen Lesestand gegen gezielte Abfra
 Als Gegenprobe eine Änderung der Pausenvorgabe durchspielen. R11 bestimmt die Dauer beim nächsten Satz. Weder Wiedereinstieg noch Renderer dürfen eine laufende Frist neu berechnen. Eine andere Formulierung für den ausstehenden Bootstatus soll dagegen beide Darstellungen über ihre gemeinsame Auswahl erreichen, ohne neue Datenbankregel. Mit P-Q und K-B die Ansage und Bedienziele prüfen. Für den Doppelzustand aus Z4 beide Aktionen zugänglich machen. Die blockierende Pause nach K-Z1 zuerst zeigen, damit die Ursache der Sperre direkt neben der passenden Aktion steht. StepPrescription 19–24 lässt sie regulär nur bei Sätzen zu. Die Kombination mit Dauer am selben Schritt ist im Speicher und per direktem Testaufruf belegt. Ihre Entstehung über normale Eingabe ist offen. Keine neue Startmöglichkeit dafür einführen.
 
 **Gegenprüfung zu F17 und K-Z3.** Java 21 mit aktivierten Assertions und den Methoden aus Z1, Z2, Z4 und TimerPlatform. Uhr, Speicher, Logger, Android-Handler, Planer und Benachrichtigungen ersetzt. Die 27 Kombinationen aus gespeichertem Bootwert (gleich, anders, NULL), monotoner Zeit (Frist ±1 ms und exakt fällig) und Wanduhr (Epoch-Frist ±50 s und exakt fällig) lieferten die erwartete Abschlussentscheidung. Bei fehlendem aktuellem Boot blieb Weiter pausiert. In der kontrollierten Warteschlange erneut 1, 2, 2 Planungsversuche und zwei Speicheraufrufe für zwei Beobachtungen. Als Ziel 2, 2, 2 und ein Speicheraufruf prüfen. Room, Android-Takt und Gerätewirkung separat nachweisen.
+
+
+## 6 · Phase-6-Blattbefunde auf `52994a8`
+
+Diese Einheit führt die Bottom-up-Prüfung für M8, M9, M10, U1, U2 und U3 fort. Die Befunde sind Arbeitsgrundlage für den Elternvergleich; es wurde kein Produktcode geändert. Die Quellen wurden am aktuellen Remote-`main` gelesen und in einer getrennten statischen Gegenprobe erneut auf Zustandsbesitz, Übergaben, Rückweg und Nutzerziel geprüft.
+
+### M8 · Ausführung und Abrechnung
+
+- **Nutzer und Pfad.** Abschluss, Wiederöffnung und Tageswechsel laufen über `CompletionStateMachine`, `OccurrenceCompletionService`, `SettlePreviousPartialOccurrences`, die Occurrence-Repository-/DAO-Grenze und die Today-/Reward-Leser. `Occurrence` ist der unveränderliche Identitätsträger; `sourceKey`, `flowRunId` und `flowExecutionSequence` dürfen weder beim Abschluss noch bei Rücknahme verloren gehen.
+- **Überflüssige Arbeit.** `Occurrence.complete`, `harvestedWithMissedSteps`, `endForToday`, `missed` und `reopen` kopieren dieselben neun unveränderten Identitäts-/Planungsfelder. Das ist keine belegte Laufzeitursache, aber eine dauerhafte Driftstelle. `SettlePreviousPartialOccurrences` hält bewusst zwei Pfade: `pending` wird wegen eines heutigen aktiven Ledger-Eintrags entfernt, während Timer-Owner schon vorher verfolgt werden. Das schützt die letzte Widget-/Timerbuchung und darf nicht durch eine grobe „ein Leser, ein Zustand“-Zusammenlegung entfallen.
+- **Einfachste vollständige Lösung.** Eine private, validierte Zustandskopie in `Occurrence` mit unverändertem Identitätsblock und explizitem neuem Zustand/Datum; die öffentlichen Übergänge bleiben die fachlichen Namen. Settlement behält die heutige transaktionale Reihenfolge und die getrennte `preserved`-/`pending`-Entscheidung. Eine neue allgemeine Zustandsmaschine oder ein zweiter Ledger ist nicht gerechtfertigt.
+- **Übergeordnete Chance.** Ein gemeinsamer Occurrence-Übergang könnte die Kopierduplikation entfernen; er macht die Ledger-/Timerentscheidung nicht überflüssig. Die Entscheidung gehört deshalb zusammen mit M13/M14 sowie U15/U16/U18 in den Elternvergleich.
+- **Nachweis.** Gelesen: `Occurrence.java`, `OccurrenceStep.java`, `CompletionStateMachine.java`, `SettlePreviousPartialOccurrences.java`, `OccurrenceDao.java`; vorhandene Anker: `CompletionArchitectureTest`, `CompletionRoomTest`. Statisch; JVM-/Room-/Geräteprobe offen.
+
+### M9 · Satzfortschritt
+
+- **Nutzer und Pfad.** Eingabe, Korrektur, „Rest erledigen“, „für heute abschließen“ und Wiederöffnung verwenden `OccurrenceStep` und `RepetitionProgress`; der Fortschritt wird anschließend über den Ausführungs-/Completion-Pfad gespeichert und abgerechnet.
+- **Überflüssige Arbeit.** `OccurrenceStep` validiert zunächst über ein temporäres `TaskStepDefinition` und baut danach `RepetitionProgress`; `copy`, `withProgress`, `fillPlannedResults`, `withCarryOrigin` und `relocate` führen wiederholt dieselbe unveränderliche Schrittidentität und Ergebnisliste durch. Die Liste wird an der Modellgrenze defensiv kopiert, was nötig bleibt; zusätzliche Kopien innerhalb derselben geprüften Übergabe sind Kandidat für Entfernung. `RepetitionProgress` bewahrt absichtlich gespeicherte Werte über 999, während neue Eingaben die 0–999-Grenze prüfen. Diese Schutzdifferenz darf nicht vereinheitlicht werden.
+- **Einfachste vollständige Lösung.** Eine einzige geprüfte Progress-Übergabe für den Modellzustand, die die bereits unveränderliche Ergebnisliste übernimmt und nur an externen Grenzen kopiert; fachliche Übergänge bleiben explizit. Für die Persistenz müssen `plannedSlots`, tatsächliche Ergebnisse und der Abschlussmodus getrennt erhalten bleiben. Die vorhandenen drei Abschlussbedeutungen bleiben: Ergebnis vollständig, ohne Ergebnisse abgeschlossen, in Arbeit.
+- **Übergeordnete Chance.** M9 lässt sich erst nach dem Vergleich mit M14/U14/U15 und Q8 sicher zuschneiden, weil Buchung, Korrektur, Rücknahme und Anzeige dieselbe Liste unterschiedlich besitzen. Eine globale mutable Liste wäre einfacher im Code, aber schlechter für Offline-Wiederherstellung und Schutz vor Fremdmutation.
+- **Nachweis.** Gelesen: `RepetitionProgress.java`, `OccurrenceStep.java`, `CompletionStateMachine.java`; vorhandene Anker: `RepetitionProgressTest`, `CompletionRoomTest`. Zusätzlich erforderlich: JVM-Gegenproben für gespeicherte Werte >999, Korrektur nach Teilfortschritt, „Rest erledigen“, Wiederöffnung und keine Doppelbuchung. Statisch; keine UI-/Geräteprobe.
+
+### M10 · Ablaufgraph
+
+- **Nutzer und Pfad.** Der Ablaufeditor erzeugt einen Entwurf, ergänzt einen Schritt, verschiebt Kacheln und speichert atomar über `FlowEditorDraft`, `FlowTileGraph`, `FlowEditorViewModel` und `SaveFlowGraph`. `FlowTileGraph` ist zugleich geometrische Projektion, Topologieprüfung und stabile Reihenfolge.
+- **Überflüssige Arbeit.** `FlowEditorDraft.appendStep` ruft `addStep` auf und baut anschließend mit `graph.append` erneut einen Graphen. `FlowTileGraph.append` ruft wiederum `add` auf und berechnet Konstruktorvalidierung, Eingangs-/Ausgangslisten, Wurzeln und topologische Reihenfolge zweimal. Zusätzlich führt der ViewModel-Pfad die neue Position über den Entwurf zurück. Das ist ein klarer Kandidat für eine gemeinsame „add and continue open lanes“-Operation; `add` als unverbundene Import-/Fixture-Operation bleibt erhalten.
+- **Einfachste vollständige Lösung.** Einen einzigen reinen Graph-Übergang für die Produktaktion „Schritt anhängen“ definieren und im Draft nur einmal anwenden; Konstruktorvalidierung bleibt die einzige Quelle für Topologieinvarianten. Import, Tests, Undo, gespeicherte IDs, Kantenreihenfolge und atomare Save-Grenze unverändert sichern.
+- **Übergeordnete Chance.** Ein gemeinsamer Draft-/Graph-Besitz könnte weitere Zwischenprojektionen und die zweite Neuordnung entfernen. Das darf erst mit E/I-Editor-Sitzung, U3/SaveFlowGraph und K-Verschieben verglichen werden; eine allgemeine mutable Graph-API wäre wegen Undo/Recovery/Offline schlechter.
+- **Nachweis.** Gelesen: `FlowTileGraph.java`, `FlowEditorDraft.java`, `FlowEditorViewModel.kt`, `SaveFlowGraph.java`; vorhandene Anker: `FlowTileGraphTest`, `FlowEditorDraftTest`, `FlowGraphEditorPersistenceTest`. Statisch; echte Edit-/Recovery-/Geräteprobe offen.
+
+### U1 · Aufrufgruppen und Buchungstag
+
+- **Nutzer und Pfad.** Tagesverschiebung, Materialisierung, Completion und Flow-Start müssen denselben lokalen Buchungstag innerhalb der jeweiligen Transaktion verwenden. `DatedCommands` fasst Uhrlesen und Transaktion für viele Use Cases zusammen; `MoveTodayItem` besitzt noch eine parallele Direktimplementierung.
+- **Überflüssige Arbeit.** `MoveTodayItem.tomorrow`, `drop` und `execute` wiederholen jeweils Transaktionseinstieg und `clock.today()`. Das sieht wie ein gemeinsamer Vertrag aus, aber `tomorrow` benötigt eine Rückkehr-/Fälligkeitsregel und `drop`/andere Aktionen eine Bewegungsprojektion. Blindes Zusammenlegen könnte den Schutzbedarf der jeweiligen Schreibwege verdecken.
+- **Einfachste vollständige Lösung.** Einen kleinen gemeinsamen, nicht fachlich überladenen „run on current day“-Adapter verwenden, der den Tag genau einmal nach Transaktionseintritt liefert; fachliche Operationen bleiben getrennt. Transaktionsbesitz, Timer-/Execution-Owner und Rückgabewerte als jeweilige Verträge explizit behalten.
+- **Übergeordnete Chance.** Die wiederholten Aufrufgruppen können erst mit D3/P-Z und U14–U18 beurteilt werden. Ein universeller Command-Bus wäre zusätzliche Indirektion und YAGNI.
+- **Nachweis.** Gelesen: `MoveTodayItem.java`, `DatedCommands.java`; vorhandene Anker: `GraphFlowRuntimePersistenceTest`, `CompletionRoomTest`, `TodayPlacementRoomTest`. Statisch; protokollierende Transaktionsprobe und Mitternachts-/Neustartprobe offen.
+
+### U2 · Katalog und Verlauf
+
+- **Nutzer und Pfad.** `LoadTaskCatalog` liest Aufgaben, Schrittvorlagen und Plätze in einer Transaktion und baut eine gemeinsame `TaskCatalog`; `LoadTaskHistory` liest den begrenzten Rückblick und projiziert Tages-, Schritt- und Wochentagszähler für Editor und Verlauf.
+- **Überflüssige Arbeit.** `LoadTaskHistory.summarize` führt getrennte Maps für Zähler und Namen je `stepOwner`, wobei der Name erst bei einem späteren Eintrag wieder aufgelöst wird. Ein gemeinsamer Aggregatdatensatz könnte die Zuordnung und eine Map entfallen lassen. Die erste Reihenfolge und der letzte nichtleere Name sind aber beobachtbar; `null` darf den zuletzt bekannten Namen nicht überschreiben. `LoadTaskCatalog` hat drei bewusst getrennte Mengen (Aufgaben, Templates, Plätze), weil sie verschiedene Tabellen und Fremdmutation-/Transaktionsgrenzen besitzen. Diese nicht zu einer UI-Kopie zusammenlegen.
+- **Einfachste vollständige Lösung.** Ein interner History-Aggregator pro `stepOwner` hält `Count` und letzten gültigen Namen zusammen; die Ausgabe bleibt unveränderlich und in erster Auftretensreihenfolge. Katalog bleibt eine fachliche Transaktionsprojektion mit drei Repository-Leseverträgen. Keine neue Cache-Autorität.
+- **Übergeordnete Chance.** Ein gemeinsamer Katalog-/History-Read könnte doppelte Ladenutzung reduzieren, würde aber Aufgabenstammdaten und historische Ausführungsdaten koppeln und tägliche Änderungen verteuern. Nicht zusammenlegen; nur die History-Aggregation vereinfachen.
+- **Nachweis.** Gelesen: `LoadTaskHistory.java`, `LoadTaskCatalog.java`; vorhandene Anker: `LoadTaskCatalogTest`, `TaskCatalogScaleTest`, `TaskEditorSheetTest`, `TaskEditorFeatureRobolectricTest`. Statisch; SQL-Zählung für History und Wiederanlauf-/Löschvorlageprobe offen.
+
+### U3 · Definitionen speichern
+
+- **Nutzer und Pfad.** Der Editor bzw. bestätigte Assistent schreibt eine Task-Definition; `TaskDefinitions` koordiniert Tagesbindung, Löschung, Kalender, Vorlagen und Reihenfolge. `TaskTemplates.edit` übersetzt Draft-Vorlagen in bestehende/neue IDs; `SaveFlowGraph` nutzt diese Identitäten anschließend für Kanten, Wartezeiten, Ressourcen und Wiederholbarkeit.
+- **Überflüssige Arbeit.** `TaskTemplates.edit` sammelt die aufgelösten Definitionen und aktualisiert Vorlagen, obwohl `TaskDefinitions.saveEdit` die Rückgabe für normale Tasks verwirft. Das ist eine echte Übergabekopie. Für Flow-Saves ist die Rückgabe notwendig. `SaveFlowGraph` baut zusätzlich `oldSteps`, `definitions`, `stepIds`, `nodes` und `links`, weil der Editor stabile Schlüssel und Persistenz-IDs auseinanderhält; diese Trennung schützt offene Entwürfe und muss nicht pauschal verschwinden.
+- **Einfachste vollständige Lösung.** Die Rückgabe von `TaskTemplates.edit` als explizites Ergebnis nur dort anfordern, wo der Aufrufer sie braucht, oder eine gemeinsame Edit-Result-Struktur verwenden, die Vorlagenänderungen und Identitätsabbildung einmalig trägt. Normale Task-Edits dürfen bei gleicher Semantik einen ignorierbaren Write-Result vermeiden; Flow-Edits behalten eine einzige stabile Schlüssel→Persistenz-ID-Abbildung.
+- **Übergeordnete Chance.** Ein zentraler Definition-Edit-Service könnte Kalender, Vorlagen und Rang in einem Besitz bündeln, aber das würde bestehende Save-/Conflict-/Receipt-Grenzen vergrößern. Erst E2/U3/P-I und Flow-Save gemeinsam vergleichen; keine neue globale Autorität.
+- **Nachweis.** Gelesen: `TaskTemplates.java`, `TaskDefinitions.java`, `SaveFlowGraph.java`; vorhandene Anker: `TaskEditorFeatureRobolectricTest`, `FlowEditorPersistenceViewModelTest`, `FlowGraphEditorPersistenceTest`. Statisch; erforderliche Room-Probe: neue ID kollidiert mit im selben Edit gelöschter Vorlage → Gesamtänderung atomar ablehnen und alte Vorlage/Titel behalten; zusätzlich Flow-ID-/Kanten-/Lease-Mapping nach Wiederaufnahme prüfen.
+
+### Vergleichsszenarien für Elternprüfung
+
+1. **Schritt anhängen.** Leerer und nichtleerer Flow, parallele Enden, Abbruch, Undo, Wiederaufnahme: gleiche Kanten und Positionen bei höchstens einem Graphaufbau.
+2. **Satz ändern.** Teilfortschritt mit gespeicherten Werten über 999, Korrektur, „Rest erledigen“, Wiederöffnung und Abschluss: Werte, Buchungs-ID und Rücknahme identisch; keine Doppelvergütung.
+3. **Einzelaufschub.** A–D täglich fällig, nur A auf morgen, B–D heute erledigt, Neustart/Tageswechsel: am Folgetag A–D erneut ausführbar, A nicht doppelt, alte Buchungen und Fortschritt erhalten. Quelle: [#504](https://github.com/ThonkTank/AI-Secretary/issues/504).
+4. **Definition ändern.** Neue, geänderte und gelöschte Vorlage einschließlich ID-Kollision, laufender Timer und Flow-Kante: entweder atomar gespeichert oder vollständig unverändert, nie teilweise.
+
+
+
+## 6 · Unabhängige Phase-6-Blattbefunde E/I/O/Q/L/X auf `52994a8`
+
+Eine frische, verlaufslose Gegenprüfung hat die folgenden Blätter am exakt gleichen Remote-`main` vollständig gelesen. Q1, Q2, Q4, Q7 und Q8 waren bereits in den vorherigen Phase-6-Befunden enthalten und wurden nicht doppelt aufgenommen. Die Ergebnisse sind statisch; sie ersetzen keine Laufzeit-, Room-, Android-, Offline-, Upgrade- oder Geräteprobe.
+
+### E · Aufgaben- und Schritteditor
+
+- **E1–E3:** Der Editor versteckt das Dashboard während des Ladens und montiert Compose erst danach; Zurück vor der Montage fällt noch an die Shell. FLOW-Aufträge vergleichen neben der Task-ID einen bloßen Anzeigeplatzhalter, obwohl die ID routet. Die Generationstrennung bleibt Schutz. Vereinfachung: Routing an die ID binden, Host-Grenze behalten.
+- **E4–E6:** Seiten-/Navigationszustand und Draft-Snapshots werden wiederholt rekonstruiert; Bundle-Enum-/Default-Decoding ist zwischen `EditorStepSavedStateCodec` und `BundleValues` doppelt. CUSTOM-Dauer hat einen reset-empfindlichen zweiten Tipp. Vereinfachung: eine Decodierquelle und unveränderte Listen wiederverwenden, wenn kein Element geändert ist.
+- **E7–E9:** Undo gruppiert Rohänderungen, der semantische Vergleich trimmt Titel; Leerraum kann daher Undo beeinflussen, ohne Speichersinn zu ändern. CRC und Rückgabe kopieren den Session-Puffer. Der Eingabemodus ist absichtlich aus der Dauer abgeleitet; 45-Minuten-Grenze und leerer Übergang sind Verhalten, kein generisches Zahlenfeld.
+- **E10–E13:** Konfliktdaten zeigen nur Tag/Monat, obwohl das Jahr verglichen wird; Slot-/Zeitmetadaten werden für Zusammenfassung und Konflikttext getrennt gemappt; `TaskWeek` und `SheetWeek` berechnen Tagesauswahl doppelt. Note-only-Rückrufe tragen keine Schritt-ID und können verspätet den falschen offenen Draft treffen. Nutzerseitig zuerst die Identität des Rückrufs vereinheitlichen; Kalender-/Darstellungsunterschiede nur bei gleichem Ziel angleichen.
+- **E14–E17:** Wrapping wird in Measure und Layout wiederholt; Instrumentierungs-Fixtures starten DAILY so, dass der erste Kadenz-Tipp wirkungslos sein kann; Golden-Setup und Step-Captures sind doppelt und decken Scrollen/Großschrift nicht ab. Shared row calculation und ein gemeinsamer Golden-Harness sind Kandidaten, ohne den echten Hostpfad aus der Abnahme zu entfernen.
+
+### I · Ablaufeditor
+
+- **I1–I3:** Activity-Ergebnis und Wake-Scheduler werden nicht vollständig vom Aufrufer geprüft; Draft sucht Schritte wiederholt per ID; Arrangement prüft überlappende Vorgängermengen und baut Graphen mehrfach. Ein Draft-Revisionsindex bzw. gecachte gültige Spans kann Arbeit entfernen, aber Save-Gateway und stabile IDs bleiben.
+- **I4–I6:** Board, Layout und Gesten berechnen Frontier/Vorgänger/Nachfolger mehrfach. Gleich weit entfernte Ziele sind reihenfolgeabhängig. Eine gemeinsame Graphprojektion pro Draftrevision und deterministische Tie-Break-Regel vereinfachen alle drei Wege.
+- **I7–I9:** Finish validiert im UI und erneut im Save-Worker; die zweite Prüfung ist wegen der Persistenzgrenze nötig, die erste sollte auf Navigationseingabe begrenzt werden. ViewModel und Session kopieren Undo-Historie doppelt; verwaiste Revisionen und unterbrochener Head-Austausch sind offen. Flow- und Shared-Codec teilen Header-/Versionswissen; ein unabhängiger Writer/Reader-Vertrag fehlt.
+- **I10–I12:** Gateway ist bereits dünn, benötigt aber einen Exactly-once-Adaptertest. Golden baut denselben Graphen zweimal und schreibt doppelte Bilder; Prozessneustart mit neuem Besitzer ist gegenüber bloßer Recreation nicht belegt.
+
+### O · Laufübersicht und Wecken
+
+- **O1–O2:** Dezimal-Editor und Laufdialog besitzen getrennte Einheiten/Rundungen; 90.000 ms können als 1,5 bzw. 2 Minuten erscheinen. Die Eingabeziele unterscheiden sich sinnvoll, die Umrechnung muss jedoch eine Quelle besitzen.
+- **O3–O4:** Ein Wait-Update kann beim Schreiben und bei der Tagesaktualisierung zweimal `REPLACE` planen; Compose, Activity und Chain-Strip verwenden unterschiedliche Uhr-/Konversionsgrenzen. Ein Owner sollte entscheiden, ob ein Deadline-Wechsel tatsächlich neu planen muss.
+- **O5–O8:** Vessel-Sichtbarkeit und Animation verwalten eigene Callbacks; jeder Vordergrundtick scannt alle Deadlines; Scheduler-Fehler erreichen den Monitor nicht; Materialisierung und Runtime duplizieren Fixtures und eine Belegungsabfrage. Nächsten relevanten Termin behalten und expired IDs separat markieren; Fehler- und Schutzpfade erhalten.
+
+### Q · Tagesaktionen (ohne bereits geprüfte Q1/Q2/Q4/Q7/Q8)
+
+- **Q3:** `TodayRequest.sameWorkAs` identifiziert nur über `taskId`, Dialoge über `TodayItemTarget.key`; zwei Ausführungen derselben Aufgabe können eine Pending-Anfrage verlieren. Der Zielschlüssel muss die einzige Anfrageidentität werden.
+- **Q5–Q6:** Compose führt Schlüssel-/Reihenfolgelisten in mehreren Zweigen; Laden kann Scrollanker verlieren. Drag-Release berechnet Ziele wegen Randscrollens neu, aber Compose bricht bei Projektionswechsel ab, während der Native-Weg fortsetzt. Gemeinsame stabile Projektion, gleiche Abbruchregel und expliziter Rückmeldeweg.
+- **Q9–Q10:** Reward-Queue, Animator und Activity-Quittung sind drei Verträge; Exactly-once-Acknowledgement muss von der Business-Veröffentlichung getrennt bleiben. Der Handler akzeptiert `LATER`, die aktuelle Widget-Fabrik bietet dafür aber keine passende Aktion. Entweder sichtbare Aktion und Handler angleichen oder den Unterschied verständlich begründen; kein stilles Phantomziel.
+- **Q11–Q13:** Room-Fixture markiert 999 Schritte einzeln; Bulk-Operation wäre einfacher, muss aber Original-Buchungs-ID bei Rücknahme prüfen. Combo-Decay prüft Mittwoch, nicht die Dienstaggrenze. Agent-Proposals laden den Katalog wiederholt und prüfen bei gleichrangigen neuen Aufgaben nicht die Titelreihenfolge.
+
+### L · Tagesansicht und Kartenvergleich
+
+- **L1–L4:** Abgeschlossene Historienzeilen werden auch außerhalb des Viewports aufgebaut; Native/Compose-Drag reagieren verschieden auf geänderte Projektion; Zeilen duplizieren Aktionslabel/-auswahl; Timer tickt versteckte Fokusheader und kollabierte Zeilen neu. Ein begrenztes gemeinsames Viewport-/Aktionsmodell spart Arbeit, ohne Korrektur- und Swipe-Ausnahmen zu vermischen.
+- **L5–L8:** Ringgeometrie ist für Größe, Zeichnen und Hit-Test dreifach; Vessel-Callbacks können beim Detach doppelt an-/abgemeldet werden; Golden-Setup ist doppelt; Note- und Full-Step-Instrumentierung wiederholen sich. Geometrie und Callbackbesitz einmalig definieren, sichtbare Zwischenstände und echte Dialogbestätigung weiter prüfen.
+- **L9–L12:** Interaktionsprüfungen sichern Fokus, aber nicht immer Ziel/Room-Reihenfolge; Prototype und Native wählen Reward-/Timertext getrennt; Reorder-Schwellen und Animation sind doppelt; Benchmark-Fingerprint läuft bei jeder relevanten Änderung über offene Aufgaben. Gemeinsame Interaktionsspezifikation und selektive Messung sind Kandidaten, sofern der produktive Pfad unverändert bleibt.
+
+### X · Gestaltung und Bildvergleiche
+
+- **X1–X4:** DayPalette und DayPaletteAnchor können driften; Bitmap- und Vektorpfad bereiten Grain doppelt vor; Accessibility-Rolle und physische Touchgröße sind bewusst getrennt, TalkBack-Reihenfolge aber nur implizit; Kontrastprüfung lässt `ink2` aus. Palette-/Anchor-Quelle vereinheitlichen, Schutzunterschiede behalten und Traversal explizit prüfen.
+- **X5–X8:** Grain läuft für jede Textzeile erneut durch die Elternkette; Compose löst Koordinaten sofort und per `post` erneut; Ringgruppen allozieren Zwischenraster; Builder filtert/sortiert inaktiven Ankern nach einer Eingabereihenfolge. Gemeinsamer clipped coordinate space und unveränderte Koordinaten-Caches sind Kandidaten; späte Platzierung bleibt nötig.
+- **X9–X13:** Pixel-Vorscan kann die reichere Standarddiagnose verdecken; GoldenAssertions kopiert ganze Pixelarrays und ignoriert bei Toleranz Alpha; Preview-Fixtures und Bildreferenzen sind veraltet; Robolectric-Tests starten Room/SQL-Tracing auch für reine Projektionen. Ein gemeinsamer Golden-Harness und getrennte pure-/Room-Suites senken Prüfaufwand, ohne Bild-, Alpha- oder Gerätepflichten abzuschwächen.
+
+### Elternentwurf und Gegenprüfung
+
+E/I/O/Q/L/X werden als sechs gekoppelten Elternbereiche weitergeführt: je ein Index/Projection-Besitzer für Editorgraph und Tagesprojektion, ein zentraler Zeit-/Deadline-Umrechner, ein eindeutiger Zielschlüssel für Pending-Aktionen sowie ein gemeinsames Interaktions-/Golden-Protokoll. Prozess-/Generation-, Save-/Transaktions-, Reward-/Acknowledgement-, Offline-/Upgrade- und Gerätegrenzen bleiben eigenständig. Vor Phase 7 sind mindestens diese Wege mit gleicher Ausgangslage zu spielen: Editor mit verspätetem Note-Rückruf, Flow mit vier Ästen und Prozessneustart, identischer Wait über Today und Runs, Drag bei Katalogwechsel, Repetition mit Korrektur/Reward, Widget-`LATER` sowie Alpha-/Touch-/Large-font-Goldenänderung.
+
+
+## 6 · Unabhängige Phase-6-Blattbefunde A/W/C auf `52994a8`
+
+Eine zweite frische, verlaufslose Gegenprüfung hat A1–A8, W1–W3 und C1–C3 einschließlich der relevanten App- und Compose-Hosts vollständig gelesen. Z1–Z6 wurden wegen der bestehenden Phase-6-Statusbelege nicht doppelt aufgenommen. Die Befunde sind statisch.
+
+### A · Update
+
+- **A1–A2:** `UpdateConfiguration.Environment` und die Entwicklung-/Testmodi tragen doppelte bzw. ungenutzte Form; die 24-Stunden-Fälligkeit ist konzeptionell doppelt. Remote-Zugriff und automatische Prüfung bleiben getrennte Nutzerregeln. Kandidat: ein expliziter Update-Policy-Besitzer und ein gemeinsamer Due-after-Interval-Helfer. Clock-Seam bleibt für deterministische Tests.
+- **A3–A6:** Releaseauswahl, Allowlist, Metadaten-, Größen-, Checksum-, Paket-, Versions- und Signaturprüfung sowie atomarer `.partial`→`.apk`-Wechsel sind Schutzpflichten, keine Slop-Kandidaten. Vereinfachung nur an der Außenkante: ein `UpdateGateway.check/download`, interne Transport-/Metadaten-/Regelbesitzer bleiben getrennt. Offline-Kompatibilität `forest-offline-` erhalten.
+- **A7–A8:** `VerifiedUpdate`, typisierte Fehler, Saved-State und Permission-Rückkehr schützen die Installationsgrenze. Kleine Logging-/Host-Ports könnten zu einem Host-Adapter gebündelt werden; Verifikation darf niemals mit Installation verschmelzen. Automatischer Fehler bleibt Status/Log, manueller Fehler Status plus Dialog; Recreation revalidiert den Pfad.
+- **Bedienvergleich:** Produktion resume + abgelaufene Prüfung, Debug/Test ohne Netz, Angebot verschieben, neueres Angebot sofort, untrusted Redirect/Checksum/Paket/Signer und fehlende Unknown-Source-Erlaubnis müssen dieselbe Sicherheitsentscheidung über automatische, manuelle und wiederaufgenommene Wege liefern. Es gibt keinen belegten Anlass, die Schutzschritte zu verkürzen.
+
+### W · Widget
+
+- **W1–W3:** Ein Lesedurchlauf und größenabhängige Projektion sind sinnvoll. Drei kleine Widget-Modelle und ein spezieller Permission-Missing-Konstruktor sind Vereinfachungskandidaten; `WidgetUpdateCoordinator` und `TaskWidgetProvider` bleiben die richtige Grenze. Datenbank-/Kalenderarbeit nicht in den Provider verschieben.
+- **Bedienvergleich:** Keine Widgets startet keine Quelle; vier Größen teilen den aktuellen Dashboard-/Kalenderlesevorgang; eine langsame alte Leseantwort darf die neuere Invalidierung nicht überschreiben; fehlende Kalenderberechtigung bleibt ein leerer Kalenderzustand. Terminal-/Flow-Aktionen öffnen sicher die App, normale Schrittaktionen gehen über `TaskActionHandler` und invalidieren anschließend das Widget. Eine vermeintliche `LATER`-Handleraktion ohne sichtbare Factory-Aktion ist als Vertragsabweichung zu klären, nicht still zu lassen.
+
+### C · Kalender und Protokollierung
+
+- **C1–C3:** `CalendarPolicyProvider`, explizite `CalendarResult`-Varianten und `AppLogger` sind trotz ihrer Größe berechtigte Verträge: Permission fehlt, Provider fehlt und Providerfehler haben unterschiedliche sichtbare Folgen. Der permissive Default von `CalendarDataSource.isCurrent()` ist dagegen eine falsche Sicherheit; jede Quelle sollte Frische explizit liefern. `CalendarRepository` bleibt die einzige Cache-Implementierung.
+- **Bedienvergleich:** Fehlende Berechtigung erzeugt null Providerabfragen, Grant invalidiert und erlaubt den nächsten Read; Policy GOOGLE_ONLY/ALL_VISIBLE bleibt unterscheidbar; DST/Tag/Zone erzeugen ein neues exklusives Fenster; null Cursor ist unavailable, Exception ist error und wird geloggt. Options, Today und Widget verbrauchen denselben Kalendervertrag; nur passende Widgetgrößen präsentieren Termine.
+- **Schutzgrenze:** `DiagnosticBootstrap` bleibt außerhalb der Business-Services. Normaler App-Start, Activity und Receiver kehren während Diagnose früh zurück; Business-DB-Zugriff bleibt bis zur normalen Freigabe gesperrt.
+
+### Elternentwurf
+
+A/W/C werden gemeinsam mit F3/F9–F16, X und Update-/Widget-Ketten verglichen. Kandidat ist eine schmale Update-Gateway-/Policy-Außenkante, ein kompakter Widget-Snapshot und ein verpflichtender Kalender-Frischevertrag. Verifikation, Installer-Capability, Diagnoseguard, Kalenderstatusvarianten, Offlinebetrieb und Geräte-/Installationspflichten bleiben getrennte Schutzverträge.
+
+
+## 6 · Unabhängige Phase-6-Blattbefunde M/U/D auf `52994a8`
+
+Eine dritte frische Gegenprüfung hat M2, M3, M5, M7, M11–M15, U4, U10–U13, U19–U23 sowie D1, D2, D4, D6, D7, D9–D17 vollständig gelesen. M8–M10 und U1–U3 waren bereits in dieser Arbeitsunterlage enthalten und werden nicht doppelt gezählt. Der gemeinsame Befund: Die Architekturgrenzen UI/Assistent/Widget/Worker → typisierter Use Case → Room-Transaktion → Domain-Repositories → Room sind funktional; scheinbare Kopien sind meist eingefrorene Ausführung, Vorschau/Admission, Dashboard/Today oder lokale Tageszeit/Epoch-Zeit.
+
+### Domainblätter
+
+- **M2:** Drei-Wege-Merge aus Basis, aktuellem Stand und Draft ist zentral und die erneute Persistenzprüfung nötig. Konflikte bleiben transient; kein zweiter Faktenspeicher. Szenarien: unabhängige Titeländerung bewahrt aktuellen Planfortschritt; ONCE-Wechsel mit verlorener Kadenz wird explizit konfligiert; veraltetes Speichern überschreibt nichts.
+- **M3:** `TaskCalendar` besitzt Rekurrenz, Anker, Cursor, Grenzen und Missed-Policy; `ScheduleCalculator` berechnet Termine. Room und Materialisierung sind Projektionen, keine zweite Datumsautorität. Intervallanker, Wochentage, ausgeschöpfte Grenzen und Mitternachtswiederholung müssen identisch bleiben.
+- **M5:** Schrittdefinitionen, Prescriptions und Mengen werden bewusst in eingefrorene Occurrence-/Flow-Schritte kopiert, damit Vorlagenänderungen keine Historie ändern. Konstruktor-Revalidierung ist Schutz, kein YAGNI. Resttimer entstehen erst nach erfolgreicher Transaktion.
+- **M7:** Agent-ChangeSets tragen Snapshot/Fingerprint; Bestätigung lädt nur referenzierte Aufgaben und schreibt als atomare Batch mit Receipt. Stale, doppelte, 100er-Batch- und FLOW-Ablehnung bleiben sichtbar; Receipt ist Idempotenznachweis, kein zweiter Katalog.
+- **M11–M12:** Flow-Kandidat, Startangebot, gefrorener Run und Run-Summary sind unterschiedliche Lebenszyklen. Kandidaten reservieren keine Kapazität; der Run friert Graph, Schritte, Waits, Zahlungen und Claims. Vorschau-/Admission-Trennung und Run-Rollback nicht zusammenlegen.
+- **M13–M15:** Combo-Fortschritt, Verpflichtung und Verfallsbeleg bleiben getrennt; Reward-Receipt bündelt unveränderliche Buchungen, Ledger bleibt autoritativ; Dashboard ist reichhaltiger als die sichtbare Today-Projektion. Eine gemeinsame Read-Snapshot-Schicht ist nur als späterer Gesamtentwurf mit Paritätstests vertretbar.
+
+### Use-Case-Blätter
+
+- **U4:** Agent-Katalog wird gezielt und kanonisch geladen; Vorvalidierung plus erneutes Laden beim Schreiben schützt vor stale/archived/FLOW-Zielen und Teilwrites. Nicht entfernen.
+- **U10:** Flow-Kandidatenplanung erzeugt stabile Source-Keys und prüft vorhandene Kandidaten batchweise. Gemeinsamer Due-Iterator mit normaler Planung ist ein späterer Performancekandidat, aber unterschiedliche durable facts bleiben.
+- **U11–U12:** Dashboard lädt eine reichhaltige immutable Projektion; TodayQueue/Agenda lädt selektiv sichtbare Arbeit. Reward/History/Undo und FLOW_STEP-Ausschluss machen die getrennten Projektionen sinnvoll.
+- **U13:** Item-Bewegung/Hide/Restore/Defer und Schrittbewegung schreiben verschiedene Fakten. „Später“, Ausführungsrang und Cross-Occurrence-Schutz dürfen nicht in einen generischen Move-Command verschmolzen werden.
+- **U19–U20:** Flow-Load/Save mappt temporäre Editor-Keys zu dauerhaften IDs in einer Transaktion. Preview-Capacity reserviert nichts; Start revalidiert live. FlowCapacityEdit kann nur bei identischen keyed errors und Transaktionsfolgen in SaveFlowGraph aufgehen.
+- **U21–U23:** `GraphFlowRuntime` ist einziger Besitzer der Lauf-/Reward-Änderung; WakeScheduling folgt erst nach Commit. FlowOccurrences, RunRepository, Monitor und Agenda teilen stabile Runtime-IDs, bleiben aber interne Ausführung, Monitor und sichtbare Sheets. Start, Wait, Completion, Collection, stale action und Doppelzahlung als einheitliche Szenarien prüfen.
+
+### Daten-, Repository- und Prüfverträge
+
+- **D1/D2/D4/D6/D7:** Domain bleibt Android-/Room-frei; lokale Kalenderdaten, Epoch-Timer und Zonen bleiben getrennte Zeitquellen. `ScheduleCalculator` bleibt einzige Rekurrenzlogik; Katalog-/Storage-Codes und immutabile Snapshots bleiben unabhängig prüfbar; Completion/Undo ändern den sichtbaren Projektionstand, nicht den Rekurrenzcursor.
+- **D9/D10/D11/D12:** Positionskompaktierung gilt für normale Aufgaben, nicht für graphbesessene FLOW-Schritte. Hidden, deferred, skipped und whole-task resumption sind unterschiedliche Nutzerziele. `TodayAgenda` bleibt sichtbare Arbeit ohne Dashboard-Historie; typed move results schützen no-op, invalid, closed und cross-occurrence Fälle.
+- **D13/D14/D15:** Execution-, Advancement-, Rest- und Repetition-Ergebnisse bleiben getrennt, weil sie unterschiedliche Rückmeldungen/Schreibfolgen besitzen. Fixtures sind keine Produktionsduplikate; unabhängige Reward-/Combo-Oracles schützen Rundung, Partial Harvest und signed Undo.
+- **D16/D17:** Task-Art und Graph-Topologie sowie Runtime-Identity sind getrennte Invarianten. Roots, cycles, joins, waits, resources, collection, double-click idempotence und Ausschluss interner FLOW_STEP-Karten bleiben als Verträge erhalten.
+
+### Elternschluss
+
+Keines dieser Blätter rechtfertigt eine sichere Phase-6-Löschung. Die belastbaren Kandidaten für Phase 7 sind: gemeinsamer Due-Stream für normale/Flow-Planung, gemeinsamer immutable Read-Snapshot erst nach Today/Dashboard/Widget-Paritätsnachweis und dünnere typisierte Façades, wenn Aufrufer parent-result direkt übernehmen können. Die wiederkehrenden Szenarien sind stale Agent-Bestätigung, ONCE-/Intervallwechsel, Vorschau→Kapazitätsänderung→Start, Flow-Prozessneustart, Collection doppelt auslösen, einzelne Schritte verschieben/verbergen sowie Mitternacht/DST/Zone.
