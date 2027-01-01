@@ -2249,3 +2249,111 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. run-upgrade-test.sh 15, 64–79 und current_upgrade_clock.py 36–43 bauen denselben Instrumentierungsaufruf samt Erfolgsauswertung zweimal. Eine gemeinsame Auswertung verhindert abweichende Fehlerbehandlung an beiden Tagen. Die separate Nur-Lese-Diagnose prüft zusätzlich Protokoll und Prozessende (diagnostic_probe.py 17–29, 49–66).
 - B. fe59d775 ergänzte resume und retry, 79c90798 beendete den API-35-Übergang. teststrategie.md 145–153 und ADR-042 38–49 erklären Uhrwiederherstellung und beide Quellen auf API 37. releasing.md 88–96 und run-upgrade-test.sh 86–105 stimmen beim einmaligen Modellnachweis überein. Keine Änderung erforderlich.
 - C. run-upgrade-test.sh 68–75 und current_upgrade_clock.py 38–42 akzeptieren bei Exit 0 auch „OK (1 probe)“ zusammen mit „Process crashed“. Die Testdoppel liefern diese Signale nur getrennt (test_upgrade_runner.py 52–66, 214–220, test_current_upgrade_clock.py 53–54, 129–133). Ein Mischfall je Runner deckt den falschen Erfolg ohne Emulator auf. Vergleichbare Ablehnung in run-diagnostic-lifecycle.py 25–28.
+
+### DO1 · Einstieg und Produktvertrag
+
+- A. README 44–48 und architecture-map 11–16 wiederholen Pflegegrenzen. Ein Verweis spart Doppelpflege.
+- B. README 93–96 zählt zehn Wizard-Ansichten. Seit 56740c3f führen 08 und 10 mit task_id ins Bestandsblatt (TaskEditorGoldenScenario 47–58, 99–102, TaskEditorComposeScreen 104–106, produktziele 40–41).
+- C. TaskEditorComposeGoldenRobolectricTest 27–40, 81–95 vergleicht Pixel ohne Prüfung der Oberflächenart. Der Testname belegt keine zehn Wizard-Fälle.
+
+### DO2 · Kartenvergleich und Tagesliste
+
+- A. compose-task-card-prototype 69–72, 90–93 und tagesliste-compose 31 pflegen den Umfang doppelt. Seit c3438959 zählt CardPrototypeSession 233 vier Szenarien einschließlich list, der Bildabschnitt noch drei.
+- B. ADR-020 24–25 und Prototyp 85–88 nennen unterschiedliche alte API-Matrizen. Seit d850d596 gilt für die native Vollsuite 37.0 mit Animationen (change_scope.py 15, verify.yml 215, test_workflow_contract.py 491–502). Ein Profilverweis verhindert Scheinsicherheit.
+- C. TaskCardComparisonInstrumentationTest 150–186, 235–243 erzeugt 16 PNGs, prüft Farbpixel für drei Routinebilder und sichtbare Zeilenzahlen, keine visuelle Gleichheit. Physische Abnahme separat (tagesliste-compose 31).
+
+### DO3 · Tagesprojektion und Widget
+
+- A. ADR-004 40–42 und ADR-011 24–29 wiederholen den Dashboard-Eingang. Seit ebdfed8b erhält WidgetDashboardMapper 22–32 TodayAgenda.Focus (D11 → W2, siehe auch AA7 B). Ein Verweis vermeidet die Annahme eines Vollabrufs.
+- B. „Refresh ist lesend“ (ADR-004 21) verdeckt die bedingte Tagesvorbereitung vor dem Lesen (WidgetPresenter 50–51, 59–61, WidgetContentReader 30–47, CurrentDayPreparation 64–80). Getrennte Phasen erklären mögliche Schreibkosten.
+- C. WidgetContentReaderTest 39–81 zählt Vorbereitung, Lesezugriffe und Kalender mit Testdoubles. today-placement-actions 69–72 nennt API 26 und 35, TodayPlacementRoomTest 29–30 seit d850d596 nur 35.
+
+### DO4 · Jahresringe und Buchungen
+
+- A. jahresringe.html 152–162, 215–218 aus 0292fa2f bildet Abstand und Dreiecksteilung aus WoodGrainGeometry 40–42 und WoodGrainContours 25–30 separat nach. Vergleichsstand kennzeichnen, um parallele Pflege als Produktreferenz zu vermeiden.
+- B. ADR-001 18–20, 35–36 nennt täglichen Fixabzug und Buchung erst beim Abschluss. ADR-024 30–40 und ADR-025 22–27 erklären Terminregel und sofortige Differenzen (ComboPolicy 5–6, 20–22, StepExecutionService 106–109, RewardAccounting 177–186, #577 477c5f4b).
+- C. ScheduleAwareComboDecayTest 41–55 und XpComboRobolectricTest 641–650 schützen freien Tag und Teilbuchungen. Bestätigter Nullabschluss löst die Pflicht, Korrektur auf null öffnet sie wieder (RewardAccounting 52–55, XpComboRobolectricTest 211–216, 696–710). Die Unterscheidung fehlt in ADR-025 25–27.
+
+### DO5 · Platzierung und Archiv
+
+- A. ADR-021 17–28 und produktziele.md 29–34 führen Karten und Archivbearbeitung doppelt. Der Produktvertrag genügt für die Bedienung. Schlüssel und Sortierfolgen erklären TaskListCatalog 53–65, 82 und TaskManagementUiState 112–118.
+- B. ADR-021 45–47 ersetzt zwei Aussagen aus ADR-017 25–27, übergeht die Notizsuche. Tatsächlich gelten nur Titel (ADR-021 29–31, TaskListCatalog 51–52, 70–75, TaskManagementUiStateTest 166–173). Vollständiger Ablösehinweis vermeidet falsche Erwartungen.
+- C. all-tasks-characterization.md 3–8 nennt 13 Bilder. Seit d850d596 prüft TaskManagementComposeGoldenRobolectricTest 38–68 zehn. Leere Suche und Filter prüft TaskManagementComposeInstrumentationTest 70–102 funktional. Beide Tests verlinken spart die veraltende Zählung.
+
+### DO6 · Fokus und Maserung
+
+- A. ADR-014 25–31, 44–47 nennt nur Drag als Ausnahme vom Zeilenlimit. Im Detail öffnet auch „weitere“ alle Zeilen (DashboardRenderer 353–355, FocusStepListLayout 164–173, 244–246). FocusTaskViewTest 451–474 verlangt den nicht klickbaren Hinweis nur im isolierten Test.
+- B. ADR-018 29–30 und wood-grain-benchmark.md 82–85 beschreiben Marching Squares. Seit ae68a2a3 laufen auch Ecken und Einzelanker über Dreiecke (WoodGrainRenderBuilder 13–23, 38–56, WoodGrainContours 25–30). Den damaligen Messstand kennzeichnen vermeidet einen vermeintlichen zweiten Algorithmus.
+- C. wood-grain-benchmark.md 7–10, 70–72, 89–97 nennt 8–14 Konturen und doppelt die Hostbudgets. WoodGrainBenchmarkTest 116–131, 146–155 setzt 12/10/8 zweimal, 31–32, 77–87 prüft optional nur den nichtnegativen Median. Gemeinsame Anker verhindern abweichende Messungen. Ein grüner Lauf belegt keine Budgeteinhaltung.
+
+### DO7 · Schritte und Satzpausen
+
+- A. ADR-040 59–80 und today-placement-actions.md 26–34 wiederholen seit e4b137b9 Auftrag, Anhängen und Wiederholung. Ein Verweis auf den Speichervertrag genügt (AddTodayStep 71–92, AddTodayStepRobolectricTest 233–301).
+- B. ADR-015 3, 20–27 gilt als ersetzt, ADR-032 17–20, 30–32 schließt virtuelle Aktionen aus. Mit ADR-039 13–18 kehrten Balken samt virtuellen Tasten zurück (FocusStepRowView 110–117, SetBarsView 192–237). Ein Hinweis dort macht die weiter benötigte Tastaturbedienung auffindbar.
+- C. ADR-015 45–46 nennt Mindestgrenzen. SetBarsViewTest 85–86, 96–126 misst die View, prüft Klick und Enter, aber keine Knotengrenzen. Ein verkleinertes touchBounds 234–237 bliebe grün. ADR-040 126 nennt API 26/35, seit d850d596 läuft StepQuickEditRobolectricTest 33–35 nur auf 35.
+
+### DO8 · Ablauf und Gefäße
+
+- A. ADR-036 100–102 beschreibt nur Verlängern. flow-sheet-chain-vessels.md 81–86 und FlowDeadlineIntegrationTest 75–84 belegen auch Verkürzen. Einmalige Beschreibung am Wartevertrag vermeidet eine falsche Einschränkung (FlowGraphExecution 136–181).
+- B. Seit 7a677c7e widersprechen Pfeile, Startrhythmus und Anordnung im Dialog ADR-036 29, 44–50 (FlowTileBoard 210–212, FlowTileEditorScreen 187–196). Historische Trennung kennzeichnen, um vorhandene Bedienwege zu schützen.
+- C. flow-sheet-chain-vessels.md 3–6, 55–56 beschreibt die frühere Titelhälfte aus 12a8aec4. Seit 7e600728 sitzt die Leiste über die volle Zeilenbreite (TodayOverviewView 329–334, 472–473). GraphFlowSheetGoldenRobolectricTest 71–97 zeigt weiter den Testkopf (FocusCardView 215–222). FlowDeadlineIntegrationTest 94–103 prüft Text und Auszahlung, keine Breite. Die Bildnachweise gelten nur für die isolierte Karte.
+
+### DO9 · Optionen und Updates
+
+- A. ADR-009 16–29 wiederholt Hostliste und Grenzwerte aus UpdateTrustPolicy 18–21 und UrlConnectionHttpTransport 20–24. Verweise sparen doppelte Wertpflege. Prüfung jedes Redirects und der APK bleibt maßgeblich.
+- B. 3718e38c erklärt den Wechsel von ADR-007/013 (je 3–7) zu ADR-023. ADR-008 45–48 und ADR-023 45–49 wiederholen denselben Lebenszyklus. Die Serialisierung gilt je ViewModel (OptionsViewModel 411–419, 450–461), der Cache ist gemeinsam (GitHubUpdateRepository 50, 114–116).
+- C. ADR-009 31–42 und ADR-023 34–36 trennen Erstprüfung und Wiederherstellung unzureichend. Beim Restore werden Metadaten und URL rekonstruiert. Für die APK selbst zählt nur isFile() (OptionsRequestSavedStateAdapter 52–53, 75–81, VerifiedUpdate 18–23). OptionsViewModelTest 170–189, 492–503 belegt READY mit leerer Datei, keine Inhaltsbindung. Siehe A8.
+
+### DO10 · Assistent
+
+- A. assistant.md 58–62, 86–97 wiederholt Fallzahlen, Tabellen und Bewertungsregeln aus AssistantParityScenario 76–110 und EverydayScenario 115–131. Direkte Testverweise sparen Pflege, die Trennung von Wiedergabe und echter Geräteinferenz bleibt wichtig.
+- B. Seit 86886bfe beschreibt assistant.md 7 den nächsten passenden Kalendertag zu allgemein. FormValues 66–68 bildet den 29. Februar nach März 2028 auf den 28. Februar 2029 ab. FormInterpreterTest 29–40 prüft den Jahreswechsel am 15. Februar. Siehe H7.
+- C. Die Alltagsprobe aus ce1f473e kann trotz assistant.md 86 technische Fehler übersehen. Nach zwei Fehlversuchen entsteht eine Rückfrage (FormInterpreter 72–79, 233–249), die bei unklarem Auftrag als CLARIFIED zählt (EverydayScenario 121–123, 146). Siehe H10.
+
+### DO11 · Altbestand und Diagnose
+
+- A. orphan-flow-recovery.md 5–11 wiederholt die Gruppierung aus OrphanFlowRecovery 11–15. Der Verweis auf den Öffnungsbericht genügt. Die separate Diagnose sperrt Room (DatabaseFactory 20–26) und meldet Schema, FK- und Ablaufprobleme ohne Archivzählung (DiagnosticProbeInstrumentation 82–101).
+- B. 2eb24974 erklärt die historische Grenze in ADR-035 3. Zeilen 79–98 nennen sechs alte Pflichtläufe noch „aktuell“. Maßgeblich sind 0.2.226/36 und letzter stabiler Offline-Release, bei Gleichheit einmal (releasing.md 77–78, current_upgrade_smoke.py 85–95, test_current_upgrade_smoke.py 173–181). Spaltenweise Kopie 24–33 bleibt relevant.
+- C. scenario.json 424–434, 1049–1062 schützt den Archivinhalt. ADR-038 67–70 verspricht nur aggregierte Diagnose. diagnostic_probe.py 25–29 akzeptiert beliebigen nichtleeren Bericht bei gültigem Protokoll, test_diagnostic_probe.py 17–25 sogar ohne Ablaufzähler. Fehlende Zähler oder Nutzdaten im Bericht blieben dort unentdeckt.
+
+### DO12 · Prüfstrategie
+
+- A. ADR-042 30–39, teststrategie.md 166–172 und releasing.md 115–123 beschreiben denselben Methodenabgleich. Ein Verweis spart dreifache Pflege, ohne Vollsuite, Klassen-Soak und signierte Probe zu vermischen.
+- B. ADR-037 3, 19–28 ist ausdrücklich historisch. ADR-042 22–30 schichtet mehrere Soak-Regeln übereinander (#509, b7a4f5ea). Bei den Workflows zählt nur die Soak-Datei, verify.yml allein genügt nicht (change_scope.py 13–21, 142, test_change_scope.py 145–147).
+- C. test_change_scope.py 134–153 übernimmt die Auslöser aus SOAK_INPUTS selbst. Ein entfallener Einzelpfad bliebe dort grün. Unabhängige Pfadfälle kosten keinen Gerätelauf. test_instrumentation_runner.py 335–385 schützt erst die ausgewählte Ausführung.
+
+### DO13 · Signierung und Wiederherstellung
+
+- A. ADR-005 7 schreibt Paket und Fingerprint auch dem Gradle-Vertrag zu. app/build.gradle.kts 65, 82–91 setzt die ID wörtlich und liest nur Repository, Assets und Präfix aus dem Releasevertrag. release_tool.py 178–185 und verify.yml 399–402, 420–424 prüfen die Identität separat.
+- B. CHANGELOG.md 3–5 verweist auf Releases und Historie. Auch signing-and-recovery.md 20–23 bündelt Verweise (#544). Beim Recovery-Befehl 65–84 fehlen die Sollwerte aus verify.yml 512–513. validate allein akzeptiert intern stimmige Fremdkandidaten (test_release_tool.py 198–210). Der unabhängige Handvergleich bleibt entscheidend.
+- C. signing-and-recovery.md 216–220 untersagt Passwörter als Argumente bei der Secretpflege. Im Paketjob setzt keytool das Store-Passwort als Argument ein (verify.yml 399–400). test_workflow_contract.py 475–486 prüft die Umgebungsübergabe nur für apksigner (416–417). Dieselbe Kontrolle für beide Werkzeuge verkleinert die Offenlegungsfläche.
+
+### DO14 · Kachelbeispiele
+
+- A. approved-tiles.html 95–96, 137–141, 213–214 hält eigene Beispiele und Geometrie, der Beispielwechsel hängt von externem Tweak ab. Historischer Entwurf ohne Android-Prüfung.
+- B. README im Referenzordner flow-editor 7–13, 17–22 nennt vier Starts ohne Graph-Verzierungen. Seit 7a677c7e zeichnet FlowTileBoard 211–212 Pfeile, tiles-320.png zeigt fünf Starts. Getrennte Datierung vermeidet falsche Regressionsmeldungen.
+- C. FlowTileEditorRenderTest 31–44, 58–77, 115–117 vergleicht fünf Android-Bilder exakt, mit abweichenden Wäsche- und Essensbeispielen. Die Browserfälle aus README 30–35 sind dadurch nicht belegt.
+
+### DO15 · Tages- und Widgetbilder
+
+- A. README im Referenzordner homescreen 10–19 beschreibt sechs Telefon- und vier Widgetbilder. Alle vier zeigen Morgenroutine, die Vorschau nutzt ein gemeinsames Gym-Beispiel (HomescreenPreviewActivity 126–140, DebugPreviewFixtures 45–55). Eigenständiger Designbeleg.
+- B. 47da6577 und 76beb23c erklären die Ausgangsbilder. README 3–6, 21–23 verweist auf externes HTML und künftige Vergleiche. Der heutige Prüfumfang steht bereits in golden-risks.tsv 38–49, 77–83. Ein Verweis vermeidet eine zweite Zustandsliste.
+- C. HomescreenGoldenRobolectricTest 36–104, 132–148, 222–226 vergleicht 19 Android-Goldens exakt. Beim Abendbild 05 prüft der Test Titel, Beschnitt und Farbe, keine Pixelgleichheit mit dem Entwurf.
+
+### DO16 · Kontaktblätter des Editors
+
+- A. README im Referenzordner task-editor 19–29, 62–65, 81–86 und beide Kontaktblätter halten zehn plus fünf freigegebene Ansichten fest. Seit d850d596 nur drei adaptive Goldens (TaskEditorAdaptiveGoldenScenario 10–17). Die Trennung bewahrt die Freigabe ohne doppelte Baselinepflege.
+- B. README 5–8 und Golden 08-uebersicht.png zeigen „Löschen“ direkt. Seit 56740c3f führt Fall 08 mit ID ins Aufgabenblatt (DO1). Löschen erscheint erst in Details (TaskSheet 53, 70–73).
+- C. TaskEditorGoldenCatalogTest 18–50 prüft Dateinamen. TaskEditorComposeGoldenRobolectricTest 32–40, 56–64 erlaubt 64 Kanalstufen und 25 % abweichende Pixel. Ein grüner Vergleich belegt keine Pixelgleichheit (README 64–65). Den Löschpfad prüft TaskEditorComposeInstrumentationTest 223–230.
+
+### DO17 · Blattregister und Wiederaufnahme
+
+- A. Am 3148153e führen STATUS 7, 36, 58 und COMPONENTS 34 die offene T1-Zählprobe mehrfach. V4 1446–1447 trennt bereits Zeilen und Definitionen. Ein Verweis spart erneute Einordnung.
+- B. Seit 320ac00d stehen T1/T2 separat (COMPONENTS 30–39, 76). Die regulären Einträge 78–597 ergeben 292 Blätter und 1.210 Dateien. Erst die Ausnahme in STATUS 16 erklärt 294/1.212 und vermeidet falsche Lücken.
+- C. An 3148153e ergeben sich 282 vollständige A/B/C plus beide Piloten, 68 Kettenverweise. STATUS 54 zählt den integrierten Stand 276. Das docs-Profil prüft die Pfadklasse (test_change_scope.py 16–22), keine Abdeckung. Der Abgleich erkennt fehlende Blätter, keine falschen Aussagen.
+
+### DO18 · Spätere Arbeitsphasen
+
+- A. PLANNING 7 nennt für Greenfield nur Anforderungen, 9 präzisiert die Übergabe des rekonstruierten Verhaltensvertrags. Beide Angaben beim Greenfield-Auftrag bündeln, damit die Übergabegrenze sichtbar bleibt.
+- B. d7a467df löste die Bindung an Altpläne. TARGET 3 und PACKAGES 3 wiederholen README 7 zu Altplanung und Fremd-PRs. Verweise sparen Doppelpflege. Beide Dateien enthalten noch keine Sachentscheidungen.
+- C. IMPLEMENTATION 5 verlangt grünen PR-Head und Merge-Beleg. releasing.md 49–52 verlangt zusätzlich grünes Main-Ergebnis am Squash-Commit. Ein bloßer Commitnachweis übersieht einen roten Folgelauf. Der Releasevertrag bleibt verbindlich.
