@@ -454,12 +454,51 @@ public final class StepQuickEditRobolectricTest {
         assertEquals(saved.prescription, snapshot.prescription);
     }
 
-    @Test public void oldDialogFieldEventCannotChangeAnotherExecutionOfTheSameSource() {
+    private void seedWithSibling() {
         seed();
         OccurrenceStep first = repository.steps.findOccurrenceStep(execution);
         repository.steps.insertOccurrenceSteps(List.of(OccurrenceStep.rehydrate("other", first.occurrenceId,
                 1, "Andere Ausführung", false, first.prescription, "Andere Notiz", List.of(), source,
                 "other-combo", null, CarryForwardReason.NONE)));
+    }
+
+    @Test public void normalNoteUpdatesOnlySelectedExecutionAndSharedTemplate() {
+        seedWithSibling();
+        cases.today.editStepNote.save("other", "42 kg");
+        assertEquals("42 kg", repository.steps.findOccurrenceStep("other").note);
+        assertEquals("42 kg", repository.findTemplate(source).note);
+        assertEquals("40 kg", repository.steps.findOccurrenceStep(execution).note);
+    }
+
+    @Test public void lateNoteInputAfterDialogSwitchChangesTheCurrentDraft() {
+        seedWithSibling();
+        db.stepTemplates().deleteTemplate(source);
+        SavedStateHandle handle = new SavedStateHandle();
+        mount(handle);
+        model.dispatch(new TodayAction.EditStep(execution)); idle();
+        assertEquals(execution, noteDraft().id);
+        Runnable lateInput = () -> model.changeStepNote("Späte Eingabe");
+        model.cancelStepDialog();
+        model.dispatch(new TodayAction.EditStep("other")); idle();
+        assertEquals("Andere Notiz", noteDraft().text);
+
+        lateInput.run();
+
+        assertEquals("other", noteDraft().id);
+        assertEquals("Späte Eingabe", noteDraft().text);
+        Bundle dialog = handle.get("today.stepDialog");
+        assertEquals("other", dialog.getBundle("note").getString("id"));
+        assertEquals("Späte Eingabe", dialog.getBundle("note").getString("text"));
+        assertEquals("Andere Notiz", repository.steps.findOccurrenceStep("other").note);
+        model.saveStepDialog(); idle();
+        assertNull(model.state().getValue().stepDialog);
+        assertEquals("Späte Eingabe", repository.steps.findOccurrenceStep("other").note);
+        assertEquals("40 kg", repository.steps.findOccurrenceStep(execution).note);
+        assertEquals(0, count("task_steps"));
+    }
+
+    @Test public void oldDialogFieldEventCannotChangeAnotherExecutionOfTheSameSource() {
+        seedWithSibling();
         mount(new SavedStateHandle());
         model.dispatch(new TodayAction.EditStep(execution)); idle();
         StepEditDraft old = stepDraft();
