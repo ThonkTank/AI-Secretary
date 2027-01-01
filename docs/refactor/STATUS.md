@@ -11,8 +11,8 @@ Basis c3438959e659647c208fe7643bc40a7109910bb1. Vor Einstieg [Ablauf](README.md)
 | 2 | DONE | [Blätter und Ketten](COMPONENTS.md) · 2a #672 b8febbca, 2b #673 ebff7f4b, 2c/2d #674 005038eb, 2e/2f #675 3a1df3e3 integriert. 2g #676 auf 9cb64bee integriert und geprüft. |
 | 3 | DONE | [A/B/C](COMPONENTS.md#3--blattprüfungen) · 3af #708 auf 0c77a162 integriert und kontrolliert. |
 | 4 | DONE | [Ursachen](TARGET.md) · #709 auf 49bf1e1c integriert und kontrolliert. |
-| 5 | REVIEW | [Verhaltensvertrag](TARGET.md#5--verhaltensvertrag) · #710 refactor/auto-contract · Basis 49bf1e1c2915c5aa126750c8ac220bf108367b26 · nach geprüftem Squash DONE. |
-| 6 | OPEN | Drei unabhängige Entwürfe nach [Planung](PLANNING.md), Ergebnisse erst gemeinsam offenlegen. |
+| 5 | DONE | [Verhaltensvertrag](TARGET.md#5--verhaltensvertrag) · #710 auf 26c60a3c integriert und kontrolliert. |
+| 6 | ACTIVE | refactor/auto-designs · Lauf 6-0101T0439 · 2027-01-01 04:40:28 UTC · Basis 26c60a3ca47c4d4062457ffef857a27f805c6a9f · Drei getrennte Entwürfe. |
 
 ## Kontrolle zu Phase 2
 
@@ -199,4 +199,4 @@ Vier getrennte Analysen. Unabhängige Kontrollen an dc47c080, 58512664 und e524f
 
 ## Fortsetzung
 
-[Wiederaufnahme](README.md) und [Planung](PLANNING.md) lesen. Nach bestätigter Integration von #710 Phase 6 auf refactor/auto-designs beginnen. Für alle dieselben vier Szenarien aus der Ausgangsmessung in rein fachlicher Form verwenden (Titelgestaltung, gespeicherter Aufgabentitel, Vorrangsortierung, Filter). Dem Greenfield-Agenten ausschließlich Abschnitt 5 aus TARGET mit diesen Szenarien ohne Quellverweise geben. [Zielbild](TARGET.md) als Arbeitsunterlage verwenden. Keine Produktänderungen. Bei geänderten Eingaben betroffene Prüfungen erneuern.
+[Wiederaufnahme](README.md) und [Planung](PLANNING.md) lesen. Phase 6 auf refactor/auto-designs fortsetzen. Für alle dieselben vier Szenarien aus der Ausgangsmessung in rein fachlicher Form verwenden (Titelgestaltung, gespeicherter Aufgabentitel, Vorrangsortierung, Filter). Dem Greenfield-Agenten ausschließlich Abschnitt 5 aus TARGET mit diesen Szenarien ohne Quellverweise geben. [Zielbild](TARGET.md) als Arbeitsunterlage verwenden. Keine Produktänderungen. Bei geänderten Eingaben betroffene Prüfungen erneuern.
