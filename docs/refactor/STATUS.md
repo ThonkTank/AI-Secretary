@@ -75,7 +75,7 @@ K-U1/K-U2 an 0e6743f9, K-U3 und K-U4 an 0c0a6065 unabhängig geprüft. Nachprobe
 
 3ab · K-O1–K-O3 am 2fb4dca5 unabhängig geprüft. Bei K-O3 den Schlussschritt vom einsammelbaren Lauf getrennt. K-Q1–K-Q3 am 6fde2177 und K-Q4 am a9b5186b unabhängig geprüft. Bei K-Q1 Kalenderattrappe, K-Q2 ungefilterte Nachbarn und K-Q3 reguläre Buchung und Animation nachgezogen. Nachkontrolle am e5744d3b. K-L1 am 05c347ea, K-L2/L3 am ed1d23c7 unabhängig geprüft. Zweite Quelle, Abschnittswechsel und XP-Höhen präzisiert. Kettenfolge, K-Q2 und K-L1 am 59bdc92d, K-L2/L3 am 8600735e nachgeprüft. 57/68 Ketten mit A/B/C. Testvorschläge statisch abgeleitet. Gesten, Animationsziele und Weckaufträge bleiben gerätepflichtig. #703 auf main geprüft (53076466505).
 
-3ac · K-X1–K-X3 am Kopf 8600735e von #704 untersucht, unverändert auf bbcef8ae integriert. Gegenproben am 59d6fb28, K-AA1–K-AA3 am f826de33. Taktwechsel, Kopfblatt, Ziel-IDs, Widgettexte, Diagnoseprotokoll und Buchungsumfang präzisiert und am b23c2037 nachgeprüft. K-CI1 am b23c2037, K-CI2 und K-DO1 am 574b3bb7, K-DO2 und K-DO3 am 5392c0b4 in Gegenprüfung. #704 auf main geprüft (53083096580).
+3ac · K-X1–K-X3 am Kopf 8600735e von #704 untersucht, unverändert auf bbcef8ae integriert. Gegenproben am 59d6fb28, K-AA1–K-AA3 am f826de33. Taktwechsel, Kopfblatt, Ziel-IDs, Widgettexte, Diagnoseprotokoll und Buchungsumfang präzisiert und am b23c2037 nachgeprüft. K-CI1 am b23c2037, K-CI2 und K-DO1 am 574b3bb7, K-DO2 und K-DO3 am 5392c0b4 unabhängig geprüft. Bei K-DO3 ist die Gegenprobe auf die gepackte Erwartung begrenzt. Die beschriebenen Prüfungen sind statische Befunde und Testvorschläge, kein Gerätenachweis. #704 auf main geprüft (53083096580).
 
 ## Fortsetzung
 
