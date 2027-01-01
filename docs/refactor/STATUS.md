@@ -81,7 +81,7 @@ K-U1/K-U2 an 0e6743f9, K-U3 und K-U4 an 0c0a6065 unabhängig geprüft. Nachprobe
 
 3ad · Eltern Y, N, B, M, U, D am d810ac8a untersucht. Auf c1573cb4 bis auf STATUS unverändert. #705 auf main geprüft (53084386514). Gegenproben P-Y, P-N, P-B und P-M am b0ab153c, P-U und P-D am 36233607. Bei P-D den bisherigen Testumfang und die Richtung der Änderung präzisiert. Nachprobe P-Y/N/B am 79f575a3. P-A/W am c07dcbf2 und P-Z/C am 4acbdaef unabhängig geprüft. Bei den Testvorschlägen für Version und Kalender die Eingaben präzisiert. Nachprüfung P-D und Reihenfolge aller 372 Einträge am 4acbdaef, P-A/W/C am 2ad61e15. 10/25 Gruppen der Blattzuordnung mit A/B/C. Statische Befunde, keine Geräte- oder Laufzeitmessungen.
 
-3ae · P-R/G/S am Kopf 2ad61e15 von #706 untersucht, unverändert auf f0250583 integriert. Gegenproben P-R/G am dae0a6d4, P-S/H/V am bd747e25. Nachkontrolle P-R/G/H/V am 7ae6bae7. P-F und der dritte Einstieg in den Ablaufeditor über F11 (K-G1, I1, K-I1, K-I3) am f573e820 bestätigt. SQLite-Gegenprobe mit reduzierten Testdaten bestätigt P-R. Kein Room- oder Android-Lauf. #706 auf main geprüft (53085150122).
+3ae · P-R/G/S am Kopf 2ad61e15 von #706 untersucht, unverändert auf f0250583 integriert. Gegenproben P-R/G am dae0a6d4, P-S/H/V am bd747e25. Nachkontrolle P-R/G/H/V am 7ae6bae7. P-F und der dritte Einstieg in den Ablaufeditor über F11 (K-G1, I1, K-I1, K-I3) am f573e820 bestätigt. P-E/I am f573e820, P-O am 6c75124f und P-Q/L/X am 10972785 unabhängig geprüft. Bei P-F/I Zugänge und Zuordnungsschlüssel, bei P-O Sichtbarkeit, bei P-Q Quittierung und Schreibwirkung präzisiert. SQLite-Gegenprobe mit reduzierten Testdaten bestätigt P-R. Kein Room- oder Android-Lauf. #706 auf main geprüft (53085150122).
 
 ## Fortsetzung
 
