@@ -534,7 +534,7 @@ Relativ zu app/src mit J und K wie oben, außer AA1. Sterne ersetzen Zeichen im 
 - AA7 (4) `main/J/presentation/{AndroidUiTextProvider,UiTextProvider,StepTextFormatter} test/J/presentation/StepTextFormatterTest`. Menge, Notiz, Ressourcen → lokalisierter Schritttext. E11, W2.
 - AA8 (10) `main/res/drawable-nodpi/ main/res/drawable/{ic_drag_handle,ic_expand_less,ic_expand_more,journal_*,nav_*,template_edit}.xml`. Bild- und Symbolressourcen → Hintergrund, Navigation und Bearbeitungszeichen. Dashboard, Editor.
 - AA9 (16) `main/res/{layout/,drawable/widget_*.xml,xml/task_widget_info.xml,xml-v31/}`. Launchergröße und Modell → vier Widgetlayouts, Schrittzeilen und Aktionen. F14/F15.
-- AA10 (7) `main/res/{font/,raw/}`. Schriften und Lizenzen → Typografie und vor Ressourcenbereinigung geschützte Lizenztexte. X1, AA1.
+- AA10 (7) `main/res/{font/,raw/}`. Schriften und Lizenzen → Typografie und vor Ressourcenbereinigung geschützte Lizenztexte. X3, E9, AA1.
 - AA11 (6) `main/res/values/{colors,dimens,ids,strings,styles,task_sheet}.xml`. Ressourcen-ID → Texte, Maße, Stil, View- und Aktionskennungen. AA5–AA10, Aufgabenblatt.
 - AA12 (3) `main/J/DiagnosticBootstrap androidTest/J/{EarlyDiagnosticInstrumentation,DiagnosticProbeInstrumentation}`. Protokoll 1 → geschützter Prozessstart, SQLite-Lesebericht. S1, AA13.
 - AA13 (5) `androidTest/assets/ androidTest/J/{DiagnosticFixtureInstrumentation,DiagnosticFixtures,NormalDiagnosticRecoveryInstrumentation} debug/J/DiagnosticWitnessProvider`. Isoliertes Emulatorschema → Testdaten, Ereignisnachweise, Wiederanlaufprüfung. WorkManager, Timer.
@@ -2068,11 +2068,11 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 
 - A. ValidationIssue 9–18, 31–32, 57, 63–65 zählt die drei Schrittfelder zweimal auf. Eine Zuordnung für Seite und ID-Pflicht verhindert abweichende Prüfung beim Anlegen und Wiederherstellen. Doppelte *_set-Logik siehe E6.
 - B. ADR-036 150–158 und EditorUiState 22, 175–197 erklären den v4-Rückweg. Seit #568 teilen sich Editor und Assistent die Kürzung ohne getrennte Surrogatpaare (Utf16 7–12, TaskEditorComposePages 91, AssistantPrompt 63).
-- C. TaskEditorStateModelRobolectricTest 80–103 erhält einen gültigen Schrittfehler. Ein unbekanntes Feld und eine fehlende Schritt-ID neben dem gültigen Eintrag würden dessen isolierten Erhalt prüfen (TaskEditorFeedback 45–50). AssistantPromptTest 74–81 prüft die Zeichengrenze, TaskEditorActionValidationTest 20–31 umgeht die Eingabekürzung.
+- C. TaskEditorStateModelRobolectricTest 80–103 erhält einen gültigen Schrittfehler. Ein unbekanntes Feld und eine fehlende Schritt-ID neben dem gültigen Eintrag würden dessen isolierten Erhalt prüfen (TaskEditorFeedback 45–50). AssistantPromptTest 74–81 prüft Präfix und UTF-8-Kodierbarkeit am Surrogatpaar. Auch das vollständige ungekürzte Emoji bestünde. TaskEditorActionValidationTest 20–31 umgeht die Eingabekürzung.
 
 ### AA5 · Leeransicht
 
-- A. EmptyStateView 16–54 pflegt zwei Varianten samt Hinzufügen-Aktion. DashboardRenderer 207–210, 287–290 und TodayOverviewView 136–161 zeigen bei leerer Liste eine Textzeile. Auch die Testvorschau hat eigene Texte (MainActivity 139–142, TodayComposeScreen 131–138). Ohne weiteren Aufrufer entfiele die separate Gestaltung.
+- A. EmptyStateView 16–54 pflegt zwei Varianten samt Hinzufügen-Aktion. DashboardRenderer 207–210, 287–290 und TodayOverviewView 136–161 zeigen bei leerer Liste eine Textzeile. Die Testvorschau nutzt denselben Leertext today_no_open_work und beim Laden task_list_loading (MainActivity 139–142, TodayComposeScreen 131–138). Ohne weiteren Aufrufer entfiele die separate Gestaltung.
 - B. 4c9bb60e entfernte die Platzhalterverwendung, #399 die leere Ansicht aus DashboardRenderer. „Alles ansehen kommt später“ (strings.xml 172–173) ist seit der gemeinsamen Liste überholt (produktziele.md 3). Weitere Verwendung außerhalb der geprüften Pfade offen.
 - C. DashboardCharacterizationTest 323–344 prüft Sichtbarkeit und Reihenfolge von Übersicht und Verlauf. Eine fehlende Leerzeile bliebe grün. Den sichtbaren Text today_no_open_work im selben Aufbau prüfen.
 
@@ -2104,7 +2104,7 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 
 - A. Vier lokale Schnitte, Alegreya Sans 2.004 Regular/Bold und Newsreader 1.003 Regular/Italic (TTF-name 1/2/5). UiStyle 21–24 und TaskEditorComposePrimitives 53–58 nutzen alle vier. Keine entbehrliche Kopie.
 - B. TypographyTokens 3–23 enthält Farbwerte, die Schriftwahl liegt bei UiStyle und Compose. Direkte Querverweise ersparen den Umweg. ea5e0966 brachte Schriften und Lizenzen, e1c67d2e den Erhalt beider Texte (raw/keep.xml 1–2, beide Lizenzen 1, 56–61).
-- C. Nur Release schrumpft Ressourcen (app/build.gradle.kts 137–142). check-assistant-apk.py 14–37 und verify_apk.py 40–71 prüfen Modell, Größe und Identität, keinen Verbleib der Lizenztexte. Ein Verlust wäre auch im Bildvergleich unsichtbar. APK-Inhalt nicht gemessen.
+- C. Release aktiviert die Ressourcenbereinigung ausdrücklich, cardBenchmark übernimmt die Release-Konfiguration per initWith (app/build.gradle.kts 137–142, 147–155). check-assistant-apk.py 14–37 und verify_apk.py 40–71 prüfen Modell, Größe und Identität, keinen Verbleib der Lizenztexte. Ein Verlust wäre auch im Bildvergleich unsichtbar. APK-Inhalt nicht gemessen.
 
 ### AA11 · Werte und Texte
 
@@ -2114,7 +2114,7 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 
 ### AA12 · Start und Nur-Lese-Diagnose
 
-- A. DiagnosticProbeInstrumentation 82–101 liest getVersion zweimal und zählt zwei unabhängige EXISTS über dieselben step_flow_runs. Ein Versionswert und zwei bedingte COUNT in einer Abfrage sparen einen Cursor und einen äußeren Durchlauf. Beide Fehler können denselben Lauf betreffen. OPEN_READONLY und getrennte Vor-/Nachberichte 34–67 erhalten.
+- A. DiagnosticProbeInstrumentation 82–101 liest getVersion zweimal und zählt zwei unabhängige EXISTS über dieselben step_flow_runs. Ein Versionswert und zwei bedingte COUNT in einer Abfrage sparen einen Cursor und einen äußeren Durchlauf. Beide Fehler können denselben Lauf betreffen. OPEN_READONLY und beide Lesezeitpunkte erhalten. Nur der letzte Bericht wird ausgegeben (35, 56, 67, 71).
 - B. 3c0a873e und ADR-038 9–24 erklären die Reflexion in EarlyDiagnosticInstrumentation 13–37. DiagnosticBootstrap 6–35 schützt mit @Keep, Eintritt vor Providern und Room-Sperre auch getrennte APKs.
 - C. diagnostic_probe.py 17–29 und test_diagnostic_probe.py 17–25 akzeptieren bei gültigem Protokoll schon `schema=27; foreignKeys={}`. run-diagnostic-lifecycle.py 181–203 prüft PID/Token und Erfolg, keine Zähler. Eine isolierte SQLite-Datei mit nur veraltetem Zähler, nur belegtem Schlüssel und beidem trennt vertauschte oder fehlende Werte ohne weitere Installation.
 
@@ -2138,9 +2138,9 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 
 ### AA16 · Native Eingaben
 
-- A. NativeScreen 44–59, 63–89, 203–225 sucht ohne Scrollziel bis 5 s nach gültigen Grenzen. Mit Scrollziel wiederholt ein veralteter Knoten die ganze Suche einmal, leere Grenzen scheitern sofort. Scrollsuche und Grenzprüfung trennen, um doppelte Sucharbeit zu vermeiden. Eingabe selbst nie wiederholen.
+- A. NativeScreen 44–59, 63–89, 203–225 sucht ohne Scrollziel mit einem kooperativen Zeitbudget von 5 s nach gültigen Grenzen. Mit Scrollziel wiederholt ein veralteter Knoten die ganze Suche einmal, leere Grenzen scheitern sofort. Scrollsuche und Grenzprüfung trennen, um doppelte Sucharbeit zu vermeiden. Eingabe selbst nie wiederholen.
 - B. 66baf07c erklärt die begrenzte Fehleraufnahme vor dem Abbau. NativeScreen 57–60, 74–77, 110–113 nutzen sie. Die Knotensuche 141–158 kann bereits aus 96 mit bloßer Assertion aussteigen. Dort fehlt beim selben Listenfehler der Fensterzustand (TaskManagementComposeInstrumentationTest 120–127).
-- C. NativeClickBoundsTest 10–75 prüft mit künstlicher Uhr Wechsel, Zeitbudget und einmalige Eingabe bei Fehler für den Helfer ohne Scrollziel. TaskEditorComposeInstrumentationTest 55–62 prüft die gespeicherte Auftragszahl mit Scrollziel, erzwingt dort keinen zweiten veralteten Knoten oder leere Grenzen.
+- C. NativeClickBoundsTest 10–75 prüft mit künstlicher Uhr Wechsel, Zeitbudget und einmalige Eingabe bei Fehler für den Helfer ohne Scrollziel. TaskEditorComposeInstrumentationTest 55–62 prüft mit Scrollziel die Zahl der angeforderten Speichervorgänge (saveCount 0 → 1, TaskEditorComposeHarnessActivity 69–71, 87–96), erzwingt dort keinen zweiten veralteten Knoten oder leere Grenzen.
 
 ### AA17 · Abhängigkeitsgrenzen
 
