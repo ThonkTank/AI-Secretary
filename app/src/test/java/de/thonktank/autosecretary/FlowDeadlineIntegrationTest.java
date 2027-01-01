@@ -44,7 +44,7 @@ public final class FlowDeadlineIntegrationTest {
     private long now = java.time.Instant.parse("2026-09-17T12:00:00Z").toEpochMilli();
     private int sequence, wakes;
     private final Clock clock = new Clock() {
-        public LocalDate today() { return LocalDate.of(2026, 9, 17); }
+        public LocalDate today() { return Instant.ofEpochMilli(now).atZone(ZoneOffset.UTC).toLocalDate(); }
         public LocalTime time() { return LocalTime.NOON; }
     };
     private final AppLogger logger = new AppLogger() {
@@ -119,6 +119,62 @@ public final class FlowDeadlineIntegrationTest {
         assertEquals(1, wakes);
     }
 
+    @Test public void minuteTickRetriesFailedReadAfterTwoDayChangesUntilPublication() {
+        LocalDate initial = clock.today();
+        LocalDate next = initial.plusDays(1);
+        LocalDate last = next.plusDays(1);
+        List<LocalDate> prepared = new ArrayList<>();
+        Runnable[] tick = new Runnable[1];
+        RuntimeException failure = new IllegalStateException("calendar read");
+        var calendar = new CalendarDataSource() {
+            boolean failNext;
+            int reads;
+            public CalendarResult loadToday() {
+                reads++;
+                if (failNext) {
+                    failNext = false;
+                    throw failure;
+                }
+                return new CalendarResult.Success(List.of(new CalendarEventSnapshot("", clock.today().toString(), null)));
+            }
+            public Subscription observeChanges(Runnable observer) { return () -> { }; }
+        };
+        mount(calendar, observer -> { tick[0] = observer; return () -> { }; }, () -> {
+            if (clock.today().equals(initial)) return;
+            prepared.add(clock.today());
+            if (prepared.size() == 1) now += TimeUnit.DAYS.toMillis(1);
+        }, new AppLogger() {
+            public void info(String tag, String message) { }
+            public void error(String tag, String message, Throwable error) {
+                if (error != failure || !"TodayViewModel".equals(tag) || !"Today projection failed".equals(message))
+                    throw new AssertionError(message, error);
+            }
+        });
+        int initialReads = calendar.reads;
+        calendar.failNext = true;
+        now += TimeUnit.DAYS.toMillis(1);
+        tick[0].run();
+        assertEquals(List.of(next, last), prepared);
+        assertEquals(initialReads + 1, calendar.reads);
+        assertEquals(initial.toString(), model.state().getValue().today().calendar.get(0).title);
+        TodayRequest error = model.state().getValue().firstRequest();
+        assertNotNull(error);
+        assertEquals(TodayRequest.Kind.ERROR, error.kind);
+        model.dispatch(new TodayAction.AcknowledgeRequest(error.id));
+        assertNull(model.state().getValue().firstRequest());
+
+        now += 60_000;
+        tick[0].run();
+        drain();
+        assertEquals(List.of(next, last, last), prepared);
+        assertEquals(last.toString(), model.state().getValue().today().calendar.get(0).title);
+        now += 60_000;
+        tick[0].run();
+        drain();
+        assertEquals(List.of(next, last, last), prepared);
+        assertEquals(initialReads + 2, calendar.reads);
+    }
+
     private String start(boolean nextStep) {
         return app.flows.runtime.start(createCandidate(nextStep, FlowDelayPolicy.fixed(1_000)), null).runId;
     }
@@ -139,14 +195,18 @@ public final class FlowDeadlineIntegrationTest {
             public CalendarResult loadToday() { return new CalendarResult.Success(List.of()); }
             public Subscription observeChanges(Runnable observer) { return () -> { }; }
         };
+        mount(calendar, observer -> () -> { }, () -> { }, logger);
+    }
+
+    private void mount(CalendarDataSource calendar, MinuteTicker ticker, Runnable rescheduleWake, AppLogger logger) {
         UiPreferences preferences = new UiPreferences(host.get(), logger);
         ClockInvalidationSource signals = new ClockInvalidationSource(
-                () -> now, () -> java.time.ZoneOffset.UTC, observer -> () -> { });
+                () -> now, () -> ZoneOffset.UTC, ticker);
         invalidations = new PresentationInvalidationSource(new DatabaseInvalidationSource(database),
                 new CalendarInvalidationSource(calendar), new PreferenceInvalidationSource(preferences), signals, Runnable::run);
         AndroidUiTextProvider texts = new AndroidUiTextProvider(host.get());
         DashboardPresenter presenter = new DashboardPresenter(app.today.loadDashboard,
-                DashboardTexts.projection(texts), app.currentDay(() -> { }));
+                DashboardTexts.projection(texts), app.currentDay(rescheduleWake));
         FlowDeadlineScheduler deadlines = new FlowDeadlineScheduler(new Handler(Looper.getMainLooper()),
                 () -> now, () -> { wakes++; signals.materializeForeground(); });
         model = new TodayViewModel(app.today, app.catalog, presenter, calendar, preferences, clock, logger,
