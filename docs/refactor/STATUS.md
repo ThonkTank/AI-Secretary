@@ -1,6 +1,6 @@
 # V2 · Arbeitsstand
 
-Basis 3b795c5053dd8502538c94c62ee428fc29166b76. #745 integriert, Baum 1c8a0480. [Wiederaufnahme](README.md) und [Planung](PLANNING.md). Phasen 0–5 unten sind historische Evidenz. Altplanung ab 6 aufgehoben. Vor PR-Arbeit aktuellen main und eigene V2-Branches abgleichen.
+Basis 483edc3fd98f30a852c439df8e62df9c338bd06c. #746 auf main verifiziert. [Wiederaufnahme](README.md) und [Planung](PLANNING.md). Phasen 0–5 unten sind historische Evidenz. Altplanung ab 6 aufgehoben. Vor PR-Arbeit aktuellen main und eigene V2-Branches abgleichen.
 
 | ID | Entscheidung und Umsetzung | Nachweis am Stand | Status und nächster Schritt |
 | --- | --- | --- | --- |
@@ -14,9 +14,13 @@ Basis 3b795c5053dd8502538c94c62ee428fc29166b76. #745 integriert, Baum 1c8a0480. 
 | 6 U14, U15, R3, R6, U18, R9, Q1 | [Schritt und Rücknahme](TARGET.md#u14--einen-konkreten-schritt-ausführen), [Pflichten](TARGET.md#r3--fälligkeit-und-wirksame-ausführung) und [Anzeige](TARGET.md#q1--tagesstand-erst-nach-vollständiger-lektüre) | 24 Dateien vollständig statisch gelesen, auf c39f4e90 unverändert. SQLite mit Schema 39 zu Rückblick, Korrektur und Quelllöschung für [#504](https://github.com/ThonkTank/AI-Secretary/issues/504). Keine App- oder Geräteprobe. | #744 integriert. Bei D8 Paarung aus [#519](https://github.com/ThonkTank/AI-Secretary/issues/519) mit den Gegenfällen aus R6 und R9 prüfen. |
 | 6 K-V1 | [Katalog und Chat](TARGET.md#k-v1--katalog-und-chat) | Zwei unabhängige Entwürfe auf e5c33d9e, statischer Vergleich. | Vorläufige Auswahl. Bei P-V und P-Q mit K-V2 und K-V3 gegenprüfen. |
 | 6 S5, R11, Z4 | [Schreiben und Timer](TARGET.md#s5--timer-am-ende-des-schreibvorgangs-abgleichen) | Vier Dateien an 04b7bb93 vollständig gelesen. SQLite-Teilproben zu S5 und R9. Keine Android-Ausführung. | #745 integriert. |
-| 6 D5, D8, M1, M4, S10 | [Plätze und Übertragung](TARGET.md#d5--planplatz-und-offene-ausführungen), Rang und Löschfolgen | 26 Dateien vollständig gelesen auf 3b795c50. Isolierte Java- und SQLite-Proben, keine App-Ausführung. | 49 von 295 Blattentwürfen, 246 offen. Weiter Z1–Z3 und Z5–Z6 für K-Z1–3. |
+| 6 D5, D8, M1, M4, S10 | [Plätze und Übertragung](TARGET.md#d5--planplatz-und-offene-ausführungen), Rang und Löschfolgen | 26 Dateien vollständig gelesen auf 3b795c50. Isolierte Java- und SQLite-Proben, keine App-Ausführung. | #746 integriert. |
 | 6 K-V2, K-V3 | [Ordnen und Löschen](TARGET.md#k-v2--rang-und-löschumfang), [Verschieben](TARGET.md#k-v3--vom-markierten-ziel-bis-zum-neuen-stand) | Je zwei unabhängige Entwürfe auf 3b795c50, mit K-V1 abgeglichen. | Vorläufige Auswahl. Bei P-V die drei Ketten gemeinsam prüfen. Abrechnung vor endgültiger Paarung nach D8. |
-| 6 Rest | Alle weiteren IDs offen, einschließlich 65 weiterer Ketten, 25 Gruppen und 9 Bereichen | [Historische Zuordnung](COMPONENTS.md) | Erst nach vollständigen Kindbefunden strukturelle Alternativen vergleichen. |
+| 5f, 6 Z1–3, Z5–6, S4, S11, F17 | [Zeitbasis bis Gerätewirkung](TARGET.md#z1--zeitbasis-der-sitzung), Z4 erneut geprüft | 17 Dateien und Z4 vollständig gelesen auf 483edc3f. Isolierte Java-21- und SQLite-Proben, keine Android-Ausführung. | [Bedienziele](TARGET.md#5f--satz-zeit-und-schrittänderung) bei Q2/Q8 und beiden Renderern prüfen. Abweichung von ADR-041 beim kompakten Neusatz in 10 umsetzen und unabhängig nachweisen. |
+| 6 M6, U7, R5 | [Ändern, Anlegen und Entfernen](TARGET.md#m6--was-am-schritt-geändert-wurde) | 13 Dateien vollständig auf 483edc3f. Java-Teilprobe zu konkurrierender Änderung, SQLite zu Schutz und Notiz. | Mit Q7 und E6 die Entwürfe und alte Notizen bis zur tatsächlichen Anzeige verfolgen. |
+| 6 K-Z1–3 | [Dauer](TARGET.md#k-z1--dauer-zwischen-bedienung-und-anzeige), [Pause](TARGET.md#k-z2--pause-beim-nächsten-satz), [Wiederanlauf](TARGET.md#k-z3--wiederanlauf-und-rückkehr) | Unabhängige Entwürfe, [Gegenproben](TARGET.md#teilproben-an-483edc3f) auf 483edc3f. | Vorläufige Auswahl. Bei P-Z zusammenführen. Geräte-, Offline- und Upgradeprüfung offen. |
+| 6 Rest | 60 von 295 Blattentwürfen. Weiter mit Y5, Y7, Y8 sowie Q2, Q7 und Q8. | [Historische Zuordnung](COMPONENTS.md) | 235 Blätter offen, einschließlich S6b. |
+| 6 Eltern | Noch 62 Ketten, 25 Gruppen und 9 Bereiche | [Historische Zuordnung](COMPONENTS.md) | Erst nach vollständigen Kindbefunden strukturelle Alternativen vergleichen. |
 | 7–12 | Noch offen | [Umbauten](PACKAGES.md) | Keine Produktfreigabe. |
 
 ## Evidenz der Phasen 0–5
