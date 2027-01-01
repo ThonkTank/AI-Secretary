@@ -1,6 +1,6 @@
 # V2 · Arbeitsstand
 
-Basis 3979e75078a67b4a3fa9fcd8f891770639ae4cb6. #748 integriert, Baum aktuell geprüft. [Wiederaufnahme](README.md) und [Planung](PLANNING.md). Phasen 0–5 unten sind historische Evidenz. Altplanung ab 6 aufgehoben. Vor PR-Arbeit aktuellen main und eigene V2-Branches abgleichen.
+Basis 52994a8edf3b28a2c52b4be8e4aaeb349374ea3c. Arbeitsbranch `refactor/v2-06-blattbefunde-m8-u3` auf aktuellem `main`; bisherige Phase-6-Arbeit abgeglichen. [Wiederaufnahme](README.md) und [Planung](PLANNING.md). Phasen 0–5 unten sind historische Evidenz. Altplanung ab 6 aufgehoben.
 
 | ID | Entscheidung und Umsetzung | Nachweis am Stand | Status und nächster Schritt |
 | --- | --- | --- | --- |
@@ -21,7 +21,8 @@ Basis 3979e75078a67b4a3fa9fcd8f891770639ae4cb6. #748 integriert, Baum aktuell ge
 | 6 K-Z1–3 | [Dauer](TARGET.md#k-z1--dauer-zwischen-bedienung-und-anzeige), [Pause](TARGET.md#k-z2--pause-beim-nächsten-satz), [Wiederanlauf](TARGET.md#k-z3--wiederanlauf-und-rückkehr) | Unabhängige Entwürfe, [Gegenproben](TARGET.md#teilproben-an-483edc3f) auf 483edc3f. | Vorläufige Auswahl. In P-Z zusammengeführt. Geräte-, Offline- und Upgradeprüfung offen. |
 | 6 D3 und P-Z | [Erfassung](TARGET.md#d3--betroffene-ausführungen-vor-änderungen-erfassen) und [Timer](TARGET.md#p-z--timer-als-gemeinsamer-ablauf) | TransactionRunner und alle 14 Timerdateien auf 483edc3f vollständig gelesen, unverändert auf 7113f3fd. Zwei unabhängige Gruppenentwürfe und isolierte Java-Probe. | Vorläufige Auswahl. Bei K-S2 und P-Q die Schreibgrenzen und Fehlerrückgabe prüfen. |
 | 6 Y5, Y7, Y8, Q2, Q7, Q8 | [Phase-6-Blattbefunde](TARGET.md#6--phase-6-blattbefunde-auf-3979e750) | Relevante Quell-/Testpfade aller sechs Blattgruppen am aktuellen main statisch gelesen. Unabhängige Gegenprüfungen bestätigten die Nutzerwege und fanden zusätzlich doppelte Aktionsübersetzung, veraltete Y8-Header-Aktion, Q2-Reward-Race, fehlende Q7-ID-Konsistenzprüfung und unvollständige Q8-Korrekturwege. Keine Produktänderung, keine Laufzeit- oder Gerätebehauptung. | Befunde dokumentiert. Y5/Y8/Q8 als vorläufiger Fokus-Schnitt, Y7 und Q7 separat, Q2 nur mit Q9/RewardEffectQueue/MainActivity und State-Owner-Vergleich. Q8 enthält einen konkreten Vertragskonflikt bei Korrektur trotz laufender Satzpause. Für Elternvergleich und weitere Blätter offen. |
-| 6 Rest | 67 von 295 Blattentwürfen. Weiter mit den übrigen offenen Blättern einschließlich S6b. | [Historische Zuordnung](COMPONENTS.md) | 228 Blätter offen, einschließlich S6b. |
+| 6 M8, M9, M10, U1, U2, U3 | [Phase-6-Blattbefunde](TARGET.md#6--phase-6-blattbefunde-auf-52994a8) | Occurrence-/Satzfortschritt, Flow-Append, lokaler Buchungstag, History-Aggregation, Vorlagen-Identitäten und Save-Rückwege am aktuellen main statisch gelesen; getrennte Gegenprobe der Zustände, Übergaben und Nutzerziele. Keine Produktänderung, keine Laufzeit-/Gerätebehauptung. | Befunde dokumentiert. Kandidaten: einheitlicher Occurrence-Übergang, eine geprüfte Progress-Übergabe, ein einmaliger Graph-Append, gemeinsamer Tagesadapter, gebündelter History-Aggregator und bedarfsgerechtes Edit-Ergebnis. Elternvergleich mit M13/M14/U14–U18, E/I, D3/P-Z und Ketten offen. |
+| 6 Rest | 73 von 295 Blattentwürfen. Weiter mit den übrigen offenen Blättern einschließlich S6b. | [Historische Zuordnung](COMPONENTS.md) | 222 Blätter offen, einschließlich S6b. |
 | 6 Eltern | Noch 62 Ketten, 24 Gruppen und 9 Bereiche | [Historische Zuordnung](COMPONENTS.md) | Erst nach vollständigen Kindbefunden strukturelle Alternativen vergleichen. |
 | 7–12 | Noch offen | [Umbauten](PACKAGES.md) | Keine Produktfreigabe. |
 
@@ -222,3 +223,8 @@ Basis 49bf1e1c, 5a–c am inhaltsgleichen PR-Stand df00b07f. Statische Zuordnung
 | Betrieb und Nachweise | Build, Freigabe und Kartenvergleich · test_change_scope.py, test_instrumentation_runner.py, test_verification_gate.py, test_workflow_contract.py, test_release_tool.py, test_verify_apk.py, test_assistant_model.py, TaskCardComparisonInstrumentationTest, test_compare_task_card.py | K-CI1–2, K-N, K-DO2–3, K-X3, K-B, K-L1 |
 
 Vier getrennte Analysen. Unabhängige Kontrollen an dc47c080, 58512664 und e524faa7 mit Korrekturen insbesondere zu Rückstau, Abrechnung, Pausensperre, Chat-Wiederanlauf, Laufaktionen und Upgrade. Gesamtabgleich an 9e16924c ergab 18 Zeilen mit allen 68 Ketten und 89 unterschiedlichen vorhandenen Testdateien vor Ergänzung weiterer Anker. Nachprüfung an b2896805 und Abschlusskontrolle an 6e5a3330 bestätigen auch Notizreichweite bei mehreren Laufangeboten, Transfer auf Einzelziel, schrittlosen Abschluss und Freigabe. Die signierte Modellprobe allein erzwingt keine Netztrennung.
+
+
+### Laufweise Gegenprüfung
+
+Die sechs neuen Blätter wurden am aktuellen Remote-Stand erneut gegen ihre Aufrufer, Persistenzgrenzen und Rückwege gelesen. Die Statuszeile behauptet ausschließlich statische Evidenz. Für die spätere Umsetzung sind die in TARGET dokumentierten vier Änderungsszenarien, Room-/JVM-/Robolectric-Proben sowie Geräte-, Offline- und Upgrade-Nachweise Pflicht; bestehende Tests werden nicht abgeschwächt.
