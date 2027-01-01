@@ -1,11 +1,12 @@
 # V2 · Arbeitsstand
 
-Basis 99e98d5bc7d27f21c0809a6cb877341f55081c39. [Wiederaufnahme](README.md) und [Planung](PLANNING.md). Phasen 0–5 unten sind historische Evidenz. Altplanung ab 6 aufgehoben. Vor PR-Arbeit aktuellen main und eigene V2-Branches abgleichen.
+Basis d2191e6a8c6453b869c6c521dd4496f0c696190e. #738 integriert, identischer Baum cbdd83ac wie geprüfter Head eea52600. [Wiederaufnahme](README.md) und [Planung](PLANNING.md). Phasen 0–5 unten sind historische Evidenz. Altplanung ab 6 aufgehoben. Vor PR-Arbeit aktuellen main und eigene V2-Branches abgleichen.
 
 | ID | Entscheidung und Umsetzung | Nachweis am Stand | Status und nächster Schritt |
 | --- | --- | --- | --- |
-| 6 Inventar | Ausgangsbestand plus S6b für app/src/test/java/de/thonktank/autosecretary/DatabaseReopenRoomTest.java bei P-S und Android-App | Git Trees c9e6e0e4 rekursiv ungekürzt, 1.213 Blobs. Vergleich 320ac00d…99e98d5b über 65 Commits, 37 Pfade, eine Ergänzung. | Offen für laufende Aktualisierung. Bei S6b Wiederöffnung mit S6 abgleichen. |
-| 6 T1, T2, Y1, Y2, V1, V3 | [Pilot Aufgabenliste](TARGET.md#6--v2-aufgabenliste) als Blattentwürfe | Vollständige Quellen an 99e98d5b statisch gelesen. Keine Produktänderung oder Laufzeitmessung. | Entwürfe. Als Nächstes V2, V4 und V5 parallel lesen, danach V6–V8 und weitere Kindbefunde von K-Y1 und K-V1. |
+| 6 Inventar | Ausgangsbestand plus S6b für app/src/test/java/de/thonktank/autosecretary/DatabaseReopenRoomTest.java bei P-S und Android-App | Git Trees c9e6e0e4 rekursiv ungekürzt, 1.213 Blobs. Vergleich 320ac00d…99e98d5b über 65 Commits, 37 Pfade, eine Ergänzung. | Erneuter Baumvergleich 320ac00d…d2191e6a, 37 Änderungen bestehender Dateien plus S6b, keine Löschung. Bei S6b Wiederöffnung mit S6 abgleichen. |
+| 6 T1, T2, Y1, Y2, V1, V3 | [Pilot Aufgabenliste](TARGET.md#6--v2-aufgabenliste) als Blattentwürfe | Vollständige Quellen an 99e98d5b statisch gelesen. Keine Produktänderung oder Laufzeitmessung. | Entwürfe. V1 und V6 bieten alternative Wege für die Eingaben, in K-V1–3 vergleichen. |
+| 6 V2, V4–V12 | [Bedienung, Verschieben und Nachweise](TARGET.md#v2--anzeigen-und-quittieren-trennen) als Blattentwürfe | 34 Dateien an d2191e6a vollständig gelesen, darunter zehn PNGs gesichtet. Statische Gegenprüfung, keine Laufzeitmessung. | 16 von 295 Blatt-IDs mit Entwurf, 279 offen (T1/T2, 292 Blattüberschriften und S6b gegen die V2-Überschriften geprüft). Als Nächstes U2, R1, R2 und F7 für K-V1 parallel prüfen, danach F3 und die übrigen Abnehmer. Bei K-V3 Selbstanker, bei X11 AT-04/10 nachverfolgen. |
 | 6 Rest | Alle weiteren IDs offen, einschließlich 68 Ketten, 25 Gruppen und 9 Bereichen | [Historische Zuordnung](COMPONENTS.md) | Erst nach vollständigen Kindbefunden strukturelle Alternativen vergleichen. |
 | 7–12 | Noch offen | [Umbauten](PACKAGES.md) | Keine Produktfreigabe. |
 
