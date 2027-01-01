@@ -2241,7 +2241,7 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 ### CI16 · Upgrade-Fixtures
 
 - A. current_upgrade_smoke.py 53–61 und upgrade_fixture_tool.py 129–144, 159–162 lesen und hashen jede Quell-APK beim Paketieren zweimal. Auch die Fixture wird zweimal validiert. Ein Durchlauf je Quelle spart einen vollständigen Dateizugriff. Die unabhängige Prüfung nach Artefaktdownload bleibt nötig (verify.yml 519–525).
-- B. 90060001 erklärt das gemeinsame Szenario mit unabhängigen Sollwerten (upgrade_scenario.py 27–54, releasing.md 217–234). releasing.md 251–254 verortet GitHub-Zugriffe pauschal im Workflow. Schema, Tag und Download liegen in current_upgrade_smoke.py 65–79, 105–109. Die Unterscheidung erleichtert die Fehlersuche bei der Quellbindung.
+- B. 90060001 erklärt das gemeinsame Szenario mit unabhängigen Sollwerten (upgrade_scenario.py 27–54, releasing.md 217–234). Die Zuordnung der GitHub-Zugriffe zum Workflow in releasing.md 251–254 gilt für release_tool.py. Die separate Upgrade-Vorbereitung greift in current_upgrade_smoke.py 65–79, 105–109 selbst auf Schema, Tag und Download zu. Die Unterscheidung erleichtert die Fehlersuche bei der Quellbindung.
 - C. test_current_upgrade_smoke.py 138–182, 244–251 prüft gültige Paketierung, geänderten Commit und nachträglich veränderte Dateien. Der Wegfall des Vergleichs mit den festgeschriebenen Hashes (current_upgrade_smoke.py 112–113) bliebe dort grün. Im vorhandenen Download-Doppel jeweils nur apkSha256 oder metadataSha256 der Baseline ändern und Ablehnung erwarten.
 
 ### CI17 · Signierter Upgrade-Lauf
