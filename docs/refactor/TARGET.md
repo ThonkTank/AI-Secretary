@@ -817,3 +817,52 @@ Diese Einheit führt die Bottom-up-Prüfung für M8, M9, M10, U1, U2 und U3 fort
 3. **Einzelaufschub.** A–D täglich fällig, nur A auf morgen, B–D heute erledigt, Neustart/Tageswechsel: am Folgetag A–D erneut ausführbar, A nicht doppelt, alte Buchungen und Fortschritt erhalten. Quelle: [#504](https://github.com/ThonkTank/AI-Secretary/issues/504).
 4. **Definition ändern.** Neue, geänderte und gelöschte Vorlage einschließlich ID-Kollision, laufender Timer und Flow-Kante: entweder atomar gespeichert oder vollständig unverändert, nie teilweise.
 
+
+
+## 6 · Unabhängige Phase-6-Blattbefunde E/I/O/Q/L/X auf `52994a8`
+
+Eine frische, verlaufslose Gegenprüfung hat die folgenden Blätter am exakt gleichen Remote-`main` vollständig gelesen. Q1, Q2, Q4, Q7 und Q8 waren bereits in den vorherigen Phase-6-Befunden enthalten und wurden nicht doppelt aufgenommen. Die Ergebnisse sind statisch; sie ersetzen keine Laufzeit-, Room-, Android-, Offline-, Upgrade- oder Geräteprobe.
+
+### E · Aufgaben- und Schritteditor
+
+- **E1–E3:** Der Editor versteckt das Dashboard während des Ladens und montiert Compose erst danach; Zurück vor der Montage fällt noch an die Shell. FLOW-Aufträge vergleichen neben der Task-ID einen bloßen Anzeigeplatzhalter, obwohl die ID routet. Die Generationstrennung bleibt Schutz. Vereinfachung: Routing an die ID binden, Host-Grenze behalten.
+- **E4–E6:** Seiten-/Navigationszustand und Draft-Snapshots werden wiederholt rekonstruiert; Bundle-Enum-/Default-Decoding ist zwischen `EditorStepSavedStateCodec` und `BundleValues` doppelt. CUSTOM-Dauer hat einen reset-empfindlichen zweiten Tipp. Vereinfachung: eine Decodierquelle und unveränderte Listen wiederverwenden, wenn kein Element geändert ist.
+- **E7–E9:** Undo gruppiert Rohänderungen, der semantische Vergleich trimmt Titel; Leerraum kann daher Undo beeinflussen, ohne Speichersinn zu ändern. CRC und Rückgabe kopieren den Session-Puffer. Der Eingabemodus ist absichtlich aus der Dauer abgeleitet; 45-Minuten-Grenze und leerer Übergang sind Verhalten, kein generisches Zahlenfeld.
+- **E10–E13:** Konfliktdaten zeigen nur Tag/Monat, obwohl das Jahr verglichen wird; Slot-/Zeitmetadaten werden für Zusammenfassung und Konflikttext getrennt gemappt; `TaskWeek` und `SheetWeek` berechnen Tagesauswahl doppelt. Note-only-Rückrufe tragen keine Schritt-ID und können verspätet den falschen offenen Draft treffen. Nutzerseitig zuerst die Identität des Rückrufs vereinheitlichen; Kalender-/Darstellungsunterschiede nur bei gleichem Ziel angleichen.
+- **E14–E17:** Wrapping wird in Measure und Layout wiederholt; Instrumentierungs-Fixtures starten DAILY so, dass der erste Kadenz-Tipp wirkungslos sein kann; Golden-Setup und Step-Captures sind doppelt und decken Scrollen/Großschrift nicht ab. Shared row calculation und ein gemeinsamer Golden-Harness sind Kandidaten, ohne den echten Hostpfad aus der Abnahme zu entfernen.
+
+### I · Ablaufeditor
+
+- **I1–I3:** Activity-Ergebnis und Wake-Scheduler werden nicht vollständig vom Aufrufer geprüft; Draft sucht Schritte wiederholt per ID; Arrangement prüft überlappende Vorgängermengen und baut Graphen mehrfach. Ein Draft-Revisionsindex bzw. gecachte gültige Spans kann Arbeit entfernen, aber Save-Gateway und stabile IDs bleiben.
+- **I4–I6:** Board, Layout und Gesten berechnen Frontier/Vorgänger/Nachfolger mehrfach. Gleich weit entfernte Ziele sind reihenfolgeabhängig. Eine gemeinsame Graphprojektion pro Draftrevision und deterministische Tie-Break-Regel vereinfachen alle drei Wege.
+- **I7–I9:** Finish validiert im UI und erneut im Save-Worker; die zweite Prüfung ist wegen der Persistenzgrenze nötig, die erste sollte auf Navigationseingabe begrenzt werden. ViewModel und Session kopieren Undo-Historie doppelt; verwaiste Revisionen und unterbrochener Head-Austausch sind offen. Flow- und Shared-Codec teilen Header-/Versionswissen; ein unabhängiger Writer/Reader-Vertrag fehlt.
+- **I10–I12:** Gateway ist bereits dünn, benötigt aber einen Exactly-once-Adaptertest. Golden baut denselben Graphen zweimal und schreibt doppelte Bilder; Prozessneustart mit neuem Besitzer ist gegenüber bloßer Recreation nicht belegt.
+
+### O · Laufübersicht und Wecken
+
+- **O1–O2:** Dezimal-Editor und Laufdialog besitzen getrennte Einheiten/Rundungen; 90.000 ms können als 1,5 bzw. 2 Minuten erscheinen. Die Eingabeziele unterscheiden sich sinnvoll, die Umrechnung muss jedoch eine Quelle besitzen.
+- **O3–O4:** Ein Wait-Update kann beim Schreiben und bei der Tagesaktualisierung zweimal `REPLACE` planen; Compose, Activity und Chain-Strip verwenden unterschiedliche Uhr-/Konversionsgrenzen. Ein Owner sollte entscheiden, ob ein Deadline-Wechsel tatsächlich neu planen muss.
+- **O5–O8:** Vessel-Sichtbarkeit und Animation verwalten eigene Callbacks; jeder Vordergrundtick scannt alle Deadlines; Scheduler-Fehler erreichen den Monitor nicht; Materialisierung und Runtime duplizieren Fixtures und eine Belegungsabfrage. Nächsten relevanten Termin behalten und expired IDs separat markieren; Fehler- und Schutzpfade erhalten.
+
+### Q · Tagesaktionen (ohne bereits geprüfte Q1/Q2/Q4/Q7/Q8)
+
+- **Q3:** `TodayRequest.sameWorkAs` identifiziert nur über `taskId`, Dialoge über `TodayItemTarget.key`; zwei Ausführungen derselben Aufgabe können eine Pending-Anfrage verlieren. Der Zielschlüssel muss die einzige Anfrageidentität werden.
+- **Q5–Q6:** Compose führt Schlüssel-/Reihenfolgelisten in mehreren Zweigen; Laden kann Scrollanker verlieren. Drag-Release berechnet Ziele wegen Randscrollens neu, aber Compose bricht bei Projektionswechsel ab, während der Native-Weg fortsetzt. Gemeinsame stabile Projektion, gleiche Abbruchregel und expliziter Rückmeldeweg.
+- **Q9–Q10:** Reward-Queue, Animator und Activity-Quittung sind drei Verträge; Exactly-once-Acknowledgement muss von der Business-Veröffentlichung getrennt bleiben. Der Handler akzeptiert `LATER`, die aktuelle Widget-Fabrik bietet dafür aber keine passende Aktion. Entweder sichtbare Aktion und Handler angleichen oder den Unterschied verständlich begründen; kein stilles Phantomziel.
+- **Q11–Q13:** Room-Fixture markiert 999 Schritte einzeln; Bulk-Operation wäre einfacher, muss aber Original-Buchungs-ID bei Rücknahme prüfen. Combo-Decay prüft Mittwoch, nicht die Dienstaggrenze. Agent-Proposals laden den Katalog wiederholt und prüfen bei gleichrangigen neuen Aufgaben nicht die Titelreihenfolge.
+
+### L · Tagesansicht und Kartenvergleich
+
+- **L1–L4:** Abgeschlossene Historienzeilen werden auch außerhalb des Viewports aufgebaut; Native/Compose-Drag reagieren verschieden auf geänderte Projektion; Zeilen duplizieren Aktionslabel/-auswahl; Timer tickt versteckte Fokusheader und kollabierte Zeilen neu. Ein begrenztes gemeinsames Viewport-/Aktionsmodell spart Arbeit, ohne Korrektur- und Swipe-Ausnahmen zu vermischen.
+- **L5–L8:** Ringgeometrie ist für Größe, Zeichnen und Hit-Test dreifach; Vessel-Callbacks können beim Detach doppelt an-/abgemeldet werden; Golden-Setup ist doppelt; Note- und Full-Step-Instrumentierung wiederholen sich. Geometrie und Callbackbesitz einmalig definieren, sichtbare Zwischenstände und echte Dialogbestätigung weiter prüfen.
+- **L9–L12:** Interaktionsprüfungen sichern Fokus, aber nicht immer Ziel/Room-Reihenfolge; Prototype und Native wählen Reward-/Timertext getrennt; Reorder-Schwellen und Animation sind doppelt; Benchmark-Fingerprint läuft bei jeder relevanten Änderung über offene Aufgaben. Gemeinsame Interaktionsspezifikation und selektive Messung sind Kandidaten, sofern der produktive Pfad unverändert bleibt.
+
+### X · Gestaltung und Bildvergleiche
+
+- **X1–X4:** DayPalette und DayPaletteAnchor können driften; Bitmap- und Vektorpfad bereiten Grain doppelt vor; Accessibility-Rolle und physische Touchgröße sind bewusst getrennt, TalkBack-Reihenfolge aber nur implizit; Kontrastprüfung lässt `ink2` aus. Palette-/Anchor-Quelle vereinheitlichen, Schutzunterschiede behalten und Traversal explizit prüfen.
+- **X5–X8:** Grain läuft für jede Textzeile erneut durch die Elternkette; Compose löst Koordinaten sofort und per `post` erneut; Ringgruppen allozieren Zwischenraster; Builder filtert/sortiert inaktiven Ankern nach einer Eingabereihenfolge. Gemeinsamer clipped coordinate space und unveränderte Koordinaten-Caches sind Kandidaten; späte Platzierung bleibt nötig.
+- **X9–X13:** Pixel-Vorscan kann die reichere Standarddiagnose verdecken; GoldenAssertions kopiert ganze Pixelarrays und ignoriert bei Toleranz Alpha; Preview-Fixtures und Bildreferenzen sind veraltet; Robolectric-Tests starten Room/SQL-Tracing auch für reine Projektionen. Ein gemeinsamer Golden-Harness und getrennte pure-/Room-Suites senken Prüfaufwand, ohne Bild-, Alpha- oder Gerätepflichten abzuschwächen.
+
+### Elternentwurf und Gegenprüfung
+
+E/I/O/Q/L/X werden als sechs gekoppelten Elternbereiche weitergeführt: je ein Index/Projection-Besitzer für Editorgraph und Tagesprojektion, ein zentraler Zeit-/Deadline-Umrechner, ein eindeutiger Zielschlüssel für Pending-Aktionen sowie ein gemeinsames Interaktions-/Golden-Protokoll. Prozess-/Generation-, Save-/Transaktions-, Reward-/Acknowledgement-, Offline-/Upgrade- und Gerätegrenzen bleiben eigenständig. Vor Phase 7 sind mindestens diese Wege mit gleicher Ausgangslage zu spielen: Editor mit verspätetem Note-Rückruf, Flow mit vier Ästen und Prozessneustart, identischer Wait über Today und Runs, Drag bei Katalogwechsel, Repetition mit Korrektur/Reward, Widget-`LATER` sowie Alpha-/Touch-/Large-font-Goldenänderung.
