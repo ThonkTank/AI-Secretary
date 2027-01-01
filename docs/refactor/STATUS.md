@@ -11,8 +11,10 @@ Basis c3438959e659647c208fe7643bc40a7109910bb1. Vor Einstieg [Ablauf](README.md)
 | 2 | DONE | [Blätter und Ketten](COMPONENTS.md) · 2a #672 b8febbca, 2b #673 ebff7f4b, 2c/2d #674 005038eb, 2e/2f #675 3a1df3e3 integriert. 2g #676 auf 9cb64bee integriert und geprüft. |
 | 3 | DONE | [A/B/C](COMPONENTS.md#3--blattprüfungen) · 3af #708 auf 0c77a162 integriert und kontrolliert. |
 | 4 | DONE | [Ursachen](TARGET.md) · #709 auf 49bf1e1c integriert und kontrolliert. |
-| 5 | REVIEW | [Verhaltensvertrag](TARGET.md#5--verhaltensvertrag) · #710 refactor/auto-contract · Basis 49bf1e1c2915c5aa126750c8ac220bf108367b26 · nach geprüftem Squash DONE. |
-| 6 | OPEN | Drei unabhängige Entwürfe nach [Planung](PLANNING.md), Ergebnisse erst gemeinsam offenlegen. |
+| 5 | DONE | [Verhaltensvertrag](TARGET.md#5--verhaltensvertrag) · #710 auf 26c60a3c integriert und kontrolliert. |
+| 6 | REVIEW | [Drei Entwürfe](TARGET.md#6--drei-unabhängige-entwürfe) · #711 · Basis 26c60a3ca47c4d4062457ffef857a27f805c6a9f · unabhängig geprüft. |
+| 7 | REVIEW | [Vergleich](TARGET.md#7--vergleich-und-entscheidung) · #711 refactor/auto-designs · Basis 26c60a3ca47c4d4062457ffef857a27f805c6a9f · nach geprüftem Squash 6 und 7 DONE. |
+| 8 | OPEN | Ziel für alle Bereiche entwickeln und unabhängig gegen 5 prüfen. |
 
 ## Kontrolle zu Phase 2
 
@@ -197,6 +199,14 @@ Basis 49bf1e1c, 5a–c am inhaltsgleichen PR-Stand df00b07f. Statische Zuordnung
 
 Vier getrennte Analysen. Unabhängige Kontrollen an dc47c080, 58512664 und e524faa7 mit Korrekturen insbesondere zu Rückstau, Abrechnung, Pausensperre, Chat-Wiederanlauf, Laufaktionen und Upgrade. Gesamtabgleich an 9e16924c ergab 18 Zeilen mit allen 68 Ketten und 89 unterschiedlichen vorhandenen Testdateien vor Ergänzung weiterer Anker. Nachprüfung an b2896805 und Abschlusskontrolle an 6e5a3330 bestätigen auch Notizreichweite bei mehreren Laufangeboten, Transfer auf Einzelziel, schrittlosen Abschluss und Freigabe. Die signierte Modellprobe allein erzwingt keine Netztrennung.
 
+## Kontrolle zu Phase 6
+
+Drei parallele Agenten ohne Verlauf am 6b86bdd2, Greenfield ausschließlich Verhaltensvertrag (TARGET 43–119) und vier fachliche Szenarien. Ergebnisse erst nach allen Rückgaben gemeinsam gesichert. Unabhängige Abnahme an d590a412 anhand der Ausgangsmessung. Zwölf plausible statische Durchläufe. Gegenproben für verdeckte Titelzeile und lokalen Sortierfilter ergänzt. Keine Messung.
+
+## Kontrolle zu Phase 7
+
+Vierter Agent verglich am 555fcc55 drei Entwürfe mit Beibehalten. Unabhängige Kontrolle am 237560e8 bestätigt sechs Kriterien und vier Proben gegen Code und Tests. Gleiche Priorität, Titelaktion und Identität vor Erstzugriff präzisiert. 6c nur bei nachweisbarem Gesamtvorteil je Eingriff.
+
 ## Fortsetzung
 
-[Wiederaufnahme](README.md) und [Planung](PLANNING.md) lesen. Nach bestätigter Integration von #710 Phase 6 auf refactor/auto-designs beginnen. Für alle dieselben vier Szenarien aus der Ausgangsmessung in rein fachlicher Form verwenden (Titelgestaltung, gespeicherter Aufgabentitel, Vorrangsortierung, Filter). Dem Greenfield-Agenten ausschließlich Abschnitt 5 aus TARGET mit diesen Szenarien ohne Quellverweise geben. [Zielbild](TARGET.md) als Arbeitsunterlage verwenden. Keine Produktänderungen. Bei geänderten Eingaben betroffene Prüfungen erneuern.
+[Wiederaufnahme](README.md) und [Planung](PLANNING.md) lesen. Nach bestätigter Integration von #711 Phase 8 auf refactor/auto-target beginnen. [Zielbild](TARGET.md) gegen den Verhaltensvertrag, alle Ursachen und vollständigen Befunde aus [Komponenten](COMPONENTS.md) prüfen. Keine Produktänderungen. Bei geänderten Eingaben betroffene Prüfungen erneuern.
