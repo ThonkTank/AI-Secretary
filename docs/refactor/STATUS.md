@@ -77,6 +77,8 @@ K-U1/K-U2 an 0e6743f9, K-U3 und K-U4 an 0c0a6065 unabhängig geprüft. Nachprobe
 
 3ac · K-X1–K-X3 am Kopf 8600735e von #704 untersucht, unverändert auf bbcef8ae integriert. Gegenproben am 59d6fb28, K-AA1–K-AA3 am f826de33. Taktwechsel, Kopfblatt, Ziel-IDs, Widgettexte, Diagnoseprotokoll und Buchungsumfang präzisiert und am b23c2037 nachgeprüft. K-CI1 am b23c2037, K-CI2 und K-DO1 am 574b3bb7, K-DO2 und K-DO3 am 5392c0b4 unabhängig geprüft. Bei K-DO3 ist die Gegenprobe auf die gepackte Erwartung begrenzt. Die beschriebenen Prüfungen sind statische Befunde und Testvorschläge, kein Gerätenachweis. #704 auf main geprüft (53083096580).
 
+**Kettenkontrolle** am e4339c37 gegen bbcef8ae unabhängig bestätigt. Git Trees ungekürzt. 1.212 Dateien mit gleichen Pfaden und Modi, nur COMPONENTS und STATUS geändert. Alle 68 Ketten genau einmal mit A/B/C in Listenfolge. Nachprobe K-CI1/2 und K-DO1 am e4339c37, K-DO3 am d810ac8a. Phase 3 bleibt für die Eltern offen.
+
 ## Fortsetzung
 
 [Analyse](ANALYSIS.md) nach den Ketten für die Eltern in Listenreihenfolge fortsetzen. Erst die 25 Gruppen aus Abschnitt 2 (Y bis DO, T1/T2 mit ihren Besitzern), dann die übergreifenden Bereiche aus der Inventur und das Gesamtsystem. A/B/C zwischen den Kindern am Quelltext prüfen. Auf lokale Befunde verweisen. Offene Prüfpunkte in T1/T2 bei den jeweiligen Nachbarn mitführen. Keine Produktänderungen oder Zielplanung. Bei neuen Dateien die Blattzuordnung fortschreiben.
