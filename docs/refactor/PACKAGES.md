@@ -41,7 +41,7 @@ P- kennzeichnet Pakete. Die Spalte „Nach“ enthält direkte Voraussetzungen. 
 | P-C24 | Latest-Tagregel CI3/14 teilen | P-C21 | version_from_tag verwenden. Ungültiger hoher Tag gewinnt nie. Ohne gültigen Treffer kein PATCH. |
 | P-C25 | keytool per Umgebung versorgen | P-C9 | Keine Passwörter in Argumenten, Zertifikatsprüfung bleibt. |
 | P-C26 | Aktionsziele X13/AA6 testen | – | Gleichnamige Aufgaben und Belohnungsanker liefern richtige IDs. |
-| P-C27 | ACTIVE · refactor/auto-p-c27 · Lauf R0455 · 2027-01-01 05:01:04 UTC · Basis dc3bef811a1ac5c5dec61c002d02ea824bcb0bd3 · NativeScreen AA16 testen | – | Veraltetes Scrollziel erzeugt höchstens eine Eingabe. |
+| P-C27 | REVIEW · refactor/auto-p-c27 · Lauf R0455 · 2027-01-01 05:01:04 UTC · Basis dc3bef811a1ac5c5dec61c002d02ea824bcb0bd3 · Der Scrollpfad der Testeingabe bleibt bei einer Wiederholung der Suche. Vier neue Gegenproben zählen Suchläufe und Eingaben bei veralteten Knoten, leeren Grenzen und fehlgeschlagener Eingabe. Nach geprüftem Squash DONE. NativeScreen AA16 testen | – | Veraltetes Scrollziel erzeugt höchstens eine Eingabe. |
 | P-C28 | RewardAnimator X12 testen | – | Regulär genau eine Quittung, nach dispose keine. |
 | P-C29 | WIDE-Randtreffer AA9 testen | – | Innen Editor→COMPLETE, außen App, richtige Ausführungs-ID. |
 | P-C30 | Traversierung X3 testen | – | Tatsächliche Fokusfolge am Gerät prüfen. |
