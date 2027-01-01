@@ -2201,3 +2201,39 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. check-changes.sh 49 und run-diagnostic-lifecycle.py 221–234 prüfen dasselbe APK-Paar nach dem Build und vor privilegierter Einrichtung. Die zweite Prüfung schützt auch den direkten Diagnoseaufruf. Kein sicherer Wegfall belegt.
 - B. 3c0a873e erklärt die getrennten Diagnosezugänge. app/build.gradle.kts 71–78, 132–135, 182–184 wählt AndroidManifest.xml 2–21 oder AndroidManifest-upgrade.xml 2–11 unter src/androidTest. releasing.md 104–106, 118–119 trennt Diagnose und Upgrade. Der signierte Helfer enthält keinen Fixture- oder Wiederanlauf-Runner.
 - C. instrumentation_manifest.py 32–44 liest android:name auch aus eingerückten Kindelementen. Ein gültiger Runner mit benannter meta-data würde als doppeltes Attribut scheitern. test_instrumentation_manifest.py 6–10, 14–46 erzeugt nur flache Einträge. Ein verschachtelter Testfall trennt direkte Attribute von Kindattributen ohne Geräteausführung.
+
+### CI10 · Gesten-Soak und Emulatorzeit
+
+- A. native_instrumentation_clock.py 12–16 und emulator_clock.py 52–55 pflegen dieselben drei SDKs. Nur der äußere Aufruf übersetzt 37.0 in 37. Eine gemeinsame Zulässigkeitsprüfung spart doppelte Pflege. Die strengere Upgradegrenze 37 bleibt eigenständig (current_upgrade_clock.py 25–28).
+- B. 66077e99 erklärt den Start mittags gegen Tageswechsel, b7a4f5ea die UID-Prüfung nach Wiederverbindung. teststrategie.md 136–155 unterscheidet laufende Gerätezeit und festen Upgradetag. Die gemeinsame Wiederherstellung in emulator_clock.py 66–111 schützt beide.
+- C. releasing.md 119–128 verlangt fünf saubere Läufe. run-instrumentation-soak.sh 7–15 ignoriert beide Deinstallationsfehler vor der Emulatorprüfung. test_workflow_contract.py 567–601 prüft nur Befehlsfragmente. Ein verbliebenes Testpaket wäre von einem bereits fehlenden nicht unterscheidbar. Abwesenheit beider Pakete am geprüften Ziel nachweisen.
+
+### CI11 · Instrumentierung und Ergebnisnachweis
+
+- A. instrumentation_results.py 138–148 durchsucht auch im exakten Modus für jede Pflichtmethode die ausgeführten Paare und vergleicht danach beide Mengen. Fehlende Methoden lösen vorher einen Abbruch aus. Der Mengenvergleich allein spart dort die quadratische Suche und meldet sämtliche Abweichungen. Teilselektion braucht die eigene Klassenprüfung.
+- B. Seit b7a4f5ea liefert das Quellinventar nur das Soll. run-instrumentation.sh 14–25, 37–40 und releasing.md 115–123 trennen freie Vollsuche, vollständige Soak-Klasse und bewusste Teilwahl. Diese Trennung macht unerwartete Methoden sichtbar.
+- C. Bei ungültiger Voll- oder Klassenauswahl endet run-instrumentation.sh 14–25 vor dem Löschen des alten Erfolgsberichts 45–48, entgegen teststrategie.md 186–189. Exit 45 bleibt rot. test_instrumentation_runner.py 354–356, 382–388 prüft dafür neue Verzeichnisse, 424–432 nur fehlendes XML im selben Verzeichnis. Ein wiederverwendeter Pfad mit ungültiger Auswahl zeigt den irreführenden Altbeleg.
+
+### CI12 · Diagnose und Wiederanlauf
+
+- A. run-diagnostic-lifecycle.py 238–251 wiederholt Seed, Schemabindung und Normalstart für Kontrolle und beide Diagnosefälle. Ein gemeinsamer Rahmen vermeidet auseinanderlaufende Vergleichsbedingungen. Nur die beiden Diagnosefälle halten den Prozess und prüfen Ende bzw. Abbruch.
+- B. 3c0a873e erklärt die Prozessbindung. Zur veralteten Matrix in ADR-038 siehe AA13. Die Vollsuite nutzt 37.0 (change_scope.py 15, 61–63, verify.yml 167–179, 215–224).
+- C. test_diagnostic_lifecycle.py 12–34 schützt Activity, PID, Token und Gerätewahl. Nach bestätigtem Worker-Retry (DiagnosticFixtures 110–118) startet run-diagnostic-lifecycle.py 249–250 denselben Normalnachweis wie die Kontrolle. Nur diese erwartet keinen Worker. Die vorher belegte Work-ID unterscheidet beide Fälle bei fehlender Datei (AA13).
+
+### CI13 · Kartenvergleich
+
+- A. run_task_card.py 153–155 und compare_task_card.py 224–226 erzeugen JSON und Markdown zweimal im Quelltext. Gemeinsame Ausgabe verhindert, dass Erstlauf und Neuauswertung unterschiedliche Berichte schreiben.
+- B. Seit c3438959 (#666) archiviert der Runner pro Szenario (run_task_card.py 53–78, 138–146). card-benchmark/README.md 37–43, 112–114 verspricht vollständige Traces. compare_task_card.py 107–110 zählt nur nichtleere Dateien pro Reihenfolge. Die Gesamtzahl ist kein Einzelnachweis.
+- C. test_compare_task_card.py 72–108, 167–174 prüft getrennte Ablage, fehlende und leere Traces. Ein zusätzlicher Trace in einem Szenario kann einen fehlenden in einem anderen ausgleichen. Ein solcher Gegenfall zeigt die Lücke ohne weiteren Gerätelauf. Beide Reihenfolgen und die Trennung von Emulator- und Gerätenachweis erhalten.
+
+### CI14 · Releaseplanung und Metadaten
+
+- A. release_tool.py 234–250, 286 liest die APK beim Erzeugen zweimal vollständig für SHA-256, verify.yml 432–435 direkt danach ein drittes Mal. Ein Durchlauf weniger innerhalb der Erzeugung spart bis zu 768 MiB gelesene Daten. Prüfung der geschriebenen Metadaten und unabhängige Downloadprüfungen 511–513, 618–620, 642–645 bleiben eigenständig.
+- B. b2e2151d (#436) erhöhte die Grenze von 8 auf 768 MiB (release_tool.py 31, releasing.md 293–295). test_release_tool.py 185–191 heißt noch larger_than_eight_mib, prüft aber 768 MiB plus ein Byte. Ein zutreffender Name verhindert Fehldiagnosen.
+- C. release_tool.py 149–159, 220–221 wertet auch ein Prerelease desselben Commits als already_published. verify.yml 359–363, 373, 383, 603–605 überspringt dann die reguläre Veröffentlichung. Die stabile Quellauswahl 196–198 schließt Vorabversionen aus. test_release_tool.py 86–107 prüft die Vorabversion nur auf einem anderen Commit. Der Gleichstand fehlt als Gegenprobe. Tatsächliches Vorkommen offen.
+
+### CI15 · APK-Identität
+
+- A. verify_apk.py 40–48 startet apksigner verify je Datei zweimal. verify.yml 421–428, 528–539 ergibt bei zwei Upgradequellen 16 Aufrufe für acht Dateiüberprüfungen. signing-and-recovery.md 31, 86 verwendet beide Optionen gemeinsam. Ein gemeinsamer Aufruf könnte Prozessstarts sparen, Gleichwertigkeit von Ausgabe und Fehlererkennung ist offen. Beide Prüfgrenzen erhalten.
+- B. ba5d71de (#659) ersetzte getrennte Shell-Auswertungen durch einen gemeinsamen Prüfer. releasing.md 37–43 erklärt die erneute Prüfung tatsächlicher Dateien und die getrennte Byte- und Manifestbindung zutreffend. Keine Änderung erforderlich.
+- C. test_verify_apk.py 62–76 schreibt die zwei Aufrufe fest, 84–155 schützt Signer, SDK-Fehler, Paket, Versionsreihenfolge und ungültige Argumente. Der Probentest 78–82 prüft die Ablehnung nur im Produktmodus mit abweichender Version. Ein falsches Paket bei alleiniger Paketvorgabe (verify_apk.py 49–63, verify.yml 425–428) fehlt als isolierter Gegenfall.
