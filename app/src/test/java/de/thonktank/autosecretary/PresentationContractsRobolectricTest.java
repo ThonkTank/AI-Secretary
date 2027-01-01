@@ -135,17 +135,22 @@ public final class PresentationContractsRobolectricTest {
         RewardAnimator animator = new RewardAnimator(root, anchors);
         DayPalette palette = DayPalette.at(LocalTime.NOON, DayPalette.Mode.AUTO);
         try {
-            animator.play(effect(), palette, 0, acknowledgements::incrementAndGet);
+            animator.play(effect(), palette, 0, () -> {
+                assertEquals(1, root.getChildCount());
+                assertSame(header, root.getChildAt(0));
+                acknowledgements.incrementAndGet();
+            });
             assertEquals(0, acknowledgements.get());
             assertEquals(2, root.getChildCount());
+            View xp = root.getChildAt(1);
+            assertSame(root, xp.getParent());
             if (dispose) animator.dispose();
 
             long duration = palette.motion.rewardFlightDurationMs;
-            ShadowLooper.idleMainLooper(duration / 2, TimeUnit.MILLISECONDS);
-            assertEquals(0, acknowledgements.get());
-            ShadowLooper.idleMainLooper(duration, TimeUnit.MILLISECONDS);
+            ShadowLooper.idleMainLooper(2 * duration, TimeUnit.MILLISECONDS);
             ShadowLooper.runUiThreadTasksIncludingDelayedTasks();
 
+            assertNull(xp.getParent());
             assertEquals(1, root.getChildCount());
             assertSame(header, root.getChildAt(0));
             return acknowledgements.get();
