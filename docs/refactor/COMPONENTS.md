@@ -2099,3 +2099,15 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. Alle vier task_widget*.xml binden in Zeile 3 widget_background. Für widget_{add,button,forest,leaf_calendar,leaf_task,progress_off} seit der Bitmapdarstellung (858b46ee, WidgetRemoteViewsFactory 57, 78, 110–117, 155–156, 179–180) keine direkten Verweise gefunden. Der Kalenderinhalt ist doppelt gepflegt (tall 33–52, large 52–71). Die drei widget_step_row_* 1–16 unterscheiden sich durch separat gebundene IDs (Factory 15–22, 124–145).
 - B. xml/task_widget_info.xml 1–9 und xml-v31/task_widget_info.xml 1–11 unterscheiden sich durch die 2×2-Zielzellen seit e1c67d2e. ADR-004 27–34 lässt die Primäraktion bei WIDE unerwähnt (task_widget_wide 18–24, Factory 84–93, TaskWritePathTest 367–375).
 - C. 48-dp-Taupunkte liegen in 41-dp-Zeilen (widget_step_row_* 2–4), das 48-dp-Plus in einem 30-dp-Kopf (large 9–21). WidgetRemoteViewsFactoryTest 90–116 prüft deklarierte Maße, HomescreenGoldenRobolectricTest 88–105 vier Bildgrößen. Effektive Trefferfläche und Randklicks bleiben offen. Bei WIDE beanspruchen drei Zeilen plus Abstand 143 dp vor der Restzahl, bei 160 dp Höhe bleiben innen 137 dp (wide 7–8, 26–35, HomescreenPreviewActivity 142–145). Sichtbarkeit im Launcher unbestätigt.
+
+### AA10 · Schriften und Lizenzen
+
+- A. Vier lokale Schnitte, Alegreya Sans 2.004 Regular/Bold und Newsreader 1.003 Regular/Italic (TTF-name 1/2/5). UiStyle 21–24 und TaskEditorComposePrimitives 53–58 nutzen alle vier. Keine entbehrliche Kopie.
+- B. TypographyTokens 3–23 enthält Farbwerte, die Schriftwahl liegt bei UiStyle und Compose. Direkte Querverweise ersparen den Umweg. ea5e0966 brachte Schriften und Lizenzen, e1c67d2e den Erhalt beider Texte (raw/keep.xml 1–2, beide Lizenzen 1, 56–61).
+- C. Nur Release schrumpft Ressourcen (app/build.gradle.kts 137–142). check-assistant-apk.py 14–37 und verify_apk.py 40–71 prüfen Modell, Größe und Identität, keinen Verbleib der Lizenztexte. Ein Verlust wäre auch im Bildvergleich unsichtbar. APK-Inhalt nicht gemessen.
+
+### AA11 · Werte und Texte
+
+- A. strings.xml 133–134 enthält denselben Filterhinweis zweimal. Nur für diese Wahl erhält EmptyRow den gesamten Zustand (TaskManagementComposeRows 79, 366–404). Ein Text genügt ohne Moduszweig und zusätzliche Zustandsübergabe.
+- B. Beide Texte schon bei bbe7820a gleich. Getrennte Ansichten sind belegt (produktziele.md 29–35), unterschiedliche Hinweise offen. task_sheet.xml 21–31 aus 56740c3f bildet die getrennten Rückblickzustände ab (SheetHistory 25–57, 86–94, produktziele.md 46–50).
+- C. TaskManagementComposeInstrumentationTest 70–100, 258–263 prüft Leergründe und Texte anhand derselben Ressourcen. Der Wortlaut ist keine unabhängige Erwartung. TaskManagementComposeGoldenRobolectricTest 38–56 zeigt leeren Status, keinen leeren Sortierfilter. Ein abweichender zweiter Text bliebe dort unbemerkt.
