@@ -26,8 +26,11 @@ public final class MoveTodayStep {
             String owner = steps.occurrenceIdForStep(stepId);
             if (owner == null) return TodayStepMoveResult.missingStep();
             Occurrence occurrence = today.findOccurrence(owner);
-            String targetOwner = beforeStepId == null ? null : steps.occurrenceIdForStep(beforeStepId);
-            TodayStepMoveResult result = steps.stepOrder(owner).move(occurrence, stepId, beforeStepId, targetOwner);
+            var order = steps.stepOrder(owner);
+            String targetOwner = owner;
+            if (beforeStepId != null && !order.containsStep(beforeStepId))
+                targetOwner = steps.occurrenceIdForStep(beforeStepId);
+            TodayStepMoveResult result = order.move(occurrence, stepId, beforeStepId, targetOwner);
             if (result.moved()) steps.updateOccurrenceStepPositions(result.positionUpdates);
             return result;
         });

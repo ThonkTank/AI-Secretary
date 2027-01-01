@@ -1,6 +1,7 @@
 package de.thonktank.autosecretary;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 
 import android.content.Context;
 import android.database.Cursor;
@@ -16,6 +17,9 @@ import de.thonktank.autosecretary.domain.model.Recurrence;
 import de.thonktank.autosecretary.data.local.StepDetailsUpdate;
 import de.thonktank.autosecretary.domain.model.TaskDefinition;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
+import de.thonktank.autosecretary.domain.model.TodayPlacement;
+import de.thonktank.autosecretary.domain.today.TodayQueue;
+import de.thonktank.autosecretary.domain.usecase.MoveTodayStep;
 import de.thonktank.autosecretary.domain.today.TodayStepMoveResult;
 import de.thonktank.autosecretary.domain.today.TodayStepMoveResult.Status;
 
@@ -30,10 +34,12 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.List;
 
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 35)
 public final class TodayStepOrderRoomTest {
+    private final RoomTrace trace = RoomTrace.scoped();
     private AppDatabase database;
     private RoomRepositoryFixture repository;
     private int id;
@@ -41,7 +47,7 @@ public final class TodayStepOrderRoomTest {
     @Before public void setUp() {
         Context context = ApplicationProvider.getApplicationContext();
         database = Room.inMemoryDatabaseBuilder(context, AppDatabase.class)
-                .allowMainThreadQueries().build();
+                .allowMainThreadQueries().setQueryCallback(trace, Runnable::run).build();
         repository = new RoomRepositoryFixture(database);
     }
 
@@ -105,15 +111,53 @@ public final class TodayStepOrderRoomTest {
         SupportSQLiteDatabase sql = database.getOpenHelper().getWritableDatabase();
         installAudit(sql);
         var move = app.today.moveTodayStep;
-        assertNoWrites(sql, Status.STEP_ALREADY_DONE, move.execute(done.id, first));
-        assertNoWrites(sql, Status.INVALID_TARGET, move.execute(first, done.id));
-        assertNoWrites(sql, Status.TARGET_IN_OTHER_OCCURRENCE, move.execute(first, other));
-        assertNoWrites(sql, Status.INVALID_TARGET, move.execute(first, "missing"));
-        assertNoWrites(sql, Status.INVALID_TARGET, move.execute("missing", first));
-        assertNoWrites(sql, Status.NO_CHANGE, move.execute(first, first));
+        assertNoWrites(sql, Status.STEP_ALREADY_DONE, measuredMove(move, done.id, first, done.id, occurrence.id));
+        assertNoWrites(sql, Status.INVALID_TARGET, measuredMove(move, first, done.id, first, occurrence.id));
+        assertNoWrites(sql, Status.TARGET_IN_OTHER_OCCURRENCE, measuredMove(move, first, other, first, occurrence.id, other));
+        assertNoWrites(sql, Status.INVALID_TARGET, measuredMove(move, first, "missing", first, occurrence.id, "missing"));
+        assertNoWrites(sql, Status.INVALID_TARGET, measuredMove(move, "missing", first, "missing"));
+        assertNoWrites(sql, Status.NO_CHANGE, measuredMove(move, first, first, first, occurrence.id));
 
         repository.today.updateOccurrenceState(occurrence.complete(clock.today()));
-        assertNoWrites(sql, Status.OCCURRENCE_CLOSED, move.execute(steps.get(2).id, first));
+        assertNoWrites(sql, Status.OCCURRENCE_CLOSED, measuredMove(move, steps.get(2).id, first, steps.get(2).id, occurrence.id));
+    }
+
+    @Test public void moveUsesFullOrderIncludingDeferredStepsAndAppendsWithoutTargetLookup() {
+        MutableClock clock = new MutableClock();
+        var app = new ApplicationUseCaseComposition(database, clock, () -> "id-" + ++id,
+                ComboPolicySource.defaults());
+        app.catalog.definitions.create(TaskDefinition.basic("Routine", TaskSlot.MORNING,
+                Recurrence.DAILY, 1, 0, List.of("A", "X", "B")));
+        app.today.materializeDue.execute();
+        String owner = repository.today.openOccurrences().get(0).id;
+        var steps = repository.steps.occurrenceSteps(owner);
+        String a = steps.get(0).id, x = steps.get(1).id, b = steps.get(2).id;
+        assertTrue(app.today.moveItem.tomorrow(TodayPlacement.Kind.OCCURRENCE, owner, x));
+        var rows = TodayQueue.visible(app.today.loadDashboard.execute(clock.today()), clock.today());
+        assertEquals(List.of(a, b), rows.get(0).task.steps.stream().map(step -> step.id).toList());
+
+        var move = app.today.moveTodayStep;
+        var moved = measuredMove(move, b, a, b, owner);
+        assertEquals(Status.MOVED, moved.status);
+        assertEquals(List.of(b, a, x), moved.openStepIds);
+        assertEquals(moved.openStepIds, repository.steps.occurrenceSteps(owner).stream()
+                .map(step -> step.id).toList());
+        var appended = measuredMove(move, b, null, b, owner);
+        assertEquals(Status.MOVED, appended.status);
+        assertEquals(List.of(a, x, b), appended.openStepIds);
+    }
+
+    private TodayStepMoveResult measuredMove(MoveTodayStep move, String source, String before,
+                                             String... readIds) {
+        var result = trace.measure(() -> move.execute(source, before));
+        // Source owner, full order, then (only for an absent target) target owner.
+        assertEquals(Arrays.asList(readIds), trace.reads().stream()
+                .filter(q -> q.sql().contains("occurrence_steps"))
+                .map(q -> q.args().get(0)).toList());
+        assertEquals(readIds.length == 3 ? List.of(source, before) : List.of(source),
+                trace.bindings("SELECT occurrenceId FROM occurrence_steps WHERE id="));
+        if (!result.moved()) assertTrue(trace.writesTo("occurrence_steps").isEmpty());
+        return result;
     }
 
     private static void assertNoWrites(SupportSQLiteDatabase sql, Status expected,
