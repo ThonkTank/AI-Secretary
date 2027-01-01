@@ -13,7 +13,8 @@ Basis c3438959e659647c208fe7643bc40a7109910bb1. Vor Einstieg [Ablauf](README.md)
 | 4 | DONE | [Ursachen](TARGET.md) · #709 auf 49bf1e1c integriert und kontrolliert. |
 | 5 | DONE | [Verhaltensvertrag](TARGET.md#5--verhaltensvertrag) · #710 auf 26c60a3c integriert und kontrolliert. |
 | 6 | REVIEW | [Drei Entwürfe](TARGET.md#6--drei-unabhängige-entwürfe) · #711 · Basis 26c60a3ca47c4d4062457ffef857a27f805c6a9f · unabhängig geprüft. |
-| 7 | ACTIVE | refactor/auto-designs · Lauf 7-0101T0441 · 2027-01-01 04:41:33 UTC · Basis 26c60a3ca47c4d4062457ffef857a27f805c6a9f · Vergleich mit Beibehalten. |
+| 7 | REVIEW | [Vergleich](TARGET.md#7--vergleich-und-entscheidung) · #711 refactor/auto-designs · Basis 26c60a3ca47c4d4062457ffef857a27f805c6a9f · nach geprüftem Squash 6 und 7 DONE. |
+| 8 | OPEN | Ziel für alle Bereiche entwickeln und unabhängig gegen 5 prüfen. |
 
 ## Kontrolle zu Phase 2
 
@@ -202,6 +203,10 @@ Vier getrennte Analysen. Unabhängige Kontrollen an dc47c080, 58512664 und e524f
 
 Drei parallele Agenten ohne Verlauf am 6b86bdd2, Greenfield ausschließlich Verhaltensvertrag (TARGET 43–119) und vier fachliche Szenarien. Ergebnisse erst nach allen Rückgaben gemeinsam gesichert. Unabhängige Abnahme an d590a412 anhand der Ausgangsmessung. Zwölf plausible statische Durchläufe. Gegenproben für verdeckte Titelzeile und lokalen Sortierfilter ergänzt. Keine Messung.
 
+## Kontrolle zu Phase 7
+
+Vierter Agent verglich am 555fcc55 drei Entwürfe mit Beibehalten. Unabhängige Kontrolle am 237560e8 bestätigt sechs Kriterien und vier Proben gegen Code und Tests. Gleiche Priorität, Titelaktion und Identität vor Erstzugriff präzisiert. 6c nur bei nachweisbarem Gesamtvorteil je Eingriff.
+
 ## Fortsetzung
 
-[Wiederaufnahme](README.md) und [Planung](PLANNING.md) lesen. Vergleich auf refactor/auto-designs fortsetzen. Für alle dieselben vier Szenarien aus der Ausgangsmessung in rein fachlicher Form verwenden (Titelgestaltung, gespeicherter Aufgabentitel, Vorrangsortierung, Filter). Dem Greenfield-Agenten ausschließlich Abschnitt 5 aus TARGET mit diesen Szenarien ohne Quellverweise geben. [Zielbild](TARGET.md) als Arbeitsunterlage verwenden. Keine Produktänderungen. Bei geänderten Eingaben betroffene Prüfungen erneuern.
+[Wiederaufnahme](README.md) und [Planung](PLANNING.md) lesen. Nach bestätigter Integration von #711 Phase 8 auf refactor/auto-target beginnen. [Zielbild](TARGET.md) gegen den Verhaltensvertrag, alle Ursachen und vollständigen Befunde aus [Komponenten](COMPONENTS.md) prüfen. Keine Produktänderungen. Bei geänderten Eingaben betroffene Prüfungen erneuern.
