@@ -32,7 +32,9 @@ import org.robolectric.shadows.ShadowValueAnimator;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.Collections;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 35)
@@ -110,7 +112,16 @@ public final class PresentationContractsRobolectricTest {
     }
 
     @Test @LooperMode(LooperMode.Mode.PAUSED)
+    public void rewardAnimatorAcknowledgesExactlyOnceAfterFlight() {
+        assertEquals(1, acknowledgementsAfterFlight(false));
+    }
+
+    @Test @LooperMode(LooperMode.Mode.PAUSED)
     public void disposedRewardAnimatorCannotAcknowledgeFromDestroyedHost() {
+        assertEquals(0, acknowledgementsAfterFlight(true));
+    }
+
+    private static int acknowledgementsAfterFlight(boolean dispose) {
         Activity activity = Robolectric.buildActivity(Activity.class).setup().get();
         FrameLayout root = new FrameLayout(activity);
         HeaderView header = new HeaderView(activity, () -> { });
@@ -118,19 +129,34 @@ public final class PresentationContractsRobolectricTest {
         activity.setContentView(root);
         RewardAnchorRegistry anchors = new RewardAnchorRegistry();
         anchors.register(RewardAnchorKey.head(), header.rewardAnchor());
-        AtomicBoolean acknowledged = new AtomicBoolean();
+        AtomicInteger acknowledgements = new AtomicInteger();
         Settings.Global.putFloat(activity.getContentResolver(),
                 Settings.Global.ANIMATOR_DURATION_SCALE, 1f);
         RewardAnimator animator = new RewardAnimator(root, anchors);
+        DayPalette palette = DayPalette.at(LocalTime.NOON, DayPalette.Mode.AUTO);
+        try {
+            animator.play(effect(), palette, 0, () -> {
+                assertEquals(1, root.getChildCount());
+                assertSame(header, root.getChildAt(0));
+                acknowledgements.incrementAndGet();
+            });
+            assertEquals(0, acknowledgements.get());
+            assertEquals(2, root.getChildCount());
+            View xp = root.getChildAt(1);
+            assertSame(root, xp.getParent());
+            if (dispose) animator.dispose();
 
-        animator.play(effect(), DayPalette.at(LocalTime.NOON, DayPalette.Mode.AUTO), 0,
-                () -> acknowledged.set(true));
-        animator.dispose();
-        ShadowLooper.runUiThreadTasksIncludingDelayedTasks();
+            long duration = palette.motion.rewardFlightDurationMs;
+            ShadowLooper.idleMainLooper(2 * duration, TimeUnit.MILLISECONDS);
+            ShadowLooper.runUiThreadTasksIncludingDelayedTasks();
 
-        assertFalse(acknowledged.get());
-        assertEquals(1, root.getChildCount());
-        ShadowValueAnimator.reset();
+            assertNull(xp.getParent());
+            assertEquals(1, root.getChildCount());
+            assertSame(header, root.getChildAt(0));
+            return acknowledgements.get();
+        } finally {
+            ShadowValueAnimator.reset();
+        }
     }
 
     @Test public void taskEditorCoordinatorOwnsMountingAndDashboardVisibility() {
