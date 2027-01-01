@@ -42,7 +42,7 @@ P- kennzeichnet Pakete. Die Spalte „Nach“ enthält direkte Voraussetzungen. 
 | P-C25 | keytool per Umgebung versorgen | P-C9 | Keine Passwörter in Argumenten, Zertifikatsprüfung bleibt. |
 | P-C26 | Aktionsziele X13/AA6 testen | – | Gleichnamige Aufgaben und Belohnungsanker liefern richtige IDs. |
 | P-C27 | NativeScreen AA16 testen | – | Veraltetes Scrollziel erzeugt höchstens eine Eingabe. |
-| P-C28 | RewardAnimator X12 testen | – | Regulär genau eine Quittung, nach dispose keine. |
+| P-C28 | REVIEW · refactor/auto-p-c28 · Lauf R0455 · 2027-01-01 05:01:08 UTC · Basis dc3bef811a1ac5c5dec61c002d02ea824bcb0bd3 · Der Test zählt Quittungen bei regulärem Ende und nach dispose im selben Aufbau. Vor Abschluss bleibt der Zähler auf null. Nach geprüftem Squash DONE. RewardAnimator X12 testen | – | Regulär genau eine Quittung, nach dispose keine. |
 | P-C29 | WIDE-Randtreffer AA9 testen | – | Innen Editor→COMPLETE, außen App, richtige Ausführungs-ID. |
 | P-C30 | Traversierung X3 testen | – | Tatsächliche Fokusfolge am Gerät prüfen. |
 | P-C31 | Maserung X5–9 charakterisieren | P-C11 | 714399/714400 kalt/warm beidseitig, Nähte, Alpha, Masken, Generation. Kollision und Kontrast ausklammern. |
