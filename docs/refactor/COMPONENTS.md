@@ -2357,3 +2357,59 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. PLANNING 7 nennt für Greenfield nur Anforderungen, 9 präzisiert die Übergabe des rekonstruierten Verhaltensvertrags. Beide Angaben beim Greenfield-Auftrag bündeln, damit die Übergabegrenze sichtbar bleibt.
 - B. d7a467df löste die Bindung an Altpläne. TARGET 3 und PACKAGES 3 wiederholen README 7 zu Altplanung und Fremd-PRs. Verweise sparen Doppelpflege. Beide Dateien enthalten noch keine Sachentscheidungen.
 - C. IMPLEMENTATION 5 verlangt grünen PR-Head und Merge-Beleg. releasing.md 49–52 verlangt zusätzlich grünes Main-Ergebnis am Squash-Commit. Ein bloßer Commitnachweis übersieht einen roten Folgelauf. Der Releasevertrag bleibt verbindlich.
+
+## 3 · Kettenprüfungen
+
+### K-Y1 · Listen und Verwaltung
+
+- A. Auch bei „Heute“ mit Verwaltungsmodus LIST führt ein geänderter Filter über TaskListControls 139–144, T2 62–66 und TaskManagementViewModel 92–94, 257–263 zur zusätzlichen Sortierung der aktiven Platzierungen (TaskManagementUiState 53–59, 112–118). DashboardRenderer 111–115 benötigt nur Katalog und Sortierwahl, TaskManagementRow 42–44 die zweite Folge erst in SORT. Bedarfsgerechte Berechnung spart Liste und Sortierung. PresentationStateRobolectricTest 1447–1459 liest sie auch in LIST.
+- B. „Alles-Tab“ (ADR-021 1, 17–22) bezeichnet die heutige Verwaltung. „Alle“ ergänzt Ausführungen um fehlende Vorlagen und sortiert standardmäßig nach Priorität (T1 107–124, TaskListScope 7–8). Ein Verweis auf produktziele.md 3, 29–35 verhindert Verwechslungen der Reihenfolgen. Das Verschieben in der Prioritätsfolge läuft über TaskListDrop 31–41 und TaskManagementViewModel 134–138 zu K-V2.
+- C. TodayPlacementRoomTest 49–61 und DashboardProjectionTest 50–68 trennen Anzeige- und Ursprungsslot. Der ALL-Fall 75–104 übergibt keinen Katalog. Nach Verschieben von morgens auf abends mit beiden Planplätzen im JVM-Test unter Morgenfilter die Ausführung, unter Abendfilter nur die Vorlage erwarten. Das erkennt falsche Zuordnung beim Neuladen (DashboardProjection 88–95, TaskListCatalog 84–85, T1 111–122).
+
+### K-Y2 · Ausführen
+
+- A. Bei mehreren Einträgen berechnen Sammelzeile und Gefäß denselben Tau-Betrag mit Aufgabenkombo getrennt (DashboardSteps 74–91, DashboardProjection 133–165, FlowChainUiModel 45–49). Gemeinsame Vorschau je Lauf spart Doppelarbeit. Beide Bedienwege erhalten (StepActionDispatch 22–23, FlowChainStripView 125–126). Beim erfolgreichen Einsammeln über TodayViewModel 435–437 legt GraphFlowRuntime 132–143 über FlowOccurrences 116–126 ein internes Vorkommen an, aktualisiert den Lauf (RoomFlowGraphRunRepository 131–133, FlowRunDao 140–144), bucht ggf. Tau, schließt das Vorkommen und prüft weitere Läufe (209–222, 164–197). Beleg und Kartenaktualisierung laufen getrennt zurück (TodayViewModel 168–172, 505–511, 581–586). Schritt und Satz siehe U14, Q8, K-R4.
+- B. flow-sheet-chain-vessels.md 17–20 schließt zusätzliche Sammelzeilen pauschal aus. Nur beim einzigen Eintrag entfällt die Zeile (DashboardSteps 78, auch nach 90ac2442). Die Fallunterscheidung schützt den zweiten Bedienweg vor versehentlicher Entfernung.
+- C. GraphFlowRuntimePersistenceTest 929–951 prüft zwei Lauf-IDs und Aufschub, FlowDeadlineIntegrationTest 94–106 die Einmalzahlung per direktem Befehl. FlowChainStripViewTest 21–38 prüft die Lauf-ID beim Gefäß isoliert. Zwei gleichnamige Läufe mit verschiedenen Beträgen bereitstellen, vor dem Neuladen denselben Lauf über Zeile und Gefäß einsammeln. Gleiche Vorschau, genau eine Buchung und Quittung sowie den verbleibenden Geschwisterlauf prüfen.
+
+### K-Y3 · Schritte verschieben
+
+- A. Bei [a,x,b] mit x auf morgen zeigt Heute [a,b] (TodayQueue 152–154, 250–260). b vor a bestätigt MoveTodayStep 25–32 mit [b,a,x] (ExecutionStepDao 70–72, 96–97, TodayStepOrder 58–70). Erreicht die Antwort den Reducer vor dem Neuladen, endet die Vorschau. canonicalOrder enthält [b,a,x], der Fokus zeigt nach Mengenvergleich wieder [a,b]. Bei vorzeitigem rebind folgt REORDER_INTERRUPTED, die verspätete Antwort wird ignoriert (TodayReducer 81–89, 107–115, 147–153, TodayFocusProjector 27–30). Eine erkennbare Trennung von sichtbaren und offenen IDs vermeidet widersprüchliche Zustände. Sichtbares Flackern nicht nachgewiesen.
+- B. 7af12bae trennte den Schreibauftrag, 9deceb7e ergänzte einzelne Wiedervorlagen. today-placement-actions.md 20–25 erklärt die Befehls-ID. Ein Hinweis auf den zweiten Rückweg über DatabaseInvalidationSource 19 und TodayViewModel 581–587 erklärt, wann erst Neuladen die Reihenfolge zeigt.
+- C. TodayPlacementRoomTest 578–599 prüft einen sichtbaren Schritt, TodayActionIntegrationRobolectricTest 819–833 verschiebt ohne Wiedervorlage. Den obigen Fall mit Bestätigung vor und nach rebind im JVM-Test vergleichen. Das erfasst den Zwischenzustand ohne weiteren Emulatorlauf.
+
+### K-N · Bereitstellung und Anfrage
+
+- A. inference.cpp 117–128 prüft den Abbruch bis zur Ausgabe. SecretaryConversation 194–207, 228–231, 333–365 entfernt das Abbruchziel vor der Room-Transaktion, lässt aber den Fortschritt stehen. SecretaryComposeHostView 169–172 bietet dann wirkungsloses „Abbrechen“ an. Gemeinsam beendete Anzeige und Abbruchbereitschaft vermeiden diesen Widerspruch, ohne die atomare Speicherung anzutasten.
+- B. Seit ce1f473e misst die signierte Probe sichtbaren Fortschritt. assistant.md 54 beschreibt drei Minuten ohne Fortschritt. SignedAssistantProbe 45–60 zählt nur neue Höchstwerte unter 100 %, auch bei erneutem Modellaufruf. Die genaue Bedingung erleichtert die Diagnose vermeintlicher Stillstände.
+- C. produktziele.md 54 verlangt den ersten Chat offline. verify.yml 552–564 und run-upgrade-test.sh 86–98 installieren frisch, erzwingen aber keine Netztrennung. Mit AndroidManifest.xml 3 könnte eine neue Netzabhängigkeit die Modellprobe bestehen. Geprüfte Netztrennung beim vorhandenen Durchlauf würde sie ohne zweiten Modellstart sichtbar machen. Vorschlag und Bestätigung siehe K-H2/K-H3.
+
+### K-B · Kartenvergleich
+
+- A. CardPrototypeSession 67–68, 159–192, 233, TaskCardBenchmark 197–211 und compare_task_card.py 13–16, 104–106 pflegen die vier Szenarien dreifach. run_task_card.py 144–145 übernimmt bereits die Parserliste. Ein Abgleich vor dem Gerätebetrieb erkennt fehlende Fälle vor teuren Messläufen. Room-Isolation und Timer siehe L12.
+- B. c3438959 (#666) änderte auch TaskCardPrototype und StepRowPrototype unter app/src/main. TaskCardComparisonActivity 293–300 bindet die Karte direkt ein. Reine Änderungen dort lösen entgegen dem pauschalen PR-Hinweis in card-benchmark/README.md 73–77 keinen Vergleich aus (card-benchmark.yml 4–15). Die Pfadgrenze erklärt fehlende Messberichte.
+- C. TaskCardBenchmark 62, 85, 193 verlangt fünf Wiederholungen. compare_task_card.py 44–45, 101–102, 159–168 prüft mindestens fünf und Gleichstand nur innerhalb jedes Blocks. Parsergegenprobe im Speicher mit simulierten Dateien und Hashes akzeptierte 6+5 je Renderer, meldete 11 bei weiterhin „Five iterations“ (193). test_compare_task_card.py 122–149 übersieht die ungleiche Gewichtung der Reihenfolgen. Ein Gegenfall genügt ohne Gerät.
+
+### K-U1 · Katalog
+
+- A. M6s unverändertes Vorlagen-UPDATE (RoomStepEditRepository 23–25) kann den gesamten Verwaltungskatalog neu laden. task_steps löst über PresentationInvalidationSource 215–230 und TaskManagementViewModel 95–97 alle drei Abfragen aus (LoadTaskCatalog 31–32). Der Vorlagenvergleich aus M6 spart damit auch den erneuten Katalogaufbau. Änderungen der Ausführung unabhängig prüfen.
+- B. 42366fe5 trennt die Schreibrechte für Definitionen und Platzwechsel. Die Folgen unterscheiden sich je nach Einstieg. TaskDefinitions 175 und DefinitionOrder 40–53 ändern die Vorlage, MoveScheduleEntry 62–67 zusätzlich offene Ausführungen. Ein Querverweis bei architecture-map.md 132–134, 159 erklärt die unterschiedlichen Folgen derselben Platzwahl.
+- C. StepQuickEditRobolectricTest 149–163 prüft aufgeschobene Mengen, AgentTaskIntegrationRobolectricTest 233–249 Veraltung separat. In einem zusätzlichen Fall bei bereits erfasstem Satz nur die Wiederholungszahl ändern (3×12 → 3×13). Der neu gelesene Katalog muss die neue Vorgabe zeigen, die laufende Ausführung die alte und ein zuvor erstellter Vorschlag STALE liefern. Das erkennt einen Fingerabdruck aus Ausführungsdaten (AgentTaskSnapshot 58–78).
+
+### K-U2 · Tageswechsel
+
+- A. OccurrenceDao 92–94 und OpenWork 16–23 zählen auch alte Flow- und ACCUMULATE-Ausführungen. Deshalb lädt MaterializeDueOccurrences 113–127 selbst bei ausschließlich solchen Rückständen alle geschützten IDs (TodayPlacementDao 59–60). Nur COLLAPSE nutzt sie (OccurrenceRollover 20–29, 61–69). Ohne alte COLLAPSE-Kandidaten entfiele eine Abfrage. Timerprüfung erhalten.
+- B. #520 und architecture-map.md 91–94 erklären die gemeinsame Schreibtransaktion. Bei Datumswechsel nach der Abrechnung kehrt MaterializeDueOccurrences 91–98 regulär zurück. RoomTransactionRunner 87–111 bestätigt die Abrechnung samt Timerabgleich. Erst CurrentDayPreparation 67–74 wiederholt die Vorbereitung. Dieser Hinweis verhindert die falsche Annahme eines Rollbacks.
+- C. XpComboRobolectricTest 1020–1068, 1131–1148 prüft Planungsfehler und Datumswechsel beim Eintritt. Ein Wechsel unmittelbar nach positiver Abrechnung würde am zweiten Eintritt verlorene Buchungen oder verfrühte Planung erkennen. Anschließend einmalige Ernte, Weckplanung und neues Agendadatum prüfen (CurrentDayPreparation 55–60, 79–82).
+
+### K-U3 · Heute
+
+- A. Im SQL-Altfall aus TaskWritePathTest 503–514 verhindert der offene, nicht übersprungene Schritt ohne Erntebasis die Ernte beim Bedingungsabschluss (OccurrenceCompletionService 225–232, 253–268). Das Vorkommen bleibt SCHEDULED/OPEN ohne neue Buchung (OccurrenceDao 19–21). Task.closeCondition 128–130 archiviert trotzdem. LoadDashboard 110–113 erzeugt eine Archivzeile ohne Vorkommen, DashboardProjection 68–72 blendet sie aus. Auch Agenda und Fokus schließen den Fall aus (OccurrenceDao 96–98, TodayPlacementDao 25–39). Altverhalten erhalten, Änderung ungeklärt.
+- B. produktziele.md 13–14 beschreibt Dialog und Undo. bac9bd70 vereinheitlichte Anzeige und Undo und behielt die aufgabenweite Sperre für CONDITION bei (UndoQueueConflict 13–19). Ein Verweis auf architecture-map.md 110–114 grenzt den ungeklärten Altfall ab.
+- C. TaskWritePathTest 503–514, 613–620 prüft diesen Fall auf Timerlöschung, Alarmstorno und conditionDone. Vorkommensstatus, Buchungen und sichtbare Historie nach erneutem Lesen zusätzlich erfassen. UseCaseRobolectricTest 933–996 prüft Undo ohne Schritt.
+
+### K-U4 · Ablauf
+
+- A. Beim sofort bezahlten Einzelschritt lädt dieselbe Transaktion die Aufgabe dreimal vollständig über findTask für Start, Kombopflicht und Ernte (GraphFlowRuntime 47–53, 215–222, StepCompletion 39–42, RewardAccounting 48–54, CatalogDao 97). Weitergabe der Startaufgabe spart zwei Abfragen. Separate Abholung benötigt weiter den aktuellen Stand.
+- B. Seit f6e72e51 sind offene Starts und laufende Graphen getrennt. architecture-map.md 55 verweist für beides auf GraphFlowRuntimePersistenceTest 972–995, der den nächsten Vorschlag prüft. Ein zusätzlicher Verweis auf FlowGraphEditorPersistenceTest 379–399 macht den Nachweis für eingefrorene Schritte, Wartezeit und Belegung auffindbar.
+- C. GraphFlowRuntimePersistenceTest 1239–1260 prüft nach Umwandlung einer Wurzel zum Folgeschritt nur die Startablehnung. Im selben Aufbau nach der Editoränderung vor dem Start in Dashboard, Agenda und Fokus ausschließlich die verbliebene Kandidaten-ID erwarten. Das erkennt übereinstimmend veraltete Angebote aus LoadGraphFlowSheets 106–132, die der Dashboardvergleich 1592–1605 übersieht.
