@@ -356,6 +356,43 @@ public final class CalendarIntegrationRobolectricTest {
         assertEquals(2, provider.queries);
     }
 
+    @Test public void discardedProviderFailureIsLoggedOnceBeforeTheGoogleRetry() {
+        var failure = new IllegalStateException("temporary");
+        var errors = new java.util.ArrayList<Throwable>();
+        CalendarRepository repository = repository(ZoneId.of("UTC"), new AppLogger() {
+            @Override public void info(String tag, String message) { }
+            @Override public void error(String tag, String message, Throwable error) {
+                assertEquals(1, provider.queries);
+                errors.add(error);
+            }
+        });
+        provider.add("Privat", 0L, true);
+        provider.failure = failure;
+        provider.afterSnapshot = () -> {
+            assertNull(provider.selectionArgs);
+            policy = CalendarPolicy.GOOGLE_ONLY;
+            provider.rows.clear();
+            provider.failure = null;
+        };
+
+        CalendarResult result = repository.loadToday();
+        assertTrue(result instanceof CalendarResult.Success);
+        assertTrue(result.events().isEmpty());
+        assertTrue(provider.selection.contains(CalendarContract.Calendars.ACCOUNT_TYPE));
+        assertArrayEquals(new String[]{"com.google"}, provider.selectionArgs);
+        org.junit.Assert.assertSame(result, repository.loadToday());
+        assertEquals(2, provider.queries);
+        assertEquals(1, errors.size());
+        org.junit.Assert.assertSame(failure, errors.get(0));
+    }
+
+    @Test public void providerSecurityExceptionRecoversWhilePermissionStaysGranted() {
+        provider.failure = new SecurityException("provider denied access");
+        checkRecovery(CalendarResult.PermissionMissing.class);
+        assertEquals(android.content.pm.PackageManager.PERMISSION_GRANTED,
+                context.checkSelfPermission(Manifest.permission.READ_CALENDAR));
+    }
+
     @Test public void backwardClockDoesNotFreezeFailureUntilTheOldTime() {
         CalendarRepository repository = repository(ZoneId.of("UTC"));
         provider.returnNull = true;
@@ -378,12 +415,16 @@ public final class CalendarIntegrationRobolectricTest {
     }
 
     private CalendarRepository repository(ZoneId zone) {
+        return repository(zone, new NoOpLogger());
+    }
+
+    private CalendarRepository repository(ZoneId zone, AppLogger logger) {
         Clock clock = new Clock() {
             @Override public LocalDate today() { return day; }
             @Override public LocalTime time() { return time; }
         };
         return new CalendarRepository(context, clock, () -> zone, () -> policy,
-                new NoOpLogger(), new AndroidUiTextProvider(context));
+                logger, new AndroidUiTextProvider(context));
     }
 
     private static final class NoOpLogger implements AppLogger {
