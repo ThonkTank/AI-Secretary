@@ -14,8 +14,9 @@ Basis c3438959e659647c208fe7643bc40a7109910bb1. Vor Einstieg [Ablauf](README.md)
 | 5 | DONE | [Verhaltensvertrag](TARGET.md#5--verhaltensvertrag) · #710 auf 26c60a3c integriert und kontrolliert. |
 | 6 | DONE | [Drei Entwürfe](TARGET.md#6--drei-unabhängige-entwürfe) · #711 auf 3d11441a integriert und kontrolliert. |
 | 7 | DONE | [Vergleich](TARGET.md#7--vergleich-und-entscheidung) · #711 auf 3d11441a integriert und kontrolliert. |
-| 8 | REVIEW | [Ziel und Grenzen](TARGET.md#8--ziel-und-grenzen) · #712 refactor/auto-target · Basis 3d11441a371e478c197db7e437ed1c54876d623a · nach geprüftem Squash DONE. |
-| 9 | OPEN | [Pakete](PACKAGES.md) vollständig zuordnen und unabhängig prüfen. |
+| 8 | DONE | [Ziel und Grenzen](TARGET.md#8--ziel-und-grenzen) · #712 auf 8ba74d5b integriert und kontrolliert. |
+| 9 | REVIEW | [Pakete](PACKAGES.md) · #713 refactor/auto-packages · Basis 8ba74d5b8474c8134e3c2a05a6dbfd9c2575be67 · nach geprüftem Squash DONE. |
+| 10 | OPEN | [Umsetzung](IMPLEMENTATION.md) erst nach Integration von #713. |
 
 ## Kontrolle zu Phase 2
 
@@ -212,6 +213,10 @@ Vierter Agent verglich am 555fcc55 drei Entwürfe mit Beibehalten. Unabhängige 
 
 Drei Teilentwürfe am ff482401, unabhängige Kritik aller Bereiche gegen 5a–d am d330c64f. Korrekturen an 448e41ac und 1ffd80a6. Unabhängige Gesamtabnahme am 1ffd80a6 ohne wesentlichen Restwiderspruch. Insbesondere SORT vor Veröffentlichung, leerer Ergebnissatz, alte Fehlermeldung neben neuer Vorschau, Notwendigkeit vollständiger Editorbasis, ältester offener Vorschlag, Worker und Ereignisgrenzen der Freigabe. Zusätzlicher Downloadfilter entfällt. Beim migrierten DELETE bleibt STALE gespeichert, zweite Bestätigung meldet „nicht mehr offen“. Statische Zielprüfung, keine Geräteabnahme.
 
+## Kontrolle zu Phase 9
+
+Drei getrennte Paketlisten. Unabhängige Kontrolle am bab59d34 gegen alle Zielentscheidungen, zusätzliche Gegenproben für Schutzregeln und Anwendungswege. Nach Korrektur der Schutzreihenfolge, Aufteilung der APK-Prüfung und Abgrenzung bereits vorhandener Tests erneute unabhängige Abnahme am ea531abb. 86 eindeutige Pakete, 78 explizite Abhängigkeiten ausschließlich zu früheren Zeilen. 27 ohne Tabellenvorgänger. Einschlägige Schutzbedingungen bleiben vorrangig. Keine Geräteabnahme.
+
 ## Fortsetzung
 
-[Wiederaufnahme](README.md) und [Planung](PLANNING.md) lesen. Nach bestätigter Integration von #712 Phase 9 auf refactor/auto-packages beginnen. [Zielbild](TARGET.md) gegen den Verhaltensvertrag, alle Ursachen und vollständigen Befunde aus [Komponenten](COMPONENTS.md) prüfen. Keine Produktänderungen. Bei geänderten Eingaben betroffene Prüfungen erneuern.
+[Wiederaufnahme](README.md) und [Umsetzung](IMPLEMENTATION.md) lesen. Nach bestätigter Integration von #713 erste ausführbare Zeile in [Pakete](PACKAGES.md) aufnehmen. Pro Paket eigener Branch refactor/auto-p-<kleingeschriebene Kennung ohne P->. Vorher betroffene Pfade und fremde PRs aktuell abgleichen, Ist-Verhalten unabhängig prüfen. Keine offene Abweichung aus [Verhaltensvertrag](TARGET.md#5--verhaltensvertrag) stillschweigend ändern.
