@@ -2045,3 +2045,21 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. 129–161 initialisiert für alle 61 Fälle Room mit SQL-Protokoll, Fachlogik und Preferences. Die Projektionen 420–447 und 1525–1564 nutzen davon nichts. Getrennte Modellfälle sparen drei Aufbauten. Laufzeitgewinn ungemessen.
 - B. #503 (99c64cc9) erklärt die historischen Wochentagsfelder 1405–1445. teststrategie.md 17–27 verlinkt den separaten Schutz gegen verspätetes Löschen 1635–1662. Dort wird derselbe SavedStateHandle weitergereicht. Die Bezeichnung Prozesswiederherstellung verdeckt diese Grenze. Activity-Checkpoints separat in UiComponentRobolectricTest 115–176.
 - C. 729–742 sichert das sofortige Öffnen ohne wartende Arbeit (TaskEditorViewModel 185–194). Auch ein synchrones Kataloglesen ließe die Ressource unverändert und die Queue leer. RoomTrace 57–70 vor 735 leeren und readSql().isEmpty() vor dem eigenen Kontrolllesen in 741 prüfen. Das erfasst zusätzliche SELECTs ohne neuen Aufbau.
+
+### AA1 · Build und R8
+
+- A. app/build.gradle.kts 237–247, 264–265 wiederholt die Versionen für Room und Lifecycle je viermal, die Compose-BOM zweimal. Je ein lokaler Wert vermeidet Teilaktualisierungen bei getrennten Abhängigkeiten.
+- B. proguard-release.pro 5–6 schützt seit b2e2151d den JNI-Einstieg. releasing.md 287–289 führt den Pflichtschalter als Voraussetzung der Signierung. Bereits die vollständige Umgebung aktiviert sie (Gradle 44–57, 104–113, 137–139). Der Schalter erzwingt den Abbruch bei fehlenden Angaben. Das ist für den erwarteten unsignierten Dateinamen in check-changes.sh 45–51 relevant.
+- C. test_workflow_contract.py 169–186 sucht `isMinifyEnabled = true` im gesamten Skript. Auch ohne Debug-Minifizierung trifft der Release-Eintrag 140. Varianten getrennt prüfen, sofern der Schalter selbst zählt. check-assistant-apk.py 18–37 prüft am APK Budget, ABIs und Gewichte.
+
+### AA2 · Test- und Benchmarkmanifeste
+
+- A. androidTest/AndroidManifest{,-upgrade}.xml 1–11 sind identisch. Nur das reguläre Manifest 12–21 erlaubt Fixture und normalen Wiederanlauf. Die kurze getrennte Positivliste macht den Ausschluss direkt prüfbar. Auch der Export der Vergleichsactivity unterscheidet sich (debug 4–8, cardBenchmark 4–9). Vier Harnesses teilen debug/res/values/styles.xml 3–8. Kein klarer Gewinn durch Zusammenlegen.
+- B. 3c0a873e führte beide Listen und den Diagnoseprovider ein. „Debugseitig“ in ADR-038 55–59, 93–96, 106–108 umfasst über app/build.gradle.kts 175 auch instrumentation. Paketname und Diagnosemodus begrenzen die Beobachtung (DiagnosticWitnessProvider 34–38).
+- C. verify-instrumentation-identity.sh 12–24, verify.yml 429–430 und instrumentation_manifest.py 20–49 prüfen die gebauten Helper auf Runner und Zielpaket (test_instrumentation_manifest.py 14–46). Ein versehentlicher Export des Providers im Ziel (debug 9–13) bleibt dabei unbemerkt. Sichtbarkeit am gebauten Ziel-APK ohne Gerätestart prüfbar.
+
+### AA3 · Produkteinstiege und Symbole
+
+- A. main/AndroidManifest.xml 13, mipmap-anydpi/ic_launcher.xml 3–5 und ic_launcher_foreground.xml 7–9 teilen die Vordergrundform für normales und monochromes Symbol. TimerNotificationPublisher 44–52 nutzt ic_timer_notification.xml 3–9 für beide Timerarten. Keine unnötige Kopie.
+- B. Seit b2e2151d ist Klartext gesperrt (Manifest 3, 11). Der HTTPS-Updater benötigt weiter Internet, der Assistent arbeitet lokal (AppContainer 126–146, releasing.md 263–273, 293–297). `verified_updates` benennt den URI-Pfad (update_file_paths.xml 3). Auch .partial liegt dort. Erst nach Prüfung und Umbenennung folgt die Freigabe (GitHubUpdateRepository 50, 115–134, UpdateInstaller 22–27, ADR-009 31–38).
+- C. test_workflow_contract.py 136–153 prüft Hochformat im Quellmanifest. run-diagnostic-lifecycle.py 80–82, 104–105, 111–118 adressiert Komponenten explizit. Fehlende Boot-, Paketwechsel- oder Launcher-Filter (Manifest 30–33, 39–42) können diese Prüfungen passieren. Aktionen und Launcher-Kategorie am gebauten APK abgleichen. Pfadbegrenzung siehe A8.
