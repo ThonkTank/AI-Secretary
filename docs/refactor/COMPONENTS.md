@@ -2297,3 +2297,33 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. ADR-036 100–102 beschreibt nur Verlängern. flow-sheet-chain-vessels.md 81–86 und FlowDeadlineIntegrationTest 75–84 belegen auch Verkürzen. Einmalige Beschreibung am Wartevertrag vermeidet eine falsche Einschränkung (FlowGraphExecution 136–181).
 - B. Seit 7a677c7e widersprechen Pfeile, Startrhythmus und Anordnung im Dialog ADR-036 29, 44–50 (FlowTileBoard 210–212, FlowTileEditorScreen 187–196). Historische Trennung kennzeichnen, um vorhandene Bedienwege zu schützen.
 - C. flow-sheet-chain-vessels.md 3–6, 55–56 beschreibt die frühere Titelhälfte aus 12a8aec4. Seit 7e600728 sitzt die Leiste über die volle Zeilenbreite (TodayOverviewView 329–334, 472–473). GraphFlowSheetGoldenRobolectricTest 71–97 zeigt weiter den Testkopf (FocusCardView 215–222). FlowDeadlineIntegrationTest 94–103 prüft Text und Auszahlung, keine Breite. Die Bildnachweise gelten nur für die isolierte Karte.
+
+### DO9 · Optionen und Updates
+
+- A. ADR-009 16–29 wiederholt Hostliste und Grenzwerte aus UpdateTrustPolicy 18–21 und UrlConnectionHttpTransport 20–24. Verweise sparen doppelte Wertpflege. Prüfung jedes Redirects und der APK bleibt maßgeblich.
+- B. 3718e38c erklärt den Wechsel von ADR-007/013 (je 3–7) zu ADR-023. ADR-008 45–48 und ADR-023 45–49 wiederholen denselben Lebenszyklus. Die Serialisierung gilt je ViewModel (OptionsViewModel 411–419, 450–461), der Cache ist gemeinsam (GitHubUpdateRepository 50, 114–116).
+- C. ADR-009 31–42 und ADR-023 34–36 trennen Erstprüfung und Wiederherstellung unzureichend. Beim Restore zählt nur isFile() (OptionsRequestSavedStateAdapter 52–53, VerifiedUpdate 18–23). OptionsViewModelTest 170–189, 492–503 belegt READY mit leerer Datei, keine Inhaltsbindung. Siehe A8.
+
+### DO10 · Assistent
+
+- A. assistant.md 58–62, 86–97 wiederholt Fallzahlen, Tabellen und Bewertungsregeln aus AssistantParityScenario 76–110 und EverydayScenario 115–131. Direkte Testverweise sparen Pflege, die Trennung von Wiedergabe und echter Geräteinferenz bleibt wichtig.
+- B. Seit 86886bfe beschreibt assistant.md 7 den nächsten passenden Kalendertag zu allgemein. FormValues 66–68 bildet den 29. Februar nach März 2028 auf den 28. Februar 2029 ab. FormInterpreterTest 29–40 prüft den Jahreswechsel am 15. Februar. Siehe H7.
+- C. Die Alltagsprobe aus ce1f473e kann trotz assistant.md 86 technische Fehler übersehen. Nach zwei Fehlversuchen entsteht eine Rückfrage (FormInterpreter 72–79, 233–249), die bei unklarem Auftrag als CLARIFIED zählt (EverydayScenario 121–123, 146). Siehe H10.
+
+### DO11 · Altbestand und Diagnose
+
+- A. orphan-flow-recovery.md 5–11 wiederholt die Gruppierung aus OrphanFlowRecovery 11–15. Der Verweis auf den Öffnungsbericht genügt. Die separate Diagnose sperrt Room (DatabaseFactory 20–26) und meldet Schema, FK- und Ablaufprobleme ohne Archivzählung (DiagnosticProbeInstrumentation 82–101).
+- B. 2eb24974 erklärt die historische Grenze in ADR-035 3. Zeilen 79–98 nennen sechs alte Pflichtläufe noch „aktuell“. Maßgeblich sind 0.2.226/36 und letzter stabiler Offline-Release, bei Gleichheit einmal (releasing.md 77–78, current_upgrade_smoke.py 85–95, test_current_upgrade_smoke.py 173–181). Spaltenweise Kopie 24–33 bleibt relevant.
+- C. scenario.json 424–434, 1049–1062 schützt den Archivinhalt. ADR-038 67–70 verspricht nur aggregierte Diagnose. diagnostic_probe.py 25–29 akzeptiert beliebigen nichtleeren Bericht bei gültigem Protokoll, test_diagnostic_probe.py 17–25 sogar ohne Ablaufzähler. Fehlende Zähler oder Nutzdaten im Bericht blieben dort unentdeckt.
+
+### DO12 · Prüfstrategie
+
+- A. ADR-042 30–39, teststrategie.md 166–172 und releasing.md 115–123 beschreiben denselben Methodenabgleich. Ein Verweis spart dreifache Pflege, ohne Vollsuite, Klassen-Soak und signierte Probe zu vermischen.
+- B. ADR-037 3, 19–28 ist ausdrücklich historisch. ADR-042 22–30 schichtet mehrere Soak-Regeln übereinander (#509, b7a4f5ea). Bei den Workflows zählt nur die Soak-Datei, verify.yml allein genügt nicht (change_scope.py 13–21, 142, test_change_scope.py 145–147).
+- C. test_change_scope.py 134–153 übernimmt die Auslöser aus SOAK_INPUTS selbst. Ein entfallener Einzelpfad bliebe dort grün. Unabhängige Pfadfälle kosten keinen Gerätelauf. test_instrumentation_runner.py 335–385 schützt erst die ausgewählte Ausführung.
+
+### DO13 · Signierung und Wiederherstellung
+
+- A. ADR-005 7 schreibt Paket und Fingerprint auch dem Gradle-Vertrag zu. app/build.gradle.kts 65, 82–91 setzt die ID wörtlich und liest nur Repository, Assets und Präfix aus dem Releasevertrag. release_tool.py 178–185 und verify.yml 399–402, 420–424 prüfen die Identität separat.
+- B. CHANGELOG.md 3–5 und signing-and-recovery.md 20–23 verweisen bereits zentral (#544). Beim Recovery-Befehl 65–84 fehlen die Sollwerte aus verify.yml 512–513. validate allein akzeptiert intern stimmige Fremdkandidaten (test_release_tool.py 198–210). Der unabhängige Handvergleich bleibt entscheidend.
+- C. signing-and-recovery.md 216–220 untersagt Passwörter als Argumente bei der Secretpflege. Im Paketjob setzt keytool das Store-Passwort als Argument ein (verify.yml 399–400). test_workflow_contract.py 475–486 prüft die Umgebungsübergabe nur für apksigner (416–417). Dieselbe Kontrolle für beide Werkzeuge verkleinert die Offenlegungsfläche.
