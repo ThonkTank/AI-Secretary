@@ -39,17 +39,32 @@ Die repräsentativen Vergleiche werden um verspätete Note-Rückrufe, vierarmige
 
 ### Update-, Widget- und Kalenderpfad
 
-A1–A8, W1–W3 und C1–C3 sind zusätzlich unabhängig geprüft. Der Elternvergleich C1–C3 → K-C → P-C ist abgeschlossen dokumentiert, die Umsetzung bleibt Phase 7 vorbehalten. Für C konkurrieren (1) der unveränderte Vertrags-Schnitt mit nur bewiesenen Kopier-/Feldreduktionen, (2) der ausgewählte unveränderliche Kalender-Read-Snapshot bei CalendarRepository als einzigem Cachebesitzer und (3) der verworfene globale CalendarCoordinator. Variante 2 bündelt Schlüssel, Status, Generation und Frische an einer Stelle, lässt aber Permission-Status, Today-Atomizität, Widget-Lifecycle, Fehlerdarstellung und Loggergrenze getrennt.
-
-Die repräsentativen Änderungsszenarien werden jeweils aus Nutzerziel, Erwartung, tatsächlichem Ergebnis, Aufwand, Rückmeldung, Fehler und Rücknahme wiederholt: fehlende Berechtigung ohne Provider-Query; Freigabe und Rückkehr; Rechteverlust während eines Reads; ALL_VISIBLE/GOOGLE_ONLY während eines laufenden Reads; DST-Frühjahr/Herbst und Zeitzonenwechsel; nuller Cursor, SecurityException und sonstige RuntimeException; langsamer Read nach Providerinvalidierung; Cacheablauf und Widget-Neuladen; Optionen/Heute/Widget mit gleichem Datenstand und vier Widgetgrößen; null installierte Widgets; Flugmodus/Provider unavailable; Diagnoseblock für Activity, Receiver, Widget, Worker und Business-DB. Prüfstellen werden von diesen Bedienwegen getrennt: bestehende Robolectric-/JVM-Verträge, Paritätstest, reale Geräte-, Offline-, Installations- und Upgradebelege.
-
-Kein Entwurf darf Installer-Capability, Offlinebetrieb, Daten-/Einstellungsbestand, Diagnose-/Schutzpflichten oder Gerätepflichten entfernen. Phase 7 entscheidet erst nach grünen Pflichtnachweisen, ob die im Snapshot mögliche Kopien-/Sortierreduktion ohne beobachtbare Änderung sicher ist; bis dahin bleibt die Änderung eine Planungsentscheidung, nicht Produktcode.
+A1–A8, W1–W3 und C1–C3 sind zusätzlich unabhängig geprüft. In Phase 7 werden drei Gesamtentwürfe gegeneinander gestellt: (1) schmale Update-Policy/Gateway-Außenkante bei unveränderten Verifikationspflichten, (2) kompakter Widget-Snapshot bei einem Lesedurchlauf, (3) verpflichtender Kalender-Frischevertrag mit unverändertem Diagnoseguard. Die Szenarien automatische/manuelle Prüfung, untrusted Download, Permission-Rückkehr, vier Widgetgrößen, langsame Invalidierung, DST und Providerfehler laufen über alle betroffenen Wege. Kein Entwurf darf Installer-Capability, Offlinebetrieb, Daten-/Einstellungsbestand oder Gerätepflichten entfernen.
 
 ### Domain-, Flow-, Use-Case- und Repository-Gesamtentwurf
 
 Die unabhängige Prüfung der verbleibenden M/U/D-Blätter bestätigt sechs dauerhafte Grenzen, die in Phase 7 nicht versehentlich zusammengelegt werden dürfen: Draft versus persistierte Definition, Kandidat versus gefrorener Run, Vorlage versus gefrorene Ausführung, Dashboard versus sichtbare Today-Agenda, Kapazitätsvorschau versus transaktionale Aufnahme sowie lokaler Tag versus Epoch-Zeit. Gegenentwürfe dürfen nur die interne Berechnung bündeln, wenn identische typed results, IDs, Rollback, Offline-/Upgrade-Semantik und Gerätewirkung nachgewiesen bleiben.
 
 Zu vergleichen sind drei strukturelle Varianten: gemeinsamer Due-Stream für normale und Flow-Planung, gemeinsamer immutable Read-Snapshot für Dashboard/Today/Widget sowie dünnere Use-Case-Façades mit direkter parent-result-Übergabe. Die repräsentativen Szenarien umfassen stale Agent-Bestätigung, ONCE-/Intervallwechsel, Vorschau mit nachträglicher Kapazitätsänderung, Prozessneustart, doppelte Collection, einzelne Schrittverschiebung/-ausblendung und Mitternacht/DST/Zone. Keine dieser Varianten wird vor dem vollständigen Elternvergleich als Umsetzungsvorgabe behandelt.
+
+### Maßgeblicher Phase-6-Referenzstand
+
+Der maßgebliche Vergleichsstand für die weitere Phase-6-Arbeit ist der aktuelle Remote-`main` `29074762` (PR #751, 2027-01-01). Ältere Hashes in den Befundüberschriften sind historische Lesestände; vor einer strukturellen Auswahl sind betroffene Produktpfade gegen `29074762` zu revalidieren. Der Vorher-Nachher-Vergleich muss je Szenario genau diesen Bestand als Vorher festhalten.
+
+### Verbindliche Vergleichszeile
+
+Jede Blatt-, Ketten- und Elternentscheidung erhält mindestens eine verknüpfte Zeile mit `ID | Nutzerziel | Ausgangslage | Bedienweg | Vorher | Kandidat/Nachher | Fehler/Rücknahme/Neustart | Evidenzart | Entscheidung`. Fehlt die Zuordnung zu einem konkreten Bedienweg, bleibt die ID offen. „Soweit betroffen“ ist durch konkrete Wege oder eine begründete Nichtbetroffenheit aufzulösen. Strukturelle Vereinfachung, notwendige Verhaltenskorrektur und unveränderte Schutz-/Persistenzgrenze werden getrennt klassifiziert.
+
+### Lokale Issue-Abgrenzung
+
+GitHub-Issues und PRs liefern nur ausdrücklich übernommene Nutzervorgaben oder Gegenproben; fremde Backlog-Arbeit wird nicht übernommen. Die aktuelle Zuordnung ist:
+
+| Quelle | Rolle in V2 | Eigene Umsetzung |
+| --- | --- | --- |
+| [#504](https://github.com/ThonkTank/AI-Secretary/issues/504) | ausdrücklich übernommene Einzelaufschub-/Abrechnungsentscheidung und Gegenprobe | ja, nur innerhalb des V2-Refactors |
+| [#519](https://github.com/ThonkTank/AI-Secretary/issues/519) | ausdrücklich übernommene Paarungsentscheidung als Folge von #504 | ja, nur innerhalb des V2-Refactors |
+| [#533](https://github.com/ThonkTank/AI-Secretary/issues/533) | Gegenprobe/Abgrenzung fehlender Vorlagen | nein, nicht als eigenes Backlog |
+| [#491](https://github.com/ThonkTank/AI-Secretary/pull/491), [#502](https://github.com/ThonkTank/AI-Secretary/pull/502), [#545](https://github.com/ThonkTank/AI-Secretary/pull/545), [#663](https://github.com/ThonkTank/AI-Secretary/pull/663), [#667](https://github.com/ThonkTank/AI-Secretary/pull/667) | fremde offene Entwürfe bzw. Prüfkontext; nur als Quelle/Gegenprobe, unverändert lassen | nein |
 
 ### S6b · Wiederöffnung als ergänzende Blattprüfung
 
