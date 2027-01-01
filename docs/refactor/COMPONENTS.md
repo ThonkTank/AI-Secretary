@@ -2357,3 +2357,23 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. PLANNING 7 nennt für Greenfield nur Anforderungen, 9 präzisiert die Übergabe des rekonstruierten Verhaltensvertrags. Beide Angaben beim Greenfield-Auftrag bündeln, damit die Übergabegrenze sichtbar bleibt.
 - B. d7a467df löste die Bindung an Altpläne. TARGET 3 und PACKAGES 3 wiederholen README 7 zu Altplanung und Fremd-PRs. Verweise sparen Doppelpflege. Beide Dateien enthalten noch keine Sachentscheidungen.
 - C. IMPLEMENTATION 5 verlangt grünen PR-Head und Merge-Beleg. releasing.md 49–52 verlangt zusätzlich grünes Main-Ergebnis am Squash-Commit. Ein bloßer Commitnachweis übersieht einen roten Folgelauf. Der Releasevertrag bleibt verbindlich.
+
+## 3 · Kettenprüfungen
+
+### K-Y1 · Listen und Verwaltung
+
+- A. Auch bei „Heute“ mit Verwaltungsmodus LIST führt ein geänderter Filter über TaskListControls 139–144, T2 62–66 und TaskManagementViewModel 92–94, 257–263 zur zusätzlichen Sortierung der aktiven Platzierungen (TaskManagementUiState 53–59, 112–118). DashboardRenderer 111–115 benötigt nur Katalog und Sortierwahl, TaskManagementRow 42–44 die zweite Folge erst in SORT. Bedarfsgerechte Berechnung spart Liste und Sortierung. PresentationStateRobolectricTest 1447–1459 liest sie auch in LIST.
+- B. „Alles-Tab“ (ADR-021 1, 17–22) bezeichnet die heutige Verwaltung. „Alle“ ergänzt Ausführungen um fehlende Vorlagen und sortiert standardmäßig nach Priorität (T1 107–124, TaskListScope 7–8). Ein Verweis auf produktziele.md 3, 29–35 verhindert Verwechslungen der Reihenfolgen.
+- C. TodayPlacementRoomTest 49–61 und DashboardProjectionTest 50–68 trennen Anzeige- und Ursprungsslot. Der ALL-Fall 75–104 übergibt keinen Katalog. Nach Verschieben von morgens auf abends mit beiden Planplätzen im JVM-Test unter Morgenfilter die Ausführung, unter Abendfilter nur die Vorlage erwarten. Das erkennt falsche Zuordnung beim Neuladen (DashboardProjection 88–95, TaskListCatalog 84–85, T1 111–122).
+
+### K-Y2 · Ausführen
+
+- A. Bei mehreren Einträgen berechnen Sammelzeile und Gefäß denselben Tau-Betrag mit Aufgabenkombo getrennt (DashboardSteps 74–91, DashboardProjection 133–165, FlowChainUiModel 45–49). Gemeinsame Vorschau je Lauf spart Doppelarbeit. Beide Bedienwege erhalten (StepActionDispatch 22–23, FlowChainStripView 125–126). Sie münden in TodayViewModel 435–437 → GraphFlowRuntime 132–143, 209–222 → FlowRunDao 140–144. Beleg und Kartenaktualisierung laufen getrennt zurück (TodayViewModel 168–172, 505–511, 581–586). Schritt und Satz siehe U14, Q8, K-R4.
+- B. flow-sheet-chain-vessels.md 17–20 schließt zusätzliche Sammelzeilen pauschal aus. Nur beim einzigen Eintrag entfällt die Zeile (DashboardSteps 78, auch nach 90ac2442). Die Fallunterscheidung schützt den zweiten Bedienweg vor versehentlicher Entfernung.
+- C. GraphFlowRuntimePersistenceTest 929–951 prüft zwei Lauf-IDs und Aufschub, FlowDeadlineIntegrationTest 94–106 die Einmalzahlung per direktem Befehl. Zwei gleichnamige Läufe mit verschiedenen Beträgen bereitstellen, denselben Lauf über Zeile und Gefäß einsammeln. Gleiche Vorschau, genau eine Buchung und Quittung sowie den verbleibenden Geschwisterlauf prüfen.
+
+### K-Y3 · Schritte verschieben
+
+- A. Bei [a,x,b] mit x auf morgen zeigt Heute [a,b] (TodayQueue 152–154, 250–260). b vor a bestätigt MoveTodayStep 25–32 mit [b,a,x] (ExecutionStepDao 70–72, 96–97, TodayStepOrder 58–70). Erreicht die Antwort den Reducer vor dem Neuladen, verwirft der Mengenvergleich die Umordnung und beendet die Vorschau. Der Fokus zeigt wieder [a,b] (TodayReducer 81–89, 147–153, TodayFocusProjector 27–30). Eine erkennbare Trennung von sichtbaren und offenen IDs vermeidet widersprüchliche Zustände. Sichtbares Flackern nicht nachgewiesen.
+- B. 7af12bae trennte den Schreibauftrag, 9deceb7e ergänzte einzelne Wiedervorlagen. today-placement-actions.md 20–25 erklärt die Befehls-ID. Ein Hinweis auf den zweiten Rückweg über DatabaseInvalidationSource 19 und TodayViewModel 581–587 erklärt, wann erst Neuladen die Reihenfolge zeigt.
+- C. TodayPlacementRoomTest 578–599 prüft einen sichtbaren Schritt, TodayActionIntegrationRobolectricTest 819–833 verschiebt ohne Wiedervorlage. Den obigen Fall mit Bestätigung vor und nach rebind im JVM-Test vergleichen. Das erfasst den Zwischenzustand ohne weiteren Emulatorlauf.
