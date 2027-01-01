@@ -21,7 +21,7 @@ P- kennzeichnet Pakete. Die Spalte „Nach“ enthält direkte Voraussetzungen. 
 | P-C5 | Klassensoll einmal einlesen CI10/11 | P-C4 | Ein Scan, fünf getrennte XML-Abgleiche. Vollsuche unverändert. |
 | P-C6 | test_compare_task_card.py in Verify aufnehmen | P-C1 | Echter Aufruf, allein host ohne Release. Produktions- und Benchmarkprofile unverändert. |
 | P-C7 | Kartenvergleich B1/2, CI13 validieren | P-C6 | Zielpakete, vier Szenarien, je Reihenfolge/Renderer/Messart fünf Läufe mit passenden Traces. 6+5 und zwischen Szenarien verschobener Trace scheitern. |
-| P-C8 | app/build/ aus .gitignore entfernen | P-C1 | README plus APK → docs, neue Java-Datei → full mit Release. |
+| P-C8 | ACTIVE · refactor/auto-p-c8 · Lauf R0656 · 2027-01-01 07:03:10 UTC · Basis e40cf0eba72a32e9d9f3a3626c3b545cda7f57a9 · app/build/ aus .gitignore entfernen | P-C1 | README plus APK → docs, neue Java-Datei → full mit Release. |
 | P-C9 | Manifest und Identität AA1–3/10, CI7/9 prüfen | P-C3 | Fehlende Filter, falsche Exporte und Identitäten sperren. |
 | P-C9b | APK-Inhalt und Budget prüfen | P-C9 | Schriften-/Lizenzverlust, Modell- oder Budgetfehler sperren. |
 | P-C10 | Bildregister CI8 vollständig prüfen | P-C3 | Dynamisch gegen alle IDs prüfen. Im expliziten Vollaufruf scheitern 0/80, 79/80 und fehlend plus fremd. Teilprüfungen und Übernahmesperren bleiben. |
