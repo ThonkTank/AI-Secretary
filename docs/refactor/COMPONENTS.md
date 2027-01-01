@@ -2401,3 +2401,15 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. OccurrenceDao 92–94 und OpenWork 16–23 zählen auch alte Flow- und ACCUMULATE-Ausführungen. Deshalb lädt MaterializeDueOccurrences 113–127 selbst bei ausschließlich solchen Rückständen alle geschützten IDs (TodayPlacementDao 59–60). Nur COLLAPSE nutzt sie (OccurrenceRollover 20–29, 61–69). Ohne alte COLLAPSE-Kandidaten entfiele eine Abfrage. Timerprüfung erhalten.
 - B. #520 und architecture-map.md 91–94 erklären die gemeinsame Schreibtransaktion. Bei Datumswechsel nach der Abrechnung kehrt MaterializeDueOccurrences 91–98 regulär zurück. RoomTransactionRunner 87–111 bestätigt die Abrechnung samt Timerabgleich. Erst CurrentDayPreparation 67–74 wiederholt die Vorbereitung. Dieser Hinweis verhindert die falsche Annahme eines Rollbacks.
 - C. XpComboRobolectricTest 1020–1068, 1131–1148 prüft Planungsfehler und Datumswechsel beim Eintritt. Ein Wechsel unmittelbar nach positiver Abrechnung würde am zweiten Eintritt verlorene Buchungen oder verfrühte Planung erkennen. Anschließend einmalige Ernte, Weckplanung und neues Agendadatum prüfen (CurrentDayPreparation 55–60, 79–82).
+
+### K-U3 · Heute
+
+- A. Beim Bedingungsabschluss mit offenem Schritt ohne Guthaben lehnt OccurrenceCompletionService 253–260 die Ernte ab, archiviert aber die Aufgabe (229–232, CatalogDao 31–36). Das Vorkommen bleibt OPEN. DashboardSelection 41–45, 59–61 und DashboardProjection 68–72 lassen weder Karte noch Undo erscheinen. Eine gemeinsame Abschlussentscheidung könnte den Widerspruch vermeiden. Altverhalten erhalten, Änderung ungeklärt.
+- B. produktziele.md 13–14 beschreibt Dialog und Undo. Seit bac9bd70 gilt die aufgabenweite Konfliktprüfung für geschlossene Bedingungen (UndoQueueConflict 13–19). Ein Verweis auf architecture-map.md 110–114 grenzt den ungeklärten Altfall ab.
+- C. TaskWritePathTest 503–514, 613–620 prüft diesen Fall auf Timerlöschung, Alarmstorno und conditionDone. Vorkommensstatus, Buchungen und sichtbare Historie nach erneutem Lesen zusätzlich erfassen. UseCaseRobolectricTest 933–955 prüft Undo ohne Schritt.
+
+### K-U4 · Ablauf
+
+- A. Beim sofort bezahlten Einzelschritt lädt dieselbe Transaktion die Aufgabe dreimal für Start, Kombopflicht und Ernte (GraphFlowRuntime 47–53, 215–222, StepCompletion 39–42, RewardAccounting 48–54, CatalogDao 97). Weitergabe der Startaufgabe spart zwei Abfragen. Separate Abholung benötigt weiter den aktuellen Stand.
+- B. Seit f6e72e51 sind offene Starts und laufende Graphen getrennt. architecture-map.md 55 verweist für beides auf GraphFlowRuntimePersistenceTest 972–995, der den nächsten Vorschlag prüft. Ein zusätzlicher Verweis auf FlowGraphEditorPersistenceTest 379–399 macht den Nachweis für eingefrorene Schritte, Wartezeit und Belegung auffindbar.
+- C. GraphFlowRuntimePersistenceTest 1239–1260 prüft nach Umwandlung einer Wurzel zum Folgeschritt nur die Startablehnung. Im selben Aufbau vor dem Start in Dashboard, Agenda und Fokus ausschließlich die verbliebene Kandidaten-ID erwarten. Das erkennt übereinstimmend veraltete Angebote aus LoadGraphFlowSheets 106–132, die der Dashboardvergleich 1592–1605 übersieht.
