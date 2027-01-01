@@ -100,8 +100,10 @@ def _decide(
         and isinstance(run.get("id"), int)
     ]
     # A later failed/incomplete run must not be hidden by an older green one.
-    run = max(eligible, key=lambda value: (str(value.get("created_at", "")), int(value["id"])),
-              default=None)
+    if any(not isinstance(run.get("created_at"), str) or not run["created_at"].strip()
+           for run in eligible):
+        return ReuseDecision.denied("selected_pr_evidence_missing")
+    run = max(eligible, key=lambda value: (value["created_at"], int(value["id"])), default=None)
     if run is None:
         return ReuseDecision.denied("selected_pr_evidence_missing")
     if run.get("status") != "completed" or run.get("conclusion") != "success":
