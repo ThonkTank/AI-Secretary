@@ -932,3 +932,46 @@ Keines dieser Blätter rechtfertigt eine sichere Phase-6-Löschung. Die belastba
 - **Einfachste vollständige Lösung.** S6b als eigene Prüfstelle behalten; keine gemeinsame Testabstraktion oder Produktänderung nur wegen ähnlicher Room-Eröffnung einführen. Gemeinsame Fixtures dürfen erst nach einer echten Laufzeitprobe zusammengeführt werden, wenn dabei die unterschiedlichen Start-, Migrations- und Diagnosebedingungen sichtbar bleiben.
 - **Konkrete Gegenfälle.** (1) Diagnose darf vor normaler Freigabe weder Room öffnen noch eine Datei anlegen. (2) Eine gespeicherte Satzpause bleibt nach Schließen/Wiederöffnen und geänderter Standarddauer unverändert aktiv. (3) Ein Recovery-Eintrag wird beim Wiederöffnen einmal protokolliert, löst aber keine Tagesplanung aus. (4) Ein anderer täglicher Termin bleibt bis zur expliziten Materialisierung unsichtbar und erscheint danach.
 - **Nachweis am Stand.** Gelesen: app/src/test/java/de/thonktank/autosecretary/DatabaseReopenRoomTest.java (S6b) und app/src/test/java/de/thonktank/autosecretary/CurrentUpgradeSmokeRoomTest.java (S6), jeweils vollständig auf 08e1abc61ea069397ff75bbf401fdcb38a883162. Statische Gegenüberstellung; keine Ausführung, kein Geräte-, Offline- oder Upgrade-Endnachweis.
+
+## 6 · Unabhängige Phase-6-Blattbefunde AA12–AA17 auf `29074762`
+
+Diese sechs Blätter betreffen Diagnose, Wiederanlauf, Upgrade, Trace und Geräteprüfungen. Sie sind keine Produktfeatures und keine Freigabe zur Übernahme fremder PRs. Die Befunde sind statisch; Laufzeit-, API-37-, Offline- und Upgrade-Nachweise bleiben offen.
+
+### AA12 · Diagnosebericht als Gesundheits-Gate
+
+`DiagnosticProbeInstrumentation`, `diagnostic_probe.py` und `run-diagnostic-lifecycle.py` erzeugen `foreignKeys`, `staleExecutionCounters` und `occupiedNextExecutionKeys`, werten im Host aber überwiegend nur Protokoll, PID und `OK` aus. Damit kann ein Bericht mit nichtleeren Fehlerwerten erfolgreich wirken. Vorher ist der Nutzer auf einen falschen Diagnoseerfolg angewiesen; Ziel ist dieselbe Diagnose mit semantischer Ablehnung der belegten Fehlerwerte und getrenntem `unsupported`-Zustand. Ein gemeinsamer Parser und ein Gesundheits-Gate beseitigen die doppelte Host-Auswertung; die drei Runner bleiben wegen ihrer unterschiedlichen Schutzrollen getrennt. Isolierte SQLite-Fälle je Fehlerwert und die zulässigen historischen Nichtnullwerte sind noch nachzuweisen.
+
+### AA13 · Workerbeleg beim diagnostischen Wiederanlauf
+
+`DiagnosticFixtures` und `run-diagnostic-lifecycle.py` akzeptieren bei `finish`/`abort` eine fehlende `diagnostic-worker-proof.json`, solange der Timer passt. Das unterschlägt genau den Nachweis, den der Recovery-Pfad liefern soll. Ziel ist, die Worker-ID aus dem vorherigen Diagnosebeleg zu übernehmen und exakt wiederzufinden; nur der separate Normal-Control-Fall darf ohne diesen Beleg laufen. Die beiden Instrumentierungsrunner bleiben getrennt. Fehlende Datei, falsche UUID und ersetzter Worker müssen auf API 37 geprüft werden.
+
+### AA14 · Diagnoseinhalt im signierten Upgrade-Gate
+
+`run-upgrade-test.sh` akzeptiert `OK (1 probe)`, ohne die Diagnosezeichenfolge semantisch auszuwerten. Dadurch kann der signierte Upgradepfad beschädigte Ausgangs- oder Kandidatendaten bis zur weiteren Prüfung passieren lassen. Vorher zählt ein Textmarker, Ziel ist derselbe gemeinsame Diagnoseparser wie bei AA12 vor und nach `adb install -r`, zusätzlich zu den bestehenden Zeilen- und Preference-Prüfungen. Der eigenständige Upgrade-Probe-Runner bleibt für historische APKs erforderlich. Beschädigte Fremdschlüssel-/Counterfälle müssen vor weiterer Schreibwirkung ablehnen.
+
+### AA15 · Atomare Trace-Reihenfolge
+
+`PresentationTrace` vergibt die Sequenznummer vor dem Pufferschloss. Parallele Emitter können deshalb eine spätere Nummer zuerst einreihen, obwohl der Trace eine tatsächliche Übergangsreihenfolge verspricht. Ziel ist, Nummernvergabe und Einfügen in denselben kritischen Abschnitt zu legen und Listener weiterhin außerhalb des Schlosses auszuführen. Der Trace selbst bleibt wegen seiner Geräte- und Zustandsnachweise bestehen. Ein Mehrthreadtest mit blockierten Emittern und die Timeout-Grenze des `PresentationAwaiter` sind offen.
+
+### AA16 · Gemeinsames Zeitbudget für Scroll-Klicks
+
+`NativeScreen.find()` kann bis zu 16 Scrolls je Richtung mit eigenen Wartezeiten ausführen; `tapNativeWithScroll` besitzt dafür kein globales Budget. Ein fehlender Selektor kann damit länger suchen als der Nutzervertrag erlaubt. Ziel ist eine gemeinsame Deadline durch Suche, Stale-Neusuche und Bounds-Auflösung; nach erfolgreicher Auflösung genau ein Tap, nie ein wiederholter Tap. Die native Eingabeschicht bleibt notwendig. Fehlender Selektor, Stale-Node, große Schrift und Insets sind auf API 37 zu messen.
+
+### AA17 · Architekturgrenze für indirekten Datenbankzugriff
+
+`ArchitectureBoundaryTest` erkennt `container.database`, nicht aber die semantisch gleichwertige Kette `AutoSecretaryApplication.from(context).container().database`. Vorher kann diese konkrete Schreibweise den Strukturtest passieren; Ziel ist mindestens ein Negativfall für diese Aufrufvariante, später möglichst symbol-/importbasierte Klassifikation statt Rohtext-Regex. Quellgrenztest und Container-Robolectric-Test bleiben getrennt, weil sie unterschiedliche Verträge prüfen. In-memory-Gegenprobe sowie die Reichweite für Debug-/Release-Quellen sind offen.
+
+### Elternbefund P-AA-6
+
+Aus AA12–AA17 folgt kein sicherer Wegfall eines gesamten Runners oder Schutztests. Der kleinste zusammenhängende Kandidat ist: gemeinsamer Diagnoseparser mit semantischem Gesundheits-Gate, verpflichtender Workerbeleg nur in echten Recovery-Fällen, atomare Trace-Sequenz, ein global begrenzter nativer Such-/Klickresolver und präzisere Architekturklassifikation. Das ist als Kandidat zu behandeln, nicht als Auswahl vor dem Elternvergleich. Die Rückkehr-, Upgrade-, Offline- und Geräteverträge bleiben unverändert.
+
+### Vergleichsmatrix AA12–AA17
+
+| ID | Nutzerziel und Ausgangslage | Bedienweg · Vorher → Kandidat/Nachher | Fehler, Rücknahme, Neustart | Evidenzart · Entscheidung |
+| --- | --- | --- | --- | --- |
+| AA12 | Diagnose soll beschädigte Daten nicht als gesund melden. | Diagnose-Host: `OK`/PID-Textauswertung → gemeinsamer Parser mit semantischem Gate; `unsupported` bleibt eigener Zustand. | Je einzelner Fehlerwert und kombiniert ablehnen; normaler Lauf unverändert. | Statisch; Vereinfachungskandidat, Auswahl nach SQLite-Gegenprobe. |
+| AA13 | Recovery soll denselben Worker nach Prozessabbruch nachweisen. | `finish`/`abort`: fehlender Workerbeleg wird toleriert → erwartete Worker-ID aus vorherigem Beleg exakt prüfen. | Fehlende Datei, falsche UUID, Ersatz-Worker und normaler Control-Fall getrennt; Wiederanlauf muss eindeutig scheitern bzw. bestehen. | Statisch; Schutzkorrektur, API-37-Probe offen. |
+| AA14 | Signiertes Upgrade soll fehlerhafte Ausgangs-/Kandidatendaten vor Schreibwirkung ablehnen. | Upgrade-Skript: `OK (1 probe)` genügt → Diagnoseparser vor/nach `adb install -r` plus bestehende Datenprüfungen. | Fremdschlüssel-/Counterfehler in Source und Candidate müssen vor Migration/weiterer Wirkung abbrechen; gültiges Upgrade bleibt möglich. | Statisch; Schutzkorrektur, signierte Upgradeprobe offen. |
+| AA15 | Trace und Awaiter sollen parallele Übergänge in echter Reihenfolge zeigen. | Emitter: Nummerierung vor Einfügen → Nummerierung und Einfügen atomar, Listener außerhalb des Schlosses. | Zwei parallele Emitter, Timeout und normale serielle Folge; keine Änderung am Listener-Rückweg. | Statisch; strukturelle Vereinfachung mit Mehrthreadprobe offen. |
+| AA16 | Ein nativer Scroll-Klick soll begrenzt genau einmal auslösen oder diagnostisch scheitern. | Suche: viele eigene Wartebudgets → eine Deadline für Suche, Stale-Neusuche und Bounds; danach genau ein Tap. | Fehlender Selektor, Stale-Node, große Schrift, Insets; Abbruch ohne Tap und keine Wiederholung. | Statisch; struktureller Kandidat, API-37-Geräteprobe offen. |
+| AA17 | Architektur-Gate soll indirekten Room-Zugriff zuverlässig abweisen. | Quelltest: `container.database` wird erkannt, `Application.from(...).container().database` nicht → Negativfall bzw. Symbolklassifikation. | Direkter und indirekter Zugriff, Debug/Release und Containerverdrahtung getrennt prüfen; keine Produktionswirkung. | Statisch; Prüfkorrektur, In-memory-Gegenprobe offen. |

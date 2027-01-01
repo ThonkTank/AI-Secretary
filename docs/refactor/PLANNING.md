@@ -56,3 +56,22 @@ Zu vergleichen sind drei strukturelle Varianten: gemeinsamer Due-Stream für nor
 S6b ist nach dem Abgleich mit S6 als abgeschlossenes Phase-6-Blatt dokumentiert. Die Prüfung bleibt bewusst eigenständig: der Diagnose-Gate, die normale Room-Wiederöffnung, die Recovery-Meldung und der laufende Satzpausen-Timer bilden einen engeren Schutz-/Wiederanlaufvertrag als der breite Schema-36–39-Smoke. Das Nutzerziel „nach Neustart mit unverändertem laufenden Zustand weiterarbeiten“ ist damit statisch bis zu Room und Timer verfolgt; Geräte-, Offline-, Upgrade- und echte Laufzeitnachweise bleiben offen.
 
 Für spätere Elternvergleiche ist S6b an K-S1/K-S2/K-Z3, S1/S4/S5/S6/S11 sowie F2/F7/F8 zu berücksichtigen. Keine gemeinsame Test- oder Produktabstraktion wird aus der Namensähnlichkeit abgeleitet. Die bestehenden vier Vergleichsszenarien bleiben unverändert maßgeblich.
+
+### Maßgeblicher Phase-6-Referenzstand
+
+Der maßgebliche Vergleichsstand für die weitere Phase-6-Arbeit ist der aktuelle Remote-`main` `29074762` (PR #751, 2027-01-01). Ältere Hashes in den Befundüberschriften sind historische Lesestände; vor einer strukturellen Auswahl sind betroffene Produktpfade gegen `29074762` zu revalidieren. Der Vorher-Nachher-Vergleich muss je Szenario genau diesen Bestand als Vorher festhalten.
+
+### Verbindliche Vergleichszeile
+
+Jede Blatt-, Ketten- und Elternentscheidung erhält mindestens eine verknüpfte Zeile mit `ID | Nutzerziel | Ausgangslage | Bedienweg | Vorher | Kandidat/Nachher | Fehler/Rücknahme/Neustart | Evidenzart | Entscheidung`. Fehlt die Zuordnung zu einem konkreten Bedienweg, bleibt die ID offen. „Soweit betroffen“ ist durch konkrete Wege oder eine begründete Nichtbetroffenheit aufzulösen. Strukturelle Vereinfachung, notwendige Verhaltenskorrektur und unveränderte Schutz-/Persistenzgrenze werden getrennt klassifiziert.
+
+### Lokale Issue-Abgrenzung
+
+GitHub-Issues und PRs liefern nur ausdrücklich übernommene Nutzervorgaben oder Gegenproben; fremde Backlog-Arbeit wird nicht übernommen. Die aktuelle Zuordnung ist:
+
+| Quelle | Rolle in V2 | Eigene Umsetzung |
+| --- | --- | --- |
+| [#504](https://github.com/ThonkTank/AI-Secretary/issues/504) | ausdrücklich übernommene Einzelaufschub-/Abrechnungsentscheidung und Gegenprobe | ja, nur innerhalb des V2-Refactors |
+| [#519](https://github.com/ThonkTank/AI-Secretary/issues/519) | ausdrücklich übernommene Paarungsentscheidung als Folge von #504 | ja, nur innerhalb des V2-Refactors |
+| [#533](https://github.com/ThonkTank/AI-Secretary/issues/533) | Gegenprobe/Abgrenzung fehlender Vorlagen | nein, nicht als eigenes Backlog |
+| [#491](https://github.com/ThonkTank/AI-Secretary/pull/491), [#502](https://github.com/ThonkTank/AI-Secretary/pull/502), [#545](https://github.com/ThonkTank/AI-Secretary/pull/545), [#663](https://github.com/ThonkTank/AI-Secretary/pull/663), [#667](https://github.com/ThonkTank/AI-Secretary/pull/667) | fremde offene Entwürfe bzw. Prüfkontext; nur als Quelle/Gegenprobe, unverändert lassen | nein |
