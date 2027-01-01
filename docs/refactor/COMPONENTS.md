@@ -2147,3 +2147,33 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. ArchitectureBoundaryTest 62–95 schreibt und liest elf künstliche Quellvarianten einzeln über eine temporäre Datei. Dieselbe Textprüfung direkt auf den Varianten spart Dateioperationen und Aufräumen. Der echte Pfad bleibt durch 58–60 geprüft.
 - B. 1ff1d28d erklärt die Trennung von Eingabe und Editorprimitiven (ArchitectureBoundaryTest 22–39). DependencyBoundaryRobolectricTest 45–76 bündelt unabhängig davon Einstellungen und Updateverdrahtung. Die Zuordnung zu UiPreferences 41–52, 128–148 und AppContainer 126–142 macht beide Verträge auffindbar (releasing.md 271–273).
 - C. ArchitectureBoundaryTest 17–21, 41–52 erkennt container.database, übersieht aber AutoSecretaryApplication.from(context).container().database ohne Typnennung (AutoSecretaryApplication 20–26, AppContainer 52). Die Negativproben 66–81 prüfen AppDatabase ausdrücklich. Der echte Debug-Containertest 69–76 ergänzt UpdateConfigurationTest 9–23 um die Repositorywahl.
+
+### CI1 · Modulgraph und Wrapper
+
+- A. build.gradle.kts 19–46 prüft beide Produktionsklassenpfade und die exportierte API gegen denselben unabhängigen Sollwert. today-core/build.gradle.kts 12 könnte api durch implementation ersetzen, ohne die eigenen Klassenpfade zu ändern. Die getrennte API-Prüfung erkennt den Verlust. Keine Änderung erforderlich.
+- B. 13199fd8 band die Kontrolle an die Kerntests. architecture-map.md 39–46 beschreibt die vier Produktmodule. settings.gradle.kts 25 enthält zusätzlich :card-benchmark, laut card-benchmark/build.gradle.kts 15–24 ein separater Testtreiber.
+- C. Wrapper-JAR 48.966 Byte, ZIP fehlerfrei, SHA-256 entspricht test_workflow_contract.py 155–159. Z. 160–167 prüfen Startskripte und JVM nur als Teiltext. Isolierte Gegenprobe am Originaltest mit .java-version 1 = 21 und gradle/gradle-daemon-jvm.properties 12 ergab für 21 und 210 grün, für 17 rot. Ein Vergleich des ganzen Werts erkennt die Abweichung ohne Gradle-Start. Die Klassenpfadprüfung läuft über build.gradle.kts 49–51 und check-changes.sh 36–41 nur bei Host/Full.
+
+### CI2 · Diagnoseworkflow
+
+- A. inspect.yml 25–50 koppelt jede Textsuche einschließlich null Treffern an Java-Einrichtung und Debug-Kompilierung ohne Build-Cache. Die Treffer liegen schon in 35–38 vor. Reine Suchen benötigen die Kompilierung nicht. Zeitanteil unbekannt.
+- B. 4ea9ca9f führte Suche und Room-Export bei fehlendem Git-Zugriff ein. AGENTS.md 32–46 unterscheidet Workflow- und Zielcommit, Fundstellen und Treffertext. inspect.yml 18–24, 31–32 prüft SHA-Format und Checkout. Die Vertrauensprüfung des ausgeführten Gradle-Codes bleibt beim Aufrufer.
+- C. inspect.yml 46–60 protokolliert Status und Hashes aller JSONs und lädt auch nach Buildfehlern hoch. Schon S7–S10 liegen im Checkout. Selbst bei erfolgreicher Kompilierung beweisen unveränderte Hashes keinen frischen Export. app/build.gradle.kts 92–96, 239 konfiguriert den Prozessor. Inhalt und Migration separat prüfen (AGENTS.md 44–47, releasing.md 224–234).
+
+### CI3 · Prüf- und Veröffentlichungsworkflow
+
+- A. verify.yml 657–662 bestimmt Latest mit jq tonumber, release_tool.py 93–100, 192–215 wählt stabile Versionen strenger. Ein Tag mit Suffix 9999999999 kann nur in jq gewinnen. Dieselbe Tagregel vermeidet abweichende Kanäle.
+- B. 3abfc0d2 serialisiert Planung bis Veröffentlichung. releasing.md 108–113, 171–172 beschreibt Latest und Wiederanlauf. Nach erfolgreichem ersten PATCH (654–655) und Fehler beim zweiten (664–665) beendet already_published den erneuten Publish vor Latest (603–605, release_tool.py 156–159). Das verhindert ein Duplikat, lässt die Reparatur aber aus.
+- C. test_workflow_contract.py 313–329, 411–433 prüft Reihenfolge und Hashargumente am Text, test_release_tool.py 150–159 den Duplikatstopp. Ein simulierter Abbruch zwischen den PATCH-Aufrufen erkennt einen grünen Wiederanlauf ohne Latest, ohne echten Upload.
+
+### CI4 · Änderungsumfang und Wiederverwendung
+
+- A. verify.yml 49–64 übergibt die Basis explizit. change_scope.py 186–196, 207–214 vermischt fehlende Git-Evidenz mit dem Pfadlistenmodus. Gegenprobe mit leerer Basis per --base '' und leerem stdin liefert docs ohne Soak oder Release, ein unbekannter nichtleerer Ref full mit beidem. Eindeutige Trennung schützt den konservativen Rückfall.
+- B. a2e95992 bindet Soak an Policy und Wiederverwendung. releasing.md 123–137 verlangt auch bei unvollständiger API-Antwort erneute Main-Prüfung. reuse_pr_verification.py 95–110, 159–174 prüft die Gesamtzahl, sortiert fehlendes created_at aber als Leerstring.
+- C. test_change_scope.py 171–177 simuliert Git-Fehler, keine leere CLI-Basis. test_reuse_pr_verification.py 274–305, 323–332 prüft Anzahl, Gleichstand und jüngsten Fehlschlag. Gegenprobe mit EvidenceApi(2) und rotem Lauf 2 sperrt die Wiederverwendung. Ohne dessen created_at gewinnt grüner Lauf 1. Zusatzfall ohne weiteren API-Aufruf.
+
+### CI5 · Freigabe je Stufe
+
+- A. verification_gate.py 31–38 rekonstruiert für die Konsistenzprüfung aus ChangeScope.github_output() ein Wörterbuch und verwirft die Gründe. test_verification_gate.py 17–21 wiederholt den Umweg. Gemeinsame Feldwerte vor der Textausgabe (change_scope.py 65–76) sparen Zerlegung, eine unabhängige Ausgabeprobe bleibt nötig.
+- B. 9009b27a erklärt frühere Produzentenversuche desselben Laufs (verification_gate.py 57–81, releasing.md 157–180). Quellenwahl liegt vor dem Gate bei current_upgrade_smoke.py 85–95, 120–132 und verify.yml 371–380, 478–481.
+- C. test_verification_gate.py 35–46, 146–167, 199–217 schützt IDs und Sammelergebnis. validate akzeptiert bei grünem Aggregat auch nur baseline-production oder fehlendes upgrade_sources. Das zeigt die Gate-Grenze. test_current_upgrade_smoke.py 162–182 prüft die Auswahl, test_workflow_contract.py 290–292 nur den Matrixausdruck. Ein Wegfall einer Quelle bei Übergabe ans Workflow-Output bliebe dort unerkannt.
