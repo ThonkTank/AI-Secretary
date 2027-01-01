@@ -73,7 +73,7 @@ K-U1/K-U2 an 0e6743f9, K-U3 und K-U4 an 0c0a6065 unabhängig geprüft. Nachprobe
 
 3aa · K-E1–K-E3 am Kopf 9d26cf6d von #702 untersucht, unverändert auf f8bdc39e integriert. Gegenproben K-E1/E2 am 1ee57a5a, K-E3 am 51887f06, K-E4 am 33e09916, K-I1 am d04592b7, K-I2 am 42d2d867 und K-I3 am f59ee8c6. Reihenfolge und je einmal A/B/C für 47/68 Ketten am f59ee8c6 unabhängig bestätigt. Testvorschläge statisch abgeleitet. Wiederanlaufziele, verspätete Rückrufe, Reihenfolge und parallele Kapazitätsänderungen ohne Produktentscheidung belassen. #702 auf main geprüft (53075564932).
 
-3ab · K-O1–K-O3 am 2fb4dca5 unabhängig geprüft. Bei K-O3 den Schlussschritt vom einsammelbaren Lauf getrennt. K-Q1–K-Q4 in Gegenprüfung. #703 auf main geprüft (53076466505).
+3ab · K-O1–K-O3 am 2fb4dca5 unabhängig geprüft. Bei K-O3 den Schlussschritt vom einsammelbaren Lauf getrennt. K-Q1–K-Q3 am 6fde2177 und K-Q4 am a9b5186b unabhängig geprüft. Bei K-Q1 Kalenderattrappe, K-Q2 ungefilterte Nachbarn und K-Q3 reguläre Buchung und Animation nachgezogen. 54/68 Ketten mit A/B/C. Testvorschläge statisch abgeleitet. Gesten, Animationsziele und Weckaufträge bleiben gerätepflichtig. #703 auf main geprüft (53076466505).
 
 ## Fortsetzung
 
