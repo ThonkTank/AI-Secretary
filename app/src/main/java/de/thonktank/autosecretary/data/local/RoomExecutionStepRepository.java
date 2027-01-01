@@ -159,18 +159,15 @@ public final class RoomExecutionStepRepository implements ExecutionStepRepositor
         if (entities.isEmpty()) return new ArrayList<>();
         List<String> ids = new ArrayList<>();
         Map<String, List<SetResult>> results = new LinkedHashMap<>();
-        for (OccurrenceStepEntity entity : entities) {
-            ids.add(entity.id);
-            results.put(entity.id, new ArrayList<>());
-        }
+        for (OccurrenceStepEntity entity : entities) ids.add(entity.id);
         for (RepetitionResultEntity result : idQueries.byId(ids, dao::repetitionResultsFor)) {
-            List<SetResult> values = results.get(result.stepId);
-            if (values == null) continue;
+            List<SetResult> values = results.computeIfAbsent(result.stepId, ignored -> new ArrayList<>());
             appendResult(values, result);
         }
         List<OccurrenceStep> result = new ArrayList<>();
         for (OccurrenceStepEntity entity : entities)
-            result.add(mapper.toDomain(entity, results.get(entity.id)));
+            result.add(mapper.toDomain(entity,
+                    results.getOrDefault(entity.id, java.util.Collections.emptyList())));
         return result;
     }
 
