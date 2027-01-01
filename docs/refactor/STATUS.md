@@ -9,13 +9,80 @@ Basis c3438959e659647c208fe7643bc40a7109910bb1. Vor Einstieg [Ablauf](README.md)
 | 0 | DONE | Messwerte und vier Änderungspfade unabhängig geprüft. #669 auf main integriert (347eb19f). |
 | 1 | DONE | [Inventur](COMPONENTS.md) am d7a467df. Beide Differenzen leer, Sonderbestände und korrigierter Basisvergleich unabhängig bestätigt. #671 auf ef146914 integriert. |
 | 2 | DONE | [Blätter und Ketten](COMPONENTS.md) · 2a #672 b8febbca, 2b #673 ebff7f4b, 2c/2d #674 005038eb, 2e/2f #675 3a1df3e3 integriert. 2g #676 auf 9cb64bee integriert und geprüft. |
-| 3 | OPEN | [A/B/C](COMPONENTS.md#3--blattprüfungen) · T1/T2 siehe Pilot. 3a Y1–Y10, N1–N3 und B1/B2 mit Gegenproben integriert (#678, 3f050f7b). 3b M1–M15 mit Gegenproben aller 78 Pfade integriert (#677, 235adace). 3c U1–U23 #679 auf 10c0aae8 integriert. 3d D1–D17 #680 auf ca310fba integriert. 3e A/W/Z/C #681 auf 79af6ea1 integriert. 3f R1–R12 #682 auf 62e6321a integriert. 3g G1–G7 #683 auf 56f6e0dd integriert. 3h S1–S17 #684 auf 540516b2 integriert. 3i H1–H10 #685 auf 4b74def9 integriert. 3j V1–V12 #686 auf 9f622a26 integriert. 3k F1–F17 #687 auf 2ae25e46 integriert. 3l E1–E17 #688 auf 96fa87c3 integriert. 3m I1–I12 #689 auf ec8705a3 integriert. 3n O1–O8 #690 auf e5d85310 integriert. 3o Q1–Q13 #691 auf a569788c integriert. 3p L1–L12 #692 auf b6778615 integriert. 3q X1–X13 #693 auf 51211357 integriert. 3r AA1–AA17 #694 auf f14c7e47 integriert. 3s CI1–CI17 #695 auf 76f9225d integriert. 3t DO1–DO18 #696 auf 305baae0 integriert. 3u K-Y1–K-Y3, K-N, K-B, K-U1–K-U4 #697 auf 44ec98dd integriert. 3v K-D1/K-D2, K-A, K-W, K-Z1–K-Z3, K-C #698 auf b3680c3d integriert. 3w K-R1–K-R6 #699 auf 28b00955 integriert. 3x K-G1–K-G4, K-S1–K-S4 #700 auf 4c1bb48c integriert. 3y K-H1–K-H3 #701 auf 2b5def86 integriert. 3z K-V1–K-V3 und K-F1–K-F3 #702 auf f8bdc39e integriert. 3aa K-E1–K-E4 und K-I1–K-I3 #703 auf bb7dbcd9 integriert. 3ab K-O1–K-O3, K-Q1–K-Q4 und K-L1–K-L3 #704 auf bbcef8ae integriert. 3ac K-X1–K-X3, K-AA1–K-AA3, K-CI1/K-CI2, K-DO1–K-DO3 #705 auf c1573cb4 integriert. 3ad P-Y, P-N, P-B, P-M, P-U, P-D, P-A, P-W, P-Z und P-C #706 auf f0250583 integriert. 3ae P-R, P-G, P-S, P-H, P-V, P-F, P-E, P-I, P-O, P-Q, P-L, P-X, P-AA, P-CI und P-DO #707 auf 343df5a3 integriert. 3af Inventurbereiche und Gesamtsystem ACTIVE · refactor/auto-parent-system · Basis 343df5a36938b9c59538bb6021a8620e876518cb · Lauf SYS-0101-0408 UTC 2027-01-01T04:08Z. |
+| 3 | REVIEW | [A/B/C](COMPONENTS.md#3--blattprüfungen) · 3af Inventurbereiche und Gesamtsystem · refactor/auto-parent-system · Basis 343df5a36938b9c59538bb6021a8620e876518cb · Nach bestätigtem Squash auf main DONE. |
+| 4 | OPEN | Erst nach Integration von 3af gemäß [Planung](PLANNING.md) Ursachen und Lastverschiebungen am Bestand prüfen. |
 
 ## Kontrolle zu Phase 2
 
 Git Trees rekursiv, ungekürzt. 294 Blätter, 1.212 unterschiedliche Dateien, kein Mehrfachbesitz, kein fehlender oder überzähliger Pfad. 68 Ketten als Querverweise. Alle Einzelzahlen geprüft. Für die Wiederholung nur die Pfade am Anfang der Einträge mit ID und Anzahl expandieren, T1/T2 zusätzlich je einmal. Abkürzungen je Abschnitt auflösen, Java-Endung ergänzen, Alternativen in Klammern und Verzeichnisse gegen den vollständigen Baum expandieren. Pro Datei genau einen Treffer verlangen.
 
 Unabhängige Kontrollen der unveränderten Bereiche auf 3a1df3e3 (vier Module, 71 Blätter / 271 Dateien), 456832da (app, 188 / 794) und e4aec306 (CI und Wurzel 17 / 67, Dokumentation 18 / 80). Blattgrenzen anhand Quellumfang und Nachbarn geprüft, Binärbestände gesondert behandelt. Stichproben u. a. für Widget, Editor, Chat, Undo, Diagnose, Upgrade und Veröffentlichung. Unabhängige Gesamtkontrolle an 63f7c073 bestätigte Bestand, Modulgrenzen, Kettenverweise und Korrekturen an T2 und AA. Danach nur CI-Zweige und Chatentwurf auf Prüferhinweis präzisiert. Statische Zuordnung, kein Geräte- oder Laufzeitnachweis.
+
+## Integrationen der Phase 3
+
+T1/T2 siehe Pilot.
+
+3a Y1–Y10, N1–N3 und B1/B2 mit Gegenproben integriert (#678, 3f050f7b).
+
+3b M1–M15 mit Gegenproben aller 78 Pfade integriert (#677, 235adace).
+
+3c U1–U23 #679 auf 10c0aae8 integriert.
+
+3d D1–D17 #680 auf ca310fba integriert.
+
+3e A/W/Z/C #681 auf 79af6ea1 integriert.
+
+3f R1–R12 #682 auf 62e6321a integriert.
+
+3g G1–G7 #683 auf 56f6e0dd integriert.
+
+3h S1–S17 #684 auf 540516b2 integriert.
+
+3i H1–H10 #685 auf 4b74def9 integriert.
+
+3j V1–V12 #686 auf 9f622a26 integriert.
+
+3k F1–F17 #687 auf 2ae25e46 integriert.
+
+3l E1–E17 #688 auf 96fa87c3 integriert.
+
+3m I1–I12 #689 auf ec8705a3 integriert.
+
+3n O1–O8 #690 auf e5d85310 integriert.
+
+3o Q1–Q13 #691 auf a569788c integriert.
+
+3p L1–L12 #692 auf b6778615 integriert.
+
+3q X1–X13 #693 auf 51211357 integriert.
+
+3r AA1–AA17 #694 auf f14c7e47 integriert.
+
+3s CI1–CI17 #695 auf 76f9225d integriert.
+
+3t DO1–DO18 #696 auf 305baae0 integriert.
+
+3u K-Y1–K-Y3, K-N, K-B, K-U1–K-U4 #697 auf 44ec98dd integriert.
+
+3v K-D1/K-D2, K-A, K-W, K-Z1–K-Z3, K-C #698 auf b3680c3d integriert.
+
+3w K-R1–K-R6 #699 auf 28b00955 integriert.
+
+3x K-G1–K-G4, K-S1–K-S4 #700 auf 4c1bb48c integriert.
+
+3y K-H1–K-H3 #701 auf 2b5def86 integriert.
+
+3z K-V1–K-V3 und K-F1–K-F3 #702 auf f8bdc39e integriert.
+
+3aa K-E1–K-E4 und K-I1–K-I3 #703 auf bb7dbcd9 integriert.
+
+3ab K-O1–K-O3, K-Q1–K-Q4 und K-L1–K-L3 #704 auf bbcef8ae integriert.
+
+3ac K-X1–K-X3, K-AA1–K-AA3, K-CI1/K-CI2, K-DO1–K-DO3 #705 auf c1573cb4 integriert.
+
+3ad P-Y, P-N, P-B, P-M, P-U, P-D, P-A, P-W, P-Z und P-C #706 auf f0250583 integriert.
+
+3ae P-R, P-G, P-S, P-H, P-V, P-F, P-E, P-I, P-O, P-Q, P-L, P-X, P-AA, P-CI und P-DO #707 auf 343df5a3 integriert.
 
 ## Kontrolle zu Phase 3
 
@@ -89,6 +156,14 @@ Nachproben P-F/I/O/Q/L/X am 1607fd78, P-L/AA/DO nach Präzisierung am c9f7c81c. 
 
 3af · App am 1f2e098d, Fachlogik, Infrastruktur und Dokumentation am c9f7c81c, Arbeitsunterlagen am dc7bb86c, Wurzel am 343df5a3 untersucht. Unabhängige Gegenproben an dc7bb86c, f84df673 und f09adec4. Git-Baum und Quelltext, simulierte Prüfergebnisse bei der Infrastruktur. #707 auf main geprüft (53086656658).
 
+### Abdeckung
+
+App 794 = P-A bis P-AA plus T2 genau einmal bei V/Q. Fachlogik 220 = P-M/U/D. Für die drei deckungsgleichen Bereiche P-Y (42 inkl. T1), P-N (5) und P-B (4) die vorhandenen Befunde verwenden. Infrastruktur 60 = P-CI ohne die sieben Wurzeldateien, einschließlich gradle/. Dokumentation 69 = DO1–16 ohne die drei Wurzeldateien. Arbeitsunterlagen 8 = DO17/18. Wurzel 10 = CI1 ohne gradle/ sowie README, AGENTS und CHANGELOG.
+
+**Unabhängige Kontrolle** am 650a6c50 gegen den Abschluss der Phase 2 (9cb64bee). Beide rekursiven Git Trees ungekürzt. Alle Besitzmuster erneut expandiert. 1.212 unterschiedliche Dateien, kein Mehrfachbesitz, jede Einzelzahl korrekt, beide Differenzen leer. Pfade und Modi unverändert, nur COMPONENTS und STATUS mit neuen Blob-IDs. A/B/C für 294 Blätter, 68 Ketten und 25 Gruppen in Listenfolge, sechs zusätzliche Bereichsprüfungen und drei deckungsgleiche Bereiche. Nachkontrolle von App, Fachlogik und Infrastruktur am selben Stand. Simulator für den Benchmark-Parser und isolierte Git-Probe zur Wurzel bestätigen die Testgrenzen.
+
+Gesamtsystem am f09adec4 untersucht, an 0fff68b3 unabhängig am Code geprüft. Bei der Wiederholung eines alten Löschvorschlags den Worker abwarten und die Tagesfolge frisch laden. Statische Analyse mit Testvorschlägen. Keine Aussage über die Ausführung der Android-, Upgrade- oder physischen Geräteprüfungen.
+
 ## Fortsetzung
 
-[Analyse](ANALYSIS.md) nach den Ketten für die Eltern in Listenreihenfolge fortsetzen. Nächste Ebene in Inventurfolge. App 794 = P-A bis P-AA plus T2 genau einmal bei V/Q. Fachlogik 220 = P-M/U/D. Für die drei deckungsgleichen Bereiche P-Y (42 inkl. T1), P-N (5) und P-B (4) die vorhandenen Befunde verwenden. Infrastruktur 60 = P-CI ohne die sieben Wurzeldateien, einschließlich gradle/. Dokumentation 69 = DO1–16 ohne die drei Wurzeldateien. Arbeitsunterlagen 8 = DO17/18. Wurzel 10 = CI1 ohne gradle/ sowie README, AGENTS und CHANGELOG. Danach Gesamtsystem. A/B/C zwischen den Kindern am Quelltext prüfen. Auf lokale Befunde verweisen. Offene Prüfpunkte in T1/T2 bei den jeweiligen Nachbarn mitführen. Keine Produktänderungen oder Zielplanung. Bei neuen Dateien die Blattzuordnung fortschreiben.
+[Wiederaufnahme](README.md) und [Planung](PLANNING.md) lesen. Nach verifizierter Integration von 3af Phase 4 auf refactor/auto-causes beginnen. [Zielbild](TARGET.md) als Arbeitsunterlage verwenden. Keine Produktänderungen. Bei geänderten Eingaben betroffene Prüfungen erneuern.
