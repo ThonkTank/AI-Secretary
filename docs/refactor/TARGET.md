@@ -120,7 +120,7 @@ Freitext und Listen können normale Aufgaben anlegen, ändern oder löschen, Sch
 
 ## 6 · V2 Aufgabenliste
 
-Blattentwürfe an 99e98d5b. Die Verweise beziehen sich auf die Pfade in [COMPONENTS](COMPONENTS.md). Die Auswahl auf Kettenebene steht aus.
+Blattentwürfe T1, T2, Y1, Y2, V1 und V3 an 99e98d5b, V2 und V4–V8 an d2191e6a. Die Verweise beziehen sich auf die Pfade in [COMPONENTS](COMPONENTS.md). Die Auswahl auf Kettenebene steht aus.
 
 ### T1 · Ein Zeilenstand für Anzeige und Bedienung
 
@@ -161,3 +161,49 @@ Mit T2/V3 pro Absicht einen Endzustand aus gemeinsamen und lokalen Werten bilden
 MainActivity 126–127 verbindet zwei getrennte Zustände von TodayViewModel und TaskManagementViewModel. TaskManagementSavedStateAdapter 11–39 und TaskListSavedControls 13–60 vor der ersten Änderung gemeinsam auslesen. Der gemeinsame Stand entscheidet über Filter und Vorrang, auch bei explizitem false oder fehlendem Vorrang. Nur bei ganz fehlendem gemeinsamem Bundle den alten lokalen Filter übernehmen. Wochentag wie in T2, ungültige Werte auf 0. Modus und offene Karten bleiben lokal.
 
 Mit V1 und Y2 einmal normalisieren und nur bei Migration oder Änderung die betroffene Gruppe sichern. Der provisorische Präsentationszustand mit anschließendem Rückruf entfällt. Die Lesefunktion für Altbestände und die Registry-Schlüssel bleiben nötig. Gegenproben aus TaskManagementSavedStateAdapterTest 31–96 und X13 PresentationStateRobolectricTest 1368–1444 mit zwei Handles, zweitem Kaltstart ohne Katalog, gemischten Enumwerten, unbekanntem Modus, deduplizierten Karten und ignoriertem altem expanded ergänzen. Für K-V1 prüfen, dass reine Filteränderungen keine lokale Kartensicherung auslösen.
+
+### V2 · Anzeigen und Quittieren trennen
+
+MainActivity 145, 366–370 zeigt auch außerhalb der Verwaltung den Kopf der Schlange. TaskManagementRequestHost 21–50 sperrt die ID bis zur Quittung im jeweiligen Host. Nach Neuanlage erneut anzeigen. INFO für DEFINITION_ONLY_FOR_FUTURE sofort nach Toast quittieren. Jeder ERROR, auch beim Lesen oder Löschen, nimmt bei Anzeige die offene Verschiebevorschau zurück. Abbruch und Behalten quittieren. Bestätigung übergibt nur die Anfrage-ID. V1 291–300 prüft sie in der ganzen Schlange und sichert die Entfernung vor dem Löschen, auch wenn dieses scheitert.
+
+Mit V1 die beiden Rückwege direkt binden. Im Adapter 15–30 je Kind die validierenden Fabriken aufrufen, damit TaskManagementRequest.restore 41–47 entfällt. Bei gemeinsamem Dialogbau mit TodayDialogHost kann auch die eigene Fenstererzeugung entfallen. Tabübergreifend unabhängige Anfragen, Texte und Lebensdauer bewahren. PendingRequests 25–41 gleicht beim Einreihen Nutzlasten ab. SavedRequests 31–75 muss all_tasks_requests, all_tasks_request_sequence, Präfix all-tasks: und bisherige Felder lesen. UiComponentRobolectricTest 116–175 und PresentationStateRobolectricTest 1635–1697 um defekten mittleren Eintrag, hohe Sequenz, alte und doppelte Bestätigung, Rollback und Ladefehler während fremder Vorschau ergänzen. Doppelten Ladefehler aus V1 separat prüfen.
+
+### V4 · Eine Filterübernahme für beide Tageslisten
+
+DashboardRenderer und CalendarSheet nutzen TaskListControls 90–102, 119–152. TODAY erzwingt ACTIVE vor der Navigation. Bei Archiv oder allen Status zuerst auf ALL wechseln. T2 erzwingt während SORT trotzdem ACTIVE. Unveränderte Sortierung lässt auch null stehen, damit die Vorgabe dem Bereich folgt. Dialog-Reset setzt defaults und null, Verwaltungsreset behält Suche und Vorrang. Abbruch und Verwalten übernehmen keine Dialogeingaben. Einzelpriorität aus der Karte über V1 129–133 bleibt ein eigener Schreibweg.
+
+Statt withStatus und withQuery samt zweimaliger Mengenkopie einmal TaskListFilter 20–25 mit Rohtext und bisherigen Slots und Rhythmen bilden. Mit V1/T2 nur bei Abweichung normalisieren und Filter samt Vorrang zusammen übernehmen. Wenn T2 und Y4 Wechselregeln und Filterkennzeichen (wirksame Priorität gegen Bereichsvorgabe) gemeinsam liefern, entfällt die lokale Entscheidung in beiden Darstellungen. Reihenfolge der Rückrufe und Zwischenstände gegen UiComponentRobolectricTest 461–491 und V12 mit null, false, true, SORT, Abbruch, Scrollposition und Ansage prüfen.
+
+TaskListProjectionTest 23–61 aufteilen. Filtervertrag und Projektion nach today-core, Gruppen und Beweglichkeit zu V5. Feld- und Android-Grenze erhalten, Eingabemengen nachträglich ändern und Schreibzugriff versuchen. Zur bestehenden Zeilenprüfung direkt taskCount prüfen, bei zwei Definitionen mit drei zukünftigen Plätzen in ALL drei, in TODAY null Aufgaben, jeweils auch mit Termin.
+
+### V5 · Einfügegrenze, Auftrag und Vorschau
+
+TaskListDrop 15–41, 51–112 für TaskRowDrag 49–85, 192–235 und TodayTaskDrag 124–138, 311–340. Priorität verschiebt die Platzierungen einer Definition als Block zu einer anderen derselben Priorität. V1 und TaskOrdering 30–54 ordnen den ganzen Katalog einschließlich verdeckter Ränge. Tagesordnung verschiebt nur eine inToday-Ausführung über TodayViewModel und MoveTodayItem. Unveränderte Nachbarposition ergibt keinen Auftrag, außer beim Wechsel des Slots in der Tagesordnung. Dann genau ein Auftrag ohne Umordnung der Vorschau.
+
+Einfügegrenze je Gruppe einmal definieren, auch für beide Gestenpfade. Mit T1 bei Bedarf je beweglichem Schlüssel direkt auf Zeile und gemeinsamen Bereich zugreifen. Vor Streichen der zweiten Map Eindeutigkeit und zusammenhängende Gruppen mit mehreren Plätzen belegen. Die reine Vorschau kann Teil der Projektion werden, in app bleibt die Ausgabe an zwei Schreibwege. Keine zweite dauerhaft sortierte Liste.
+
+L2 prüft während des Griffs weiter die Eignung, Q6 bricht bei geänderter Schlüsselfolge ab. Nach Loslassen zählt die gültige Beziehung mit ursprünglichem Quellindex und echter Umordnung. A hinter C aus ABC auf Zwischenstand ACB ergibt weiterhin CAB. Mit TaskDragGroupBoundsTest 39–72, PresentationStateRobolectricTest 1555–1599 und TodayProductInteractionScenario 185–245 auch fehlendes Ziel, verdeckten Nachbarn, blockierten Schreibweg, Fehler, stilles false und Folgegeste prüfen. Keine automatische Rücknahme ohne bisherigen Auslöser unterstellen.
+
+### V6 · Verwaltung einmal an das Dashboard binden
+
+DashboardRenderer 107–121, 185–217 bindet nur in MANAGEMENT. TaskManagementComposeHostView 35–67, 95–168 spiegelt Eingaben und übersetzt 15 Rückrufe. TaskManagementComposeScreen 56–76, 115–241 besitzt Sitzung, Scrollposition, Filterfenster, Menü, Tausch und Geste. Nur der Rückfluss aus V1 ändert die angezeigte Fachentscheidung. Die Projektion wird bereits mit V8 geteilt.
+
+K-V1–3 müssen zwischen zwei Wegen entscheiden. V1 bindet typisierte Operationen und spart Aktionsklassen und Fallunterscheidung. Alternativ V7/V8 direkt an den vorhandenen ActionSink binden. Dann entfallen Callback-Sammlung und Hostübersetzung, aber Aktionen und Verteiler bleiben für Java und V10. ID-Prüfung, aktuelle Bindung und Entkopplung nach dispose in beiden Fällen sichern. Falls das Dashboard selbst den Screen einhängt, können Spezialhost, Eingabespiegel und transientEpoch entfallen. Feste Host-ID, Abbau beim Aushängen, Sitzungsreset beim Verlassen und echte Viewportmessung vorher nachweisen.
+
+RunningFlows 23–95 nur in LIST mit Läufen zeigen. Gesamtzahl, erste zwei, Rest und Vorrang von Sammlung vor verfügbaren Titeln vor Frist vor Kapazität behalten. DashboardCharacterizationTest 93–149, V10–12 um echten Klick über OptionsAction, 0/1/2/3 Läufe, Uhrwechsel, Austritt beim Ziehen und Rückkehr mit gesicherten Karten erweitern. Erzwungener Quellschlüssel ohne Zeigerhöhe prüft keine Zielmarkierung.
+
+### V7 · Karteninhalt und Bedienhilfen aus denselben Werten
+
+V6 nutzt Controls 33–240, Primitives 35–193 und Rows 44–483 für Suche, Status in LIST, Wochentag in SORT, Mehrfachfilter, drei Leerfälle und acht Zeilenarten. Öffnung je cardKey, Bearbeitung und Löschen je Definition, Schritt per ID. Treffer bleiben während der Suche offen, auch wenn der gespeicherte Klappzustand wechselt. Archiv ohne Ziehen und Tausch, Bearbeiten und STEP_ADD bei offener Karte erhalten (Y2 TaskManagementRow 53–66).
+
+Slot und Rhythmus je einmal über Controls 284–301 lokalisieren und für Ansage und Anzeige nutzen. Rows 448–470 entfällt. Farbe und Blattform direkt aus MobileComposePrimitives, abweichende Maße, Schrift und Schaltflächen bewahren. V8 kann je verfügbarer Richtung das Ziel liefern. Rows 193–220, 315–339 benennt und sendet es ohne eigene Nachbarsuche. Die beiden Einfügemarkierungen können dieselbe Darstellung nutzen, ihre Zielarten bleiben verschieden.
+
+V10/V11 und ComposeThemeBoundaryTest mit 320 dp, großer Schrift, Nacht, Ansage, Reihenfolge der Bedienhilfen, Tags und Touchflächen prüfen. Schritt in zwei Slots, beide Klappzustände nach Suchende, Reset mit Suchtext und verborgenem Sortiertag sowie Löschabbruch einbeziehen.
+
+### V8 · Zeigertreffer und fachliches Ziel getrennt bestimmen
+
+Drag 21–120 und Screen 62–113, 148–200 werten nach Langdruck die letzte Bewegungsposition aus. In einem Durchlauf ohne Kandidatenkopien zuerst enthaltende Zeile, sonst nächste Mitte wählen. Quelle ausschließen, Gleichstand und wirkungslose Treffer erhalten. Ein übersprungener Slotkopf könnte einen neuen Schreibauftrag auslösen. Wenn LazyListState die gleiche Geometrie liefert, können Bounds-Karte und Messung je Zeile entfallen. Vorher Padding, abgeschnittene Zeilen, Ziele mit 0/12 dp, herausgescrollte Quelle, Zeigerverlust und Schlüsselwechsel prüfen. Eine Scrollmutation je Richtung, 64 dp Rand, bis 460 dp/s und maximal 100 ms je Frame erhalten.
+
+Dispatcher 36–131 kann für V7 Verfügbarkeit und Ziel zusammen bestimmen. Bei neuer Folge vor Ausführung Gültigkeit prüfen, bisheriges Verhalten bei gleichen Schlüsseln und neuer Belegung unter pointerInput zuerst messen. Bedienhilfe nutzt ursprüngliche Schrittindizes einschließlich verborgener Geschwister, beim Abwärtszug den übernächsten Anker oder Ende. Andere aktive Definition überspringt Archiv und dieselbe Aufgabe. Plan berücksichtigt Nachbarn desselben Slots oder angrenzenden Slot. Drop auf Kopf hängt an, auf Schritt tauscht, bei gleicher Schritt-ID gilt er ohne Auftrag als behandelt. Einfügeziele liefern Anker oder Ende.
+
+Gegenprobe K-V3 mit DragTest 9–40, DispatcherTest 13–115, V9 und V10. Bei [A,B] kann das separate Ziel vor A den Auftrag A vor A erzeugen. TaskSchedule 91–99, 118–122, 135–139 entfernt A vor der Suche und hängt es bei fehlendem Anker an. MoveScheduleEntry 62–68 gleicht offene Ränge ab. Schritt vor sich selbst ergibt dagegen UNCHANGED (TransferTaskSteps 36–38). Ob Halten ohne Bewegung dieses Ziel auf dem Gerät trifft, ist offen. Auftrag, Rückweg und Rollback prüfen, keine stille Korrektur.
