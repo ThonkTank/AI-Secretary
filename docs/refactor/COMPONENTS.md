@@ -2158,7 +2158,7 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 
 - A. inspect.yml 25–50 koppelt jede Textsuche einschließlich null Treffern an Java-Einrichtung und Debug-Kompilierung ohne Build-Cache. Die Treffer liegen schon in 35–38 vor. Reine Suchen benötigen die Kompilierung nicht. Zeitanteil unbekannt.
 - B. 4ea9ca9f führte Suche und Room-Export bei fehlendem Git-Zugriff ein. AGENTS.md 32–46 unterscheidet Workflow- und Zielcommit, Fundstellen und Treffertext. inspect.yml 18–24, 31–32 prüft SHA-Format und Checkout. Die Vertrauensprüfung des ausgeführten Gradle-Codes bleibt beim Aufrufer.
-- C. inspect.yml 46–60 protokolliert Status und Hashes aller JSONs und lädt auch nach Buildfehlern hoch. Schon S7–S10 liegen im Checkout. Selbst bei erfolgreicher Kompilierung beweisen unveränderte Hashes keinen frischen Export. app/build.gradle.kts 92–96, 239 konfiguriert den Prozessor. Inhalt und Migration separat prüfen (AGENTS.md 44–47, releasing.md 224–234).
+- C. Nach erfolgreicher Kompilierung protokolliert inspect.yml 46–50 Status und Hashes aller Schema-JSONs. Der Upload 51–60 läuft auch nach Buildfehlern für vorhandene Dateien. Schon S7–S10 liegen im Checkout. Selbst bei erfolgreicher Kompilierung beweisen unveränderte Hashes keinen frischen Export. app/build.gradle.kts 92–96, 239 konfiguriert den Prozessor. Inhalt und Migration separat prüfen (AGENTS.md 44–47, releasing.md 224–234).
 
 ### CI3 · Prüf- und Veröffentlichungsworkflow
 
@@ -2199,7 +2199,7 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 ### CI9 · Instrumentierungsidentität
 
 - A. check-changes.sh 49 und run-diagnostic-lifecycle.py 221–234 prüfen dasselbe APK-Paar nach dem Build und vor privilegierter Einrichtung. Die zweite Prüfung schützt auch den direkten Diagnoseaufruf. Kein sicherer Wegfall belegt.
-- B. 3c0a873e erklärt die getrennten Diagnosezugänge. app/build.gradle.kts 71–78, 132–135, 182–184 wählt AndroidManifest.xml 2–21 oder AndroidManifest-upgrade.xml 2–11 unter src/androidTest. releasing.md 104–106, 118–119 trennt Diagnose und Upgrade. Der signierte Helfer enthält keinen Fixture- oder Wiederanlauf-Runner.
+- B. 3c0a873e erklärt die getrennten Diagnosezugänge. app/build.gradle.kts 71–78, 132–135, 182–184 wählt AndroidManifest.xml 2–21 oder AndroidManifest-upgrade.xml 2–11 unter src/androidTest. releasing.md 104–106, 118–119 trennt Diagnose und Upgrade. Das Manifest des signierten Helfers registriert weder Fixture- noch Wiederanlauf-Runner. Beide Klassen liegen im gemeinsamen androidTest-Quellensatz.
 - C. instrumentation_manifest.py 32–44 liest android:name auch aus eingerückten Kindelementen. Ein gültiger Runner mit benannter meta-data würde als doppeltes Attribut scheitern. test_instrumentation_manifest.py 6–10, 14–46 erzeugt nur flache Einträge. Ein verschachtelter Testfall trennt direkte Attribute von Kindattributen ohne Geräteausführung.
 
 ### CI10 · Gesten-Soak und Emulatorzeit
