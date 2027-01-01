@@ -120,7 +120,7 @@ Freitext und Listen können normale Aufgaben anlegen, ändern oder löschen, Sch
 
 ## 6 · V2 Aufgabenliste
 
-Blattentwürfe T1, T2, Y1, Y2, V1 und V3 an 99e98d5b, V2 und V4–V8 an d2191e6a. Die Verweise beziehen sich auf die Pfade in [COMPONENTS](COMPONENTS.md). Die Auswahl auf Kettenebene steht aus.
+Blattentwürfe T1, T2, Y1, Y2, V1 und V3 an 99e98d5b, V2 und V4–V12 an d2191e6a. Die Verweise beziehen sich auf die Pfade in [COMPONENTS](COMPONENTS.md). Die Auswahl auf Kettenebene steht aus.
 
 ### T1 · Ein Zeilenstand für Anzeige und Bedienung
 
@@ -170,11 +170,11 @@ Mit V1 die beiden Rückwege direkt binden. Im Adapter 15–30 je Kind die validi
 
 ### V4 · Eine Filterübernahme für beide Tageslisten
 
-DashboardRenderer und CalendarSheet nutzen TaskListControls 90–102, 119–152. TODAY erzwingt ACTIVE vor der Navigation. Bei Archiv oder allen Status zuerst auf ALL wechseln. T2 erzwingt während SORT trotzdem ACTIVE. Unveränderte Sortierung lässt auch null stehen, damit die Vorgabe dem Bereich folgt. Dialog-Reset setzt defaults und null, Verwaltungsreset behält Suche und Vorrang. Abbruch und Verwalten übernehmen keine Dialogeingaben. Einzelpriorität aus der Karte über V1 129–133 bleibt ein eigener Schreibweg.
+DashboardRenderer und CalendarSheet nutzen TaskListControls 90–102, 119–152. TODAY erzwingt ACTIVE vor der Navigation. Bei Archiv oder allen Status zuerst auf ALL wechseln. T2 erzwingt während SORT trotzdem ACTIVE. Unveränderte Sortierung lässt auch null stehen, damit die Vorgabe dem Bereich folgt. Dialog-Reset setzt defaults und null, Verwaltungsreset behält Suche und Vorrang. Abbruch und Verwalten übernehmen keine Dialogeingaben. Datum und Slot für TodayOverviewView und TodayComposeScreen erhalten. Einzelpriorität auch aus TodayDialogHost 89–93 über V1 129–133 bleibt ein eigener Schreibweg.
 
 Statt withStatus und withQuery samt zweimaliger Mengenkopie einmal TaskListFilter 20–25 mit Rohtext und bisherigen Slots und Rhythmen bilden. Mit V1/T2 nur bei Abweichung normalisieren und Filter samt Vorrang zusammen übernehmen. Wenn T2 und Y4 Wechselregeln und Filterkennzeichen (wirksame Priorität gegen Bereichsvorgabe) gemeinsam liefern, entfällt die lokale Entscheidung in beiden Darstellungen. Reihenfolge der Rückrufe und Zwischenstände gegen UiComponentRobolectricTest 461–491 und V12 mit null, false, true, SORT, Abbruch, Scrollposition und Ansage prüfen.
 
-TaskListProjectionTest 23–61 aufteilen. Filtervertrag und Projektion nach today-core, Gruppen und Beweglichkeit zu V5. Feld- und Android-Grenze erhalten, Eingabemengen nachträglich ändern und Schreibzugriff versuchen. Zur bestehenden Zeilenprüfung direkt taskCount prüfen, bei zwei Definitionen mit drei zukünftigen Plätzen in ALL drei, in TODAY null Aufgaben, jeweils auch mit Termin.
+TaskListProjectionTest 23–61 aufteilen. Filtervertrag und Projektion nach today-core, Gruppen und Beweglichkeit zu V5. Feld- und Android-Grenze erhalten, Eingabemengen nachträglich ändern und Schreibzugriff versuchen. Zur bestehenden Zeilenprüfung direkt taskCount prüfen, bei zwei Definitionen mit drei zukünftigen Plätzen in ALL drei, mit demselben Termin in ungefiltertem TODAY bei Tagesordnung null Aufgaben trotz Kalenderzeile. In ALL fällt der Termin weg.
 
 ### V5 · Einfügegrenze, Auftrag und Vorschau
 
@@ -190,20 +190,48 @@ DashboardRenderer 107–121, 185–217 bindet nur in MANAGEMENT. TaskManagementC
 
 K-V1–3 müssen zwischen zwei Wegen entscheiden. V1 bindet typisierte Operationen und spart Aktionsklassen und Fallunterscheidung. Alternativ V7/V8 direkt an den vorhandenen ActionSink binden. Dann entfallen Callback-Sammlung und Hostübersetzung, aber Aktionen und Verteiler bleiben für Java und V10. ID-Prüfung, aktuelle Bindung und Entkopplung nach dispose in beiden Fällen sichern. Falls das Dashboard selbst den Screen einhängt, können Spezialhost, Eingabespiegel und transientEpoch entfallen. Feste Host-ID, Abbau beim Aushängen, Sitzungsreset beim Verlassen und echte Viewportmessung vorher nachweisen.
 
-RunningFlows 23–95 nur in LIST mit Läufen zeigen. Gesamtzahl, erste zwei, Rest und Vorrang von Sammlung vor verfügbaren Titeln vor Frist vor Kapazität behalten. DashboardCharacterizationTest 93–149, V10–12 um echten Klick über OptionsAction, 0/1/2/3 Läufe, Uhrwechsel, Austritt beim Ziehen und Rückkehr mit gesicherten Karten erweitern. Erzwungener Quellschlüssel ohne Zeigerhöhe prüft keine Zielmarkierung.
+RunningFlows 23–95 nur in LIST mit Läufen zeigen. Gesamtzahl, erste zwei, Rest und Vorrang von Sammlung vor verfügbaren Titeln vor Frist vor Kapazität behalten. Klick über OptionsAction mit GraphFlowRunWaitInstrumentationTest 68–79 prüfen. DashboardCharacterizationTest 93–149 und V10/V11 um 0/1/2/3 Läufe, Uhrwechsel, Austritt beim Ziehen und Rückkehr mit gesicherten Karten erweitern. Erzwungener Quellschlüssel ohne Zeigerhöhe prüft keine Zielmarkierung.
 
 ### V7 · Karteninhalt und Bedienhilfen aus denselben Werten
 
 V6 nutzt Controls 33–240, Primitives 35–193 und Rows 44–483 für Suche, Status in LIST, Wochentag in SORT, Mehrfachfilter, drei Leerfälle und acht Zeilenarten. Öffnung je cardKey, Bearbeitung und Löschen je Definition, Schritt per ID. Treffer bleiben während der Suche offen, auch wenn der gespeicherte Klappzustand wechselt. Archiv ohne Ziehen und Tausch, Bearbeiten und STEP_ADD bei offener Karte erhalten (Y2 TaskManagementRow 53–66).
 
-Slot und Rhythmus je einmal über Controls 284–301 lokalisieren und für Ansage und Anzeige nutzen. Rows 448–470 entfällt. Farbe und Blattform direkt aus MobileComposePrimitives, abweichende Maße, Schrift und Schaltflächen bewahren. V8 kann je verfügbarer Richtung das Ziel liefern. Rows 193–220, 315–339 benennt und sendet es ohne eigene Nachbarsuche. Die beiden Einfügemarkierungen können dieselbe Darstellung nutzen, ihre Zielarten bleiben verschieden.
+Slot und Rhythmus vor semantics je einmal über Controls 284–301 lokalisieren und für Ansage und Anzeige nutzen. Rows 448–470 entfällt. Farbe und Blattform direkt aus MobileComposePrimitives, abweichende Maße, Schrift und Schaltflächen bewahren. V8 kann je verfügbarer Richtung das Ziel liefern. Rows 193–220, 315–339 benennt und sendet es ohne eigene Nachbarsuche. Die beiden Einfügemarkierungen können dieselbe Darstellung nutzen, ihre Zielarten bleiben verschieden.
 
-V10/V11 und ComposeThemeBoundaryTest mit 320 dp, großer Schrift, Nacht, Ansage, Reihenfolge der Bedienhilfen, Tags und Touchflächen prüfen. Schritt in zwei Slots, beide Klappzustände nach Suchende, Reset mit Suchtext und verborgenem Sortiertag sowie Löschabbruch einbeziehen.
+ComposeThemeBoundaryTest schützt vor Material-Imports und Farbliteralen. V11 mit 320 dp, großer Schrift und Nacht, V10 auf Ansage, Reihenfolge der Bedienhilfen, Tags und Touchflächen prüfen. Chipauswahl ist bisher nur visuell. Schritt in zwei Slots, beide Klappzustände nach Suchende, Reset mit Suchtext und verborgenem Sortiertag sowie Löschabbruch einbeziehen.
 
 ### V8 · Zeigertreffer und fachliches Ziel getrennt bestimmen
 
 Drag 21–120 und Screen 62–113, 148–200 werten nach Langdruck die letzte Bewegungsposition aus. In einem Durchlauf ohne Kandidatenkopien zuerst enthaltende Zeile, sonst nächste Mitte wählen. Quelle ausschließen, Gleichstand und wirkungslose Treffer erhalten. Ein übersprungener Slotkopf könnte einen neuen Schreibauftrag auslösen. Wenn LazyListState die gleiche Geometrie liefert, können Bounds-Karte und Messung je Zeile entfallen. Vorher Padding, abgeschnittene Zeilen, Ziele mit 0/12 dp, herausgescrollte Quelle, Zeigerverlust und Schlüsselwechsel prüfen. Eine Scrollmutation je Richtung, 64 dp Rand, bis 460 dp/s und maximal 100 ms je Frame erhalten.
 
-Dispatcher 36–131 kann für V7 Verfügbarkeit und Ziel zusammen bestimmen. Bei neuer Folge vor Ausführung Gültigkeit prüfen, bisheriges Verhalten bei gleichen Schlüsseln und neuer Belegung unter pointerInput zuerst messen. Bedienhilfe nutzt ursprüngliche Schrittindizes einschließlich verborgener Geschwister, beim Abwärtszug den übernächsten Anker oder Ende. Andere aktive Definition überspringt Archiv und dieselbe Aufgabe. Plan berücksichtigt Nachbarn desselben Slots oder angrenzenden Slot. Drop auf Kopf hängt an, auf Schritt tauscht, bei gleicher Schritt-ID gilt er ohne Auftrag als behandelt. Einfügeziele liefern Anker oder Ende.
+Dispatcher 36–131 kann für V7 Verfügbarkeit und Ziel zusammen bestimmen. Bei neuer Folge vor Ausführung Gültigkeit prüfen, bisheriges Verhalten bei gleichen Schlüsseln und neuer Belegung unter pointerInput zuerst messen. Bedienhilfe nutzt ursprüngliche Schrittindizes einschließlich verborgener Geschwister, beim Abwärtszug den übernächsten Anker oder Ende. Andere aktive Definition überspringt Archiv und dieselbe Aufgabe. Plan berücksichtigt Nachbarn desselben Slots oder angrenzenden Slot. Planzeile auf Planzeile fügt davor ein. Schritt auf aktiven Aufgabenkopf hängt an, auf Schritt tauscht, bei gleicher Schritt-ID gilt er ohne Auftrag als behandelt. Einfügeziele liefern Anker oder Ende.
 
 Gegenprobe K-V3 mit DragTest 9–40, DispatcherTest 13–115, V9 und V10. Bei [A,B] kann das separate Ziel vor A den Auftrag A vor A erzeugen. TaskSchedule 91–99, 118–122, 135–139 entfernt A vor der Suche und hängt es bei fehlendem Anker an. MoveScheduleEntry 62–68 gleicht offene Ränge ab. Schritt vor sich selbst ergibt dagegen UNCHANGED (TransferTaskSteps 36–38). Ob Halten ohne Bewegung dieses Ziel auf dem Gerät trifft, ist offen. Auftrag, Rückweg und Rollback prüfen, keine stille Korrektur.
+
+### V9 · Room-Verträge beim jeweiligen Schreibweg prüfen
+
+TaskManagementFeatureRobolectricTest 65–82 führt Anwendungsfälle über ApplicationUseCaseComposition aus. Für K-V3 lässt sich der eigene Verwaltungsaufbau auflösen. Reine Positionsentscheidungen bei D5/D8 prüfen, echte Transaktionen samt synchronem SQL-Mitschnitt mit S16/S17 aufbauen. 25 statische allTasks()-Aufrufe im Aufbau durch die von create zurückgegebene ID ersetzen (86–872, Helfer 927–931), nur benötigte Objekte gezielt laden. Gleichnamige Quelle und Ziel als Gegenprobe.
+
+D5 ändert Platz und offene Ränge. Fälle 84–238 mit Slotkonflikt, Identität, historischem Rang, 1.100 Rückständen und zwei UPDATEs im ersten, null im zweiten Durchgang bewahren. Beim Abbruch 204–210 konkret den Trigger „stop tail“ und alle alten Ränge nachweisen, danach geordneten Rest einschließlich Flow prüfen.
+
+D8 ändert Vorlagen, passende offene Schritte und Zuordnung der Belohnung. Fälle 240–915 für Teilsätze, Combo, Undo, Historie, Folgetag, Editieren, fehlende Paare und Snapshots, Archiv, Ernte, ungültige Position und Rollback erhalten. K-V2 braucht nach zwei Transfers Original und Gegenbuchung bis zum Löschen des tatsächlichen Besitzers. Beim Verschieben und Tauschen mit 40 Quellen eine Positionsabfrage, schmale Vorlagenabfragen und 40 bzw. zwei Updates schützen. Meldung an V2 separat über V1 prüfen.
+
+### V10 · Echte Eingaben mit festem Katalog
+
+TaskManagementComposeFixture 23–139 versorgt V8, V11 und die zehn Gerätetests in TaskManagementComposeInstrumentationTest 27–266. HarnessActivity 21–41, 63–89 erstellt den Katalog zweimal, spielt acht Übergänge selbst nach und verdichtet Aufträge zu lastMove. Einmal beim Start aus dem festen Katalog aufbauen. Mit V1/T2/V3 dieselbe Steuerung samt Wiederherstellung verwenden, nur externe Aufträge aufzeichnen. Typ, Felder und Anzahl je Geste prüfen. Ein letzter Textwert verdeckt Doppelauslösung.
+
+Nach echtem Drop auf die leere Karte bed ohne Folgeanker kann dispatchDropForTest entfallen. V8 prüft die reine Zuordnung. Titel- und Schrittsuche, drei Leergründe und Rückkehr, Filter, Karten und Wochentag nach Neuerstellung, 200 Zeilen, Tausch, Randfortschritt und Stopp unter Insets, Bedienhilfen und Editierauftrag bleiben Gerätepflichten. Mit Sonderkatalog nach render und Neuerstellung gegen den fest geladenen Katalog prüfen. Für SORT → LIST → SORT mit Suche, false als Vorrang und altem Wochentag den echten Besitzer in PresentationStateRobolectricTest 1368–1460 einbeziehen. Der Testhost allein belegt weder Navigation noch Datenbankwirkung.
+
+### V11 · Bildaussage von Interaktion trennen
+
+TaskManagementComposeGoldenRobolectricTest 31–76 rendert V6/V7 mit V10 und Waldhintergrund unter API 35, Native, xhdpi. Alle zehn Referenzen gesichtet. Standard, laufende Abläufe, Filterblatt, Schritttreffer, Archiv, SORT, leeres Archiv, zwei Schriftgrößen und Nacht. Neun Bilder 824 × 1404, bei 320 dp 640 × 1404. Den Zustand der offenen Morgenkarte einmal für vier Varianten festlegen. X11 behält je Fall die schreibgeschützte Referenz, Maße, Vergleich mit 64 und 10 % sowie Berichte und ersten Vergleichsfehler nach den weiteren Fällen. Mit fehlender Referenz und kleiner Textänderung gegenprüfen. Bildtoleranz ersetzt keine Textprüfung.
+
+AT-04 zeigt vier aktive Aufgaben ohne Archivtreffer. AT-10 zeigt Griffe ohne aktives Ziel. Die gesetzte Quelle in Zeile 94 liefert keine Zeigerhöhe für Screen 73–76. Register golden-risks.tsv 12, 17 später präzisieren. SORT ohne Scheinparameter gegen dasselbe Bild prüfen. Mit V10 nach echter Geste und echtem Filterklick können künstliche Quelle und erzwungenes Filterblatt im Produkthost entfallen. Zielstrich während des Haltens, nach Zielwechsel und nach Abbruch gesondert prüfen. Alle zehn Pfade und Vergleichsgrenzen erhalten.
+
+### V12 · Katalogkosten und Rückkehr getrennt messen
+
+TaskCatalogScaleTest 29–69 führt U2 mit R1/R2 auf dem Gerät aus. Drei Leseabfragen für 1.200 rückwärts eingefügte Aufgaben mit wechselndem Archivstatus, einem Schritt und zwei Plätzen erhalten. Wie bei S17 auch führenden Leerraum, Großschreibung und lesendes WITH berücksichtigen, Room-Protokoll und Aufbau aussparen. Nur die Erkennungsregel gemeinsam nutzen, falls sie ohne Hostabhängigkeiten verfügbar ist. Vierte Abfrage und vertauschte Platz-IDs bei gleichem Slot müssen auffallen. Rang und Zugehörigkeit mitprüfen.
+
+TaskListViewportTest 46–226 prüft die Tageslisten, nicht V6. Auf eigene Ziel-ID statt Gesamtgröße warten. Sobald die Liste ihre Bereitschaft selbst belegt, entfällt die Kopplung an V1 und LegacyStateFlowBinder. Eigenes Testpaket, gezielte Bereinigung, eine fällige und 1.199 künftige Aufgaben, lange Titel, Filter, Aufklappen, Wischgeste, Öffnen aus dem Assistenten und ALL erhalten. Rückkehr zur selben Zeile mit drei Pixeln Toleranz prüfen. In Compose auch Kalender, Neuerstellung und Menü mit Zurück, im View-Pfad dieselbe Timeline und höchstens 4 × (Viewporthöhe in dp / 48 + 1) montierte Kinder. 90 Sekunden sind ein Wächter, keine Leistungsmessung.
+
+Den zweiten Durchlauf samt Vorschauschalter erst bei einem gemeinsamen Produktpfad mit allen Nachweisen ablösen. ComposeCatalogViewport 12–86 wird auch von L12 für den Kartenvergleich benötigt. Echte Frame-Uhr, Scrollen zum Schlüssel, strenge Innenkante des Rückkehrankers und inklusive Randzählung getrennt erhalten. Sichtbare Zeilen belegen keine Montagegrenze.
