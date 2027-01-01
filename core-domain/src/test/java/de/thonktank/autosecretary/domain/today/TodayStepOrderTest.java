@@ -12,6 +12,7 @@ import org.junit.Test;
 import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 
 public final class TodayStepOrderTest {
     private final Occurrence open = new Occurrence("today", TaskId.of("task"),
@@ -53,6 +54,23 @@ public final class TodayStepOrderTest {
                 move(open, mixed, "a", other.id, other).status);
         assertEquals(TodayStepMoveResult.Status.INVALID_TARGET,
                 move(open, mixed, "a", "done-a", mixed.get(1)).status);
+    }
+
+    @Test public void movingForwardClosesGapsAndKeepsCompletedSlots() {
+        var steps = Arrays.asList(
+                step("a", "today", 0, false), step("done-a", "today", 1, true),
+                step("b", "today", 3, false), step("done-b", "today", 7, true),
+                step("c", "today", 9, false));
+        TodayStepMoveResult result = move(open, steps, "a", "c", steps.get(4));
+
+        assertEquals(TodayStepMoveResult.Status.MOVED, result.status);
+        assertEquals(Arrays.asList("b", "a", "c"), result.openStepIds);
+        assertEquals(4, result.positionUpdates.size());
+        Map<String, Integer> positions = new java.util.HashMap<>();
+        for (OccurrenceStep step : steps) positions.put(step.id, step.position);
+        for (TodayStepPositionUpdate update : result.positionUpdates)
+            positions.put(update.stepId, update.position);
+        assertEquals(Map.of("b", 0, "done-a", 1, "a", 2, "done-b", 3, "c", 4), positions);
     }
 
     private static OccurrenceStep step(String id, String occurrence, int position, boolean done) {
