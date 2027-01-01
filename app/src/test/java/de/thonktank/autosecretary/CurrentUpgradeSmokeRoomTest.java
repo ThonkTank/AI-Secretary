@@ -3,10 +3,13 @@ package de.thonktank.autosecretary;
 import static org.junit.Assert.*;
 
 import android.content.Context;
+import androidx.lifecycle.ViewModelStore;
 import androidx.test.core.app.ApplicationProvider;
 import androidx.sqlite.db.SupportSQLiteDatabase;
 import androidx.sqlite.db.SupportSQLiteOpenHelper;
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory;
+import de.thonktank.autosecretary.agent.AgentJsonCodec;
+import de.thonktank.autosecretary.agent.RoomAgentConversationStore;
 import de.thonktank.autosecretary.data.local.DatabaseFactory;
 import de.thonktank.autosecretary.data.local.RewardLedgerMigration;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
@@ -18,6 +21,8 @@ import de.thonktank.autosecretary.domain.model.AgentTaskChangeResult;
 import de.thonktank.autosecretary.domain.repository.ComboPolicySource;
 import de.thonktank.autosecretary.domain.today.TodayQueue;
 import de.thonktank.autosecretary.infrastructure.AndroidAppLogger;
+import de.thonktank.autosecretary.presentation.secretary.SecretaryConversation;
+import de.thonktank.autosecretary.presentation.secretary.SecretaryViewModel;
 import de.thonktank.autosecretary.timer.AndroidTimerClock;
 import de.thonktank.autosecretary.timer.AndroidTimerScheduler;
 import de.thonktank.autosecretary.timer.RoomTimerSessionStore;
@@ -31,6 +36,8 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.junit.Test;
@@ -135,10 +142,61 @@ public final class CurrentUpgradeSmokeRoomTest {
                             assertFalse(row.moveToNext());
                         }
                     }
+                    if (version == 36 && pass == 1) verifyMigratedDelete(database, useCases, currentDay);
                     try (var errors = sql.query("PRAGMA foreign_key_check")) { assertFalse(errors.moveToFirst()); }
                 } finally { database.close(); }
             }
         } finally { context.deleteDatabase(name); }
+    }
+
+    private static void verifyMigratedDelete(AppDatabase database, ApplicationUseCaseComposition app,
+                                             LocalDate day) throws Exception {
+        var sql = database.getOpenHelper().getWritableDatabase();
+        String systems = "SELECT COUNT(*) FROM agent_messages WHERE role='system'";
+        int before = count(sql, systems);
+        var store = new RoomAgentConversationStore(database, app.transactions);
+        var host = new ViewModelStore();
+        var worker = Executors.newSingleThreadExecutor();
+        try {
+            var owner = new SecretaryConversation(store, app.catalog, app.currentDay(() -> {}),
+                    (history, today) -> { throw new AssertionError("Unexpected inference"); },
+                    new AgentJsonCodec(), () -> java.util.UUID.randomUUID().toString(), new AndroidAppLogger(), worker);
+            host.put("assistant", new SecretaryViewModel(owner));
+            worker.submit(() -> {}).get(10, TimeUnit.SECONDS);
+            var pending = owner.state().getValue().pendingProposal;
+            assertNotNull(pending);
+            assertEquals("smoke-proposal", pending.id);
+            assertEquals(1, pending.operations.size());
+            var delete = pending.operations.get(0);
+            assertEquals(AgentTaskOperation.Kind.DELETE, delete.kind);
+            assertEquals(TaskId.of("current-smoke-task"), delete.taskId);
+            var targets = List.of(delete.taskId);
+            var live = app.catalog.loadAgentTaskCatalog.execute(targets).get(0);
+            assertNotEquals(live.fingerprint, delete.expectedFingerprint);
+
+            String stale = "Eine Aufgabe wurde seit dem Vorschlag geändert.";
+            for (String expected : List.of(stale, "Der Vorschlag ist nicht mehr offen.")) {
+                owner.confirm(pending.id);
+                worker.submit(() -> {}).get(10, TimeUnit.SECONDS);
+                var state = owner.state().getValue();
+                assertEquals(expected, state.error);
+                assertNull(state.pendingProposal);
+                assertEquals("STALE", store.proposal(pending.id).status);
+                assertEquals(before + 1, count(sql, systems));
+                var message = store.latestMessages(1).get(0);
+                assertEquals("system", message.role);
+                assertEquals(stale, message.body);
+                assertEquals(message.id, state.messages.get(state.messages.size() - 1).id);
+                assertNull(database.catalog().createdTaskIds("AGENT_PROPOSAL", pending.id));
+                assertEquals(live.fingerprint, app.catalog.loadAgentTaskCatalog.execute(targets).get(0).fingerprint);
+                assertTrue(TodayQueue.visible(app.today.loadDashboard.execute(day), day).stream()
+                        .anyMatch(entry -> "current-smoke-open".equals(entry.id)));
+            }
+        } finally {
+            host.clear();
+            worker.shutdownNow();
+            assertTrue(worker.awaitTermination(10, TimeUnit.SECONDS));
+        }
     }
 
     @Test public void actualRoomMigrationPreservesTransferredRowsAndTheirLifetime() throws Exception {

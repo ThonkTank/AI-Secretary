@@ -231,6 +231,26 @@ public final class BundledModelTest {
             assertEquals(identity, Files.readAttributes(current.toPath(), BasicFileAttributes.class).fileKey());
     }
 
+    @Test public void secondLegacyCopyMatchesAfterSameLengthMismatch() throws Exception {
+        File root = temporary.newFolder();
+        File first = write(new File(root, "Qwen3-0.6B-Q8_0.gguf"), FIRST);
+        File second = write(new File(root, "Qwen3.5-0.8B-Q6_K.gguf"), SECOND);
+        BundledModel.Source unused = () -> { throw new AssertionError("Must not open the asset"); };
+
+        assertThrows(IOException.class, () -> BundledModel.prepare(root, SECOND.length,
+                digest(SECOND), unused, new AtomicBoolean(true)));
+        assertArrayEquals(FIRST, Files.readAllBytes(first.toPath()));
+        assertArrayEquals(SECOND, Files.readAllBytes(second.toPath()));
+        assertNoGeneration(root, SECOND);
+
+        File current = BundledModel.prepare(root, SECOND.length, digest(SECOND), unused, new AtomicBoolean());
+
+        assertEquals(managed(root, digest(SECOND) + ".gguf"), current);
+        assertArrayEquals(SECOND, Files.readAllBytes(current.toPath()));
+        assertFalse(first.exists());
+        assertFalse(second.exists());
+    }
+
     @Test public void sameLengthCorruptLegacyCopyFallsBackToThePackagedAsset() throws Exception {
         File root = temporary.newFolder();
         File legacy = write(new File(root, "Qwen3.5-0.8B-Q6_K.gguf"), SECOND);

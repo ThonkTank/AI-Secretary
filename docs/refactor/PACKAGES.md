@@ -32,8 +32,8 @@ P- kennzeichnet Pakete. Die Spalte „Nach“ enthält direkte Voraussetzungen. 
 | P-C15 | Upgrade-Matrix CI16/17 testen | P-C13 | Je 5d-Quelle Seed, Diagnose, install -r, Diagnose, verify, Folgetag resume/retry. Gleiche Quelle nur current-production. Argumente je Phase nachweisen. Signierte Standardprobe des Chats nur einmal bei current vor Deinstallation. |
 | P-C16 | Archivpflicht CI16 testen | P-C15 | Fehlender Originalpayload trotz gleicher Fixture-Bytes scheitert je Quelle. |
 | P-C17 | UpgradePersistenceProbe erweitern | P-C15 | Vor/nach beiden COMPLETE Timer, Maschinenfreigabe, getrennte Angebots-IDs und Buchungen gemäß K-AA3 prüfen. |
-| P-C18 | CurrentUpgradeSmokeRoomTest ergänzen | – | Migrierten DELETE zweimal bestätigen → STALE, zweite Meldung „nicht mehr offen“, eine zusätzliche Systemnachricht insgesamt, keine Löschung/Beleg. |
-| P-C19 | BundledModel testen | – | Erste gleich lange Altkopie falsch, zweite passend. Kein Assetzugriff, beide Altnamen erst nach Erfolg entfernt. |
+| P-C18 | REVIEW · refactor/auto-p-c18 · Lauf R0455 · 2027-01-01 04:58:15 UTC · Basis dc3bef811a1ac5c5dec61c002d02ea824bcb0bd3 · Der Zeilenvergleich erfasst die Bestätigung nach dem Upgrade nicht. Die neue Probe nutzt Schema 36 nach Wiederöffnung und prüft beide Meldungen, genau einen Systemeintrag und den Erhalt der Aufgabe ohne Buchungsbeleg. Nach geprüftem Squash DONE. CurrentUpgradeSmokeRoomTest ergänzen | – | Migrierten DELETE zweimal bestätigen → STALE, zweite Meldung „nicht mehr offen“, eine zusätzliche Systemnachricht insgesamt, keine Löschung/Beleg. |
+| P-C19 | REVIEW · refactor/auto-p-c19 · Lauf R0455 · 2027-01-01 04:58:18 UTC · Basis dc3bef811a1ac5c5dec61c002d02ea824bcb0bd3 · Der bisherige Test mit einem Treffer deckt den vorherigen Fehlgriff nicht ab. Die neue Probe prüft Abbruch und Wiederholung mit zwei gleich langen Kopien samt Bereinigung. Nach geprüftem Squash DONE. BundledModel testen | – | Erste gleich lange Altkopie falsch, zweite passend. Kein Assetzugriff, beide Altnamen erst nach Erfolg entfernt. |
 | P-C20 | Netztrennung am signierten Erstchat nachweisen | P-C15, P-C9b | Vor Erststart bei current Netztrennung bis bestätigbarer Karte verifizieren und anschließend wiederherstellen. Kein zweiter Modelllauf. |
 | P-C21 | Downloadprüfung CI14–16 absichern | P-C15 | Abweichende APK und semantisch gleiche, byteverschiedene JSON-Metadaten gegen geprüften Kandidaten sperren. Baseline-Hashes einzeln verfälschen und Ablehnung prüfen. |
 | P-C22 | Metadatenhash CI14 wiederverwenden | P-C21 | Je Erzeugung einmal, geschriebene Dateien separat prüfen. |
@@ -42,7 +42,7 @@ P- kennzeichnet Pakete. Die Spalte „Nach“ enthält direkte Voraussetzungen. 
 | P-C25 | keytool per Umgebung versorgen | P-C9 | Keine Passwörter in Argumenten, Zertifikatsprüfung bleibt. |
 | P-C26 | Aktionsziele X13/AA6 testen | – | Gleichnamige Aufgaben und Belohnungsanker liefern richtige IDs. |
 | P-C27 | NativeScreen AA16 testen | – | Veraltetes Scrollziel erzeugt höchstens eine Eingabe. |
-| P-C28 | RewardAnimator X12 testen | – | Regulär genau eine Quittung, nach dispose keine. |
+| P-C28 | REVIEW · refactor/auto-p-c28 · Lauf R0455 · 2027-01-01 05:01:08 UTC · Basis dc3bef811a1ac5c5dec61c002d02ea824bcb0bd3 · Der Test zählt Quittungen bei regulärem Ende und nach dispose im selben Aufbau. Vor Abschluss bleibt der Zähler auf null. Nach geprüftem Squash DONE. RewardAnimator X12 testen | – | Regulär genau eine Quittung, nach dispose keine. |
 | P-C29 | WIDE-Randtreffer AA9 testen | – | Innen Editor→COMPLETE, außen App, richtige Ausführungs-ID. |
 | P-C30 | Traversierung X3 testen | – | Tatsächliche Fokusfolge am Gerät prüfen. |
 | P-C31 | Maserung X5–9 charakterisieren | P-C11 | 714399/714400 kalt/warm beidseitig, Nähte, Alpha, Masken, Generation. Kollision und Kontrast ausklammern. |
