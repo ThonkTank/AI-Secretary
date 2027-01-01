@@ -247,3 +247,12 @@ A1–A8, W1–W3 und C1–C3 wurden am aktuellen main ohne vorherigen Gesprächs
 ### Dritte unabhängige Gegenprüfung
 
 M2, M3, M5, M7, M11–M15, U4, U10–U13, U19–U23 sowie D1, D2, D4, D6, D7, D9–D17 wurden ohne vorherigen Gesprächsverlauf am aktuellen main gelesen. Die sechs überlappenden Blätter M8–M10/U1–U3 wurden nicht erneut gezählt. Keine Laufzeit-, Geräte-, Offline- oder Upgradebehauptung.
+
+
+## Wiederaufnahme am aktuellen Remote-main `98cb7d2bc553767d7cc88a7f38b38df5dda653df`
+
+- `AGENTS.md` wurde auf Remote-`main` gelesen (Blob `b626ad3d96c09750bea13b7725250cf2001758e6`).
+- Seit dem bisherigen Phase-6-Referenzstand `25b1e408f250bd242ad0b3c0adbe1106fccec197` ist genau ein Commit voraus. Der Vergleich enthält ausschließlich `docs/refactor/PLANNING.md`, `docs/refactor/STATUS.md` und `docs/refactor/TARGET.md`; Produktcode und Tests sind unverändert.
+- Eigene V2-PRs #753, #755 und #756 sind integriert. #754 ist geschlossen und nicht integriert. Es gibt keinen offenen eigenen PR mit dem Präfix „AutoSecretary V2“. Die offenen PRs #734, #729, #728, #727 sowie alle sonstigen fremden Arbeiten bleiben unverändert und werden weder übernommen noch abgewartet.
+- Die einschlägigen Quellen wurden erneut gelesen: #504 und #519 sind unverändert offen; #533 ist geschlossen. Es gibt daraus keine neue Nutzervorgabe gegenüber dem bestehenden Verhaltensvertrag.
+- Der bisherige Phase-6-Stand wird als Evidenz übernommen, aber am neuen SHA weitergeführt. Die drei Elternentscheidungen P-Q/P-V/P-Z bleiben Planungsentscheidungen; Phase 7–12 sind weiterhin offen. Nächster Schritt ist die unabhängige Abarbeitung der noch offenen Blätter und Elternvergleiche auf diesem Stand, bevor irgendein Produktumbau beginnt.
