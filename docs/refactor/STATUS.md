@@ -81,6 +81,8 @@ K-U1/K-U2 an 0e6743f9, K-U3 und K-U4 an 0c0a6065 unabhängig geprüft. Nachprobe
 
 3ad · Eltern Y, N, B, M, U, D am d810ac8a untersucht. Auf c1573cb4 bis auf STATUS unverändert. #705 auf main geprüft (53084386514). Gegenproben P-Y, P-N, P-B und P-M am b0ab153c, P-U und P-D am 36233607. Bei P-D den bisherigen Testumfang und die Richtung der Änderung präzisiert. Nachprobe P-Y/N/B am 79f575a3. P-A/W am c07dcbf2 und P-Z/C am 4acbdaef unabhängig geprüft. Bei den Testvorschlägen für Version und Kalender die Eingaben präzisiert. Nachprüfung P-D und Reihenfolge aller 372 Einträge am 4acbdaef, P-A/W/C am 2ad61e15. 10/25 Gruppen der Blattzuordnung mit A/B/C. Statische Befunde, keine Geräte- oder Laufzeitmessungen.
 
+3ae · P-R/G/S am Kopf 2ad61e15 von #706 untersucht, unverändert auf f0250583 integriert. Gegenproben P-R/G am dae0a6d4, P-S/H/V am bd747e25. SQLite-Gegenprobe mit reduzierten Testdaten bestätigt P-R. Kein Room- oder Android-Lauf. #706 auf main geprüft (53085150122).
+
 ## Fortsetzung
 
 [Analyse](ANALYSIS.md) nach den Ketten für die Eltern in Listenreihenfolge fortsetzen. Erst die 25 Gruppen aus Abschnitt 2 (Y bis DO, T1/T2 mit ihren Besitzern), dann die übergreifenden Bereiche aus der Inventur und das Gesamtsystem. A/B/C zwischen den Kindern am Quelltext prüfen. Auf lokale Befunde verweisen. Offene Prüfpunkte in T1/T2 bei den jeweiligen Nachbarn mitführen. Keine Produktänderungen oder Zielplanung. Bei neuen Dateien die Blattzuordnung fortschreiben.
