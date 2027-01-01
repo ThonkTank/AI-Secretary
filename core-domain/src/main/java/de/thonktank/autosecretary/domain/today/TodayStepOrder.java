@@ -33,6 +33,9 @@ public final class TodayStepOrder {
         for (Entry entry : slots) if (!entry.done) open.add(entry);
     }
 
+    /** Includes completed slots, even though they cannot be move targets. */
+    public boolean containsStep(String id) { return indexOf(slots, id) >= 0; }
+
     public List<String> openStepIds() { return ids(open); }
 
     public TodayStepMoveResult moveToFront(Occurrence occurrence, String movingId) {
