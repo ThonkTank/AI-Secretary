@@ -534,7 +534,7 @@ Relativ zu app/src mit J und K wie oben, außer AA1. Sterne ersetzen Zeichen im 
 - AA7 (4) `main/J/presentation/{AndroidUiTextProvider,UiTextProvider,StepTextFormatter} test/J/presentation/StepTextFormatterTest`. Menge, Notiz, Ressourcen → lokalisierter Schritttext. E11, W2.
 - AA8 (10) `main/res/drawable-nodpi/ main/res/drawable/{ic_drag_handle,ic_expand_less,ic_expand_more,journal_*,nav_*,template_edit}.xml`. Bild- und Symbolressourcen → Hintergrund, Navigation und Bearbeitungszeichen. Dashboard, Editor.
 - AA9 (16) `main/res/{layout/,drawable/widget_*.xml,xml/task_widget_info.xml,xml-v31/}`. Launchergröße und Modell → vier Widgetlayouts, Schrittzeilen und Aktionen. F14/F15.
-- AA10 (7) `main/res/{font/,raw/}`. Schriften und Lizenzen → Typografie und vor Ressourcenbereinigung geschützte Lizenztexte. X1, AA1.
+- AA10 (7) `main/res/{font/,raw/}`. Schriften und Lizenzen → Typografie und vor Ressourcenbereinigung geschützte Lizenztexte. X3, E9, AA1.
 - AA11 (6) `main/res/values/{colors,dimens,ids,strings,styles,task_sheet}.xml`. Ressourcen-ID → Texte, Maße, Stil, View- und Aktionskennungen. AA5–AA10, Aufgabenblatt.
 - AA12 (3) `main/J/DiagnosticBootstrap androidTest/J/{EarlyDiagnosticInstrumentation,DiagnosticProbeInstrumentation}`. Protokoll 1 → geschützter Prozessstart, SQLite-Lesebericht. S1, AA13.
 - AA13 (5) `androidTest/assets/ androidTest/J/{DiagnosticFixtureInstrumentation,DiagnosticFixtures,NormalDiagnosticRecoveryInstrumentation} debug/J/DiagnosticWitnessProvider`. Isoliertes Emulatorschema → Testdaten, Ereignisnachweise, Wiederanlaufprüfung. WorkManager, Timer.
@@ -2045,3 +2045,105 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. 129–161 initialisiert für alle 61 Fälle Room mit SQL-Protokoll, Fachlogik und Preferences. Die Projektionen 420–447 und 1525–1564 nutzen davon nichts. Getrennte Modellfälle sparen drei Aufbauten. Laufzeitgewinn ungemessen.
 - B. #503 (99c64cc9) erklärt die historischen Wochentagsfelder 1405–1445. teststrategie.md 17–27 verlinkt den separaten Schutz gegen verspätetes Löschen 1635–1662. Dort wird derselbe SavedStateHandle weitergereicht. Die Bezeichnung Prozesswiederherstellung verdeckt diese Grenze. Activity-Checkpoints separat in UiComponentRobolectricTest 115–176.
 - C. 729–742 sichert das sofortige Öffnen ohne wartende Arbeit (TaskEditorViewModel 185–194). Auch ein synchrones Kataloglesen ließe die Ressource unverändert und die Queue leer. RoomTrace 57–70 vor 735 leeren und readSql().isEmpty() vor dem eigenen Kontrolllesen in 741 prüfen. Das erfasst zusätzliche SELECTs ohne neuen Aufbau.
+
+### AA1 · Build und R8
+
+- A. app/build.gradle.kts 237–247, 264–265 wiederholt die Versionen für Room und Lifecycle je viermal, die Compose-BOM zweimal. Je ein lokaler Wert vermeidet Teilaktualisierungen bei getrennten Abhängigkeiten.
+- B. proguard-release.pro 5–6 schützt seit b2e2151d den JNI-Einstieg. releasing.md 287–289 führt den Pflichtschalter als Voraussetzung der Signierung. Bereits die vollständige Umgebung aktiviert sie (Gradle 44–57, 104–113, 137–139). Der Schalter erzwingt den Abbruch bei fehlenden Angaben. Das ist für den erwarteten unsignierten Dateinamen in check-changes.sh 45–51 relevant.
+- C. test_workflow_contract.py 169–186 sucht `isMinifyEnabled = true` im gesamten Skript. Auch ohne Debug-Minifizierung trifft der Release-Eintrag 140. Varianten getrennt prüfen, sofern der Schalter selbst zählt. check-assistant-apk.py 18–37 prüft am APK Budget, ABIs und Gewichte.
+
+### AA2 · Test- und Benchmarkmanifeste
+
+- A. androidTest/AndroidManifest{,-upgrade}.xml 1–11 sind identisch. Nur das reguläre Manifest 12–21 erlaubt Fixture und normalen Wiederanlauf. Die kurze getrennte Positivliste macht den Ausschluss direkt prüfbar. Auch der Export der Vergleichsactivity unterscheidet sich (debug 4–8, cardBenchmark 4–9). Vier Harnesses teilen debug/res/values/styles.xml 3–8. Kein klarer Gewinn durch Zusammenlegen.
+- B. 3c0a873e führte beide Listen und den Diagnoseprovider ein. „Debugseitig“ in ADR-038 55–59, 93–96, 106–108 umfasst über app/build.gradle.kts 175 auch instrumentation. Paketname und Diagnosemodus begrenzen die Beobachtung (DiagnosticWitnessProvider 34–38).
+- C. verify-instrumentation-identity.sh 12–24, verify.yml 429–430 und instrumentation_manifest.py 20–49 prüfen die gebauten Helper auf Runner und Zielpaket (test_instrumentation_manifest.py 14–46). Ein versehentlicher Export des Providers im Ziel (debug 9–13) bleibt dabei unbemerkt. Sichtbarkeit am gebauten Ziel-APK ohne Gerätestart prüfbar.
+
+### AA3 · Produkteinstiege und Symbole
+
+- A. main/AndroidManifest.xml 13, mipmap-anydpi/ic_launcher.xml 3–5 und ic_launcher_foreground.xml 7–9 teilen die Vordergrundform für normales und monochromes Symbol. TimerNotificationPublisher 44–52 nutzt ic_timer_notification.xml 3–9 für beide Timerarten. Keine unnötige Kopie.
+- B. Seit b2e2151d ist Klartext gesperrt (Manifest 3, 11). Der HTTPS-Updater benötigt weiter Internet, der Assistent arbeitet lokal (AppContainer 126–146, releasing.md 263–273, 293–297). `verified_updates` benennt den URI-Pfad (update_file_paths.xml 3). Auch .partial liegt dort. Erst nach Prüfung und Umbenennung folgt die Freigabe (GitHubUpdateRepository 50, 115–134, UpdateInstaller 22–27, ADR-009 31–38).
+- C. test_workflow_contract.py 136–153 prüft Hochformat im Quellmanifest. run-diagnostic-lifecycle.py 80–82, 104–105, 111–118 adressiert Komponenten explizit. Fehlende Boot-, Paketwechsel- oder Launcher-Filter (Manifest 30–33, 39–42) können diese Prüfungen passieren. Aktionen und Launcher-Kategorie am gebauten APK abgleichen. Pfadbegrenzung siehe A8.
+
+### AA4 · Entwurfswerte, Textgrenzen und Fehler
+
+- A. ValidationIssue 9–18, 31–32, 57, 63–65 zählt die drei Schrittfelder zweimal auf. Eine Zuordnung für Seite und ID-Pflicht verhindert abweichende Prüfung beim Anlegen und Wiederherstellen. Doppelte *_set-Logik siehe E6.
+- B. ADR-036 150–158 und EditorUiState 22, 175–197 erklären den v4-Rückweg. Seit #568 teilen sich Editor und Assistent die Kürzung ohne getrennte Surrogatpaare (Utf16 7–12, TaskEditorComposePages 91, AssistantPrompt 63).
+- C. TaskEditorStateModelRobolectricTest 80–103 erhält einen gültigen Schrittfehler. Ein unbekanntes Feld und eine fehlende Schritt-ID neben dem gültigen Eintrag würden dessen isolierten Erhalt prüfen (TaskEditorFeedback 45–50). AssistantPromptTest 74–81 prüft Präfix und UTF-8-Kodierbarkeit am Surrogatpaar. Auch das vollständige ungekürzte Emoji bestünde. TaskEditorActionValidationTest 20–31 umgeht die Eingabekürzung.
+
+### AA5 · Leeransicht
+
+- A. EmptyStateView 16–54 pflegt zwei Varianten samt Hinzufügen-Aktion. DashboardRenderer 207–210, 287–290 und TodayOverviewView 136–161 zeigen bei leerer Liste eine Textzeile. Die Testvorschau nutzt denselben Leertext today_no_open_work und beim Laden task_list_loading (MainActivity 139–142, TodayComposeScreen 131–138). Ohne weiteren Aufrufer entfiele die separate Gestaltung.
+- B. 4c9bb60e entfernte die Platzhalterverwendung, #399 die leere Ansicht aus DashboardRenderer. „Alles ansehen kommt später“ (strings.xml 172–173) ist seit der gemeinsamen Liste überholt (produktziele.md 3). Weitere Verwendung außerhalb der geprüften Pfade offen.
+- C. DashboardCharacterizationTest 323–344 prüft Sichtbarkeit und Reihenfolge von Übersicht und Verlauf. Eine fehlende Leerzeile bliebe grün. Den sichtbaren Text today_no_open_work im selben Aufbau prüfen.
+
+### AA6 · Befehlsschlüssel und Belohnungsanker
+
+- A. UiCommand 14–18, 34–39 hält Art und ID gemeinsam. TodayViewModel 473–475 reicht beide nur an den Konstruktor weiter, Editor und Verwaltung nutzen ihn direkt (TaskEditorViewModel 195, TaskManagementViewModel 130–135). Die Weiterleitung spart keine Entscheidung. Die getrennten Sperrmengen gelten jeweils nur im eigenen Bildschirm.
+- B. #483 bündelte die Belegübergabe. UiCommand 20–31 liefert die Quelle, RewardEffect 17–21 entnimmt Ziel und XP dem Beleg. Die Richtung folgt dem Vorzeichen (ADR-010 78–80). Keine weitere Beschreibung nötig.
+- C. PresentationStateRobolectricTest 1056–1099 prüft Art, Ziel, Doppelausführung und Schrittanker. RewardEffectQueueTest 15–41 prüft Reihenfolge. Vertauschte Quellen für HARVEST, COMPLETE_REMAINING und CLOSE blieben dort grün. Ein JVM-Vergleich von Ankertyp und ID reicht.
+
+### AA7 · Mengen- und Notiztexte
+
+- A. StepTextFormatter 23–37 prüft und zerlegt SetsReps zweimal. Nur die Ressourcen-ID unterscheidet sich (strings.xml 380–381). Eine gemeinsame Ausgabe mit der jeweils gewählten ID spart Doppelpflege. UiTextProvider ermöglicht den JVM-Test ohne Android-Kontext.
+- B. 9c8fce93 stellte auf StepAmount um. ADR-004 40–42 und ADR-011 24–29 wiederholen die gemeinsame Formatierung und nennen das Dashboard als Widget-Eingang. WidgetDashboardMapper 22–32 erhält inzwischen TodayAgenda.Focus. Ein aktueller Verweis verhindert abweichende Angaben.
+- C. StepTextFormatterTest 11–39 bildet sechs Ressourcen nach. WidgetDashboardMapperTest 70–85 und TaskEditorTextFormatterRobolectricTest 55–63 prüfen echte Satztexte. 45 und 120 Sekunden erkennen kein Abrunden von 61 auf eine Minute. Ein JVM-Fall mit 61 Sekunden prüft auch den kompakten Rückfall (23–29, 42–47).
+
+### AA8 · Journal und Symbole
+
+- A. Für ic_drag_handle.xml 2–5 und journal_pencil.xml 1–6 kein direkter App-Verweis gefunden. Die Vorlagenzeile bindet Ziehen und Bearbeiten an die Zeile und zeigt den anderen 20-dp-Stift (TodayComposeScreen.kt 243–257, template_edit.xml 2–5). Die Altdateien erschweren die Zuordnung. APK-Gewinn wegen Ressourcenbereinigung offen (app/build.gradle.kts 137–141).
+- B. 394a5579 entfernte die Griff-Aufrufer, 921d5dcb den Aufruf des Journalstifts, 1ce8a8cf ergänzte template_edit. journal_woodland.webp (157.628 Byte, 784 × 1440) liefert die Waldsilhouetten für ForestBackdropView 14–16. nav_options bedient auch den Filter (FooterNavigationView 27–29, CalendarSheet.kt 141–148).
+- C. HomescreenGoldenRobolectricTest 52–62, 76–86 schützt Journal und Navigation bildlich. HomescreenPreviewActivity 86–106 wählt nur Aufgaben oder Assistent und übergibt eine leere Verwaltung. Aktive Optionen und Vorlagenstift bleiben in diesen Bildern ungeprüft.
+
+### AA9 · Widget-Ressourcen
+
+- A. Alle vier task_widget*.xml binden in Zeile 3 widget_background. Für widget_{add,button,forest,leaf_calendar,leaf_task,progress_off} seit der Bitmapdarstellung (858b46ee, WidgetRemoteViewsFactory 57, 78, 110–117, 155–156, 179–180) keine direkten Verweise gefunden. Der Kalenderinhalt ist doppelt gepflegt (tall 33–52, large 52–71). Die drei widget_step_row_* 1–16 unterscheiden sich durch separat gebundene IDs (Factory 15–22, 124–145).
+- B. xml/task_widget_info.xml 1–9 und xml-v31/task_widget_info.xml 1–11 unterscheiden sich durch die 2×2-Zielzellen seit e1c67d2e. ADR-004 27–34 lässt die Primäraktion bei WIDE unerwähnt (task_widget_wide 18–24, Factory 84–93, TaskWritePathTest 367–375).
+- C. 48-dp-Taupunkte liegen in 41-dp-Zeilen (widget_step_row_* 2–4), das 48-dp-Plus in einem 30-dp-Kopf (large 9–21). WidgetRemoteViewsFactoryTest 90–116 prüft deklarierte Maße, HomescreenGoldenRobolectricTest 88–105 vier Bildgrößen. Effektive Trefferfläche und Randklicks bleiben offen. Bei WIDE beanspruchen drei Zeilen plus Abstand 143 dp vor der Restzahl, bei 160 dp Höhe bleiben innen 137 dp (wide 7–8, 26–35, HomescreenPreviewActivity 142–145). Sichtbarkeit im Launcher unbestätigt.
+
+### AA10 · Schriften und Lizenzen
+
+- A. Vier lokale Schnitte, Alegreya Sans 2.004 Regular/Bold und Newsreader 1.003 Regular/Italic (TTF-name 1/2/5). UiStyle 21–24 und TaskEditorComposePrimitives 53–58 nutzen alle vier. Keine entbehrliche Kopie.
+- B. TypographyTokens 3–23 enthält Farbwerte, die Schriftwahl liegt bei UiStyle und Compose. Direkte Querverweise ersparen den Umweg. ea5e0966 brachte Schriften und Lizenzen, e1c67d2e den Erhalt beider Texte (raw/keep.xml 1–2, beide Lizenzen 1, 56–61).
+- C. Release aktiviert die Ressourcenbereinigung ausdrücklich, cardBenchmark übernimmt die Release-Konfiguration per initWith (app/build.gradle.kts 137–142, 147–155). check-assistant-apk.py 14–37 und verify_apk.py 40–71 prüfen Modell, Größe und Identität, keinen Verbleib der Lizenztexte. Ein Verlust wäre auch im Bildvergleich unsichtbar. APK-Inhalt nicht gemessen.
+
+### AA11 · Werte und Texte
+
+- A. strings.xml 133–134 enthält denselben Filterhinweis zweimal. Nur für diese Wahl erhält EmptyRow den gesamten Zustand (TaskManagementComposeRows 79, 366–404). Ein Text genügt ohne Moduszweig und zusätzliche Zustandsübergabe.
+- B. Beide Texte schon bei bbe7820a gleich. Getrennte Ansichten sind belegt (produktziele.md 29–35), unterschiedliche Hinweise offen. task_sheet.xml 21–31 aus 56740c3f bildet die getrennten Rückblickzustände ab (SheetHistory 25–57, 86–94, produktziele.md 46–50).
+- C. TaskManagementComposeInstrumentationTest 70–100, 258–263 prüft Leergründe und Texte anhand derselben Ressourcen. Der Wortlaut ist keine unabhängige Erwartung. TaskManagementComposeGoldenRobolectricTest 38–56 zeigt leeren Status, keinen leeren Sortierfilter. Ein abweichender zweiter Text bliebe dort unbemerkt.
+
+### AA12 · Start und Nur-Lese-Diagnose
+
+- A. DiagnosticProbeInstrumentation 82–101 liest getVersion zweimal und zählt zwei unabhängige EXISTS über dieselben step_flow_runs. Ein Versionswert und zwei bedingte COUNT in einer Abfrage sparen einen Cursor und einen äußeren Durchlauf. Beide Fehler können denselben Lauf betreffen. OPEN_READONLY und beide Lesezeitpunkte erhalten. Nur der letzte Bericht wird ausgegeben (35, 56, 67, 71).
+- B. 3c0a873e und ADR-038 9–24 erklären die Reflexion in EarlyDiagnosticInstrumentation 13–37. DiagnosticBootstrap 6–35 schützt mit @Keep, Eintritt vor Providern und Room-Sperre auch getrennte APKs.
+- C. diagnostic_probe.py 17–29 und test_diagnostic_probe.py 17–25 akzeptieren bei gültigem Protokoll schon `schema=27; foreignKeys={}`. run-diagnostic-lifecycle.py 181–203 prüft PID/Token und Erfolg, keine Zähler. Eine isolierte SQLite-Datei mit nur veraltetem Zähler, nur belegtem Schlüssel und beidem trennt vertauschte oder fehlende Werte ohne weitere Installation.
+
+### AA13 · Diagnose-Fixture und Wiederanlauf
+
+- A. DiagnosticFixtureInstrumentation 22–30 bietet assert mit optionaler Fremd-PID. run-diagnostic-lifecycle.py 239–250 startet dort nur seed. DiagnosticProbeInstrumentation 49–60 prüft Snapshot und Ereignisse bereits im Originalprozess. Zweiter Einstieg bringt für diesen Ablauf keinen Nachweis, externe Verwendung offen.
+- B. ADR-038 98–104 nennt noch API 26/35/37. Seit d850d596 gilt für die native Vollsuite API 37.0 mit Diagnose (ADR-042 13–22, change_scope.py 15, verify.yml 179, 215). Verweis verhindert überschätzte Abdeckung.
+- C. DiagnosticWitnessProvider 76–95, DiagnosticFixtures 110–141 prüfen Retry und später SUCCEEDED. Fehlt beim Neustart die Nachweisdatei, wird wie in der Kontrolle `work == null` akzeptiert. run-diagnostic-lifecycle.py 140–146, 239–250 kennt bereits die Worker-ID. Diese bei regulärem Ende und Abbruch an NormalDiagnosticRecoveryInstrumentation 17–25 binden, damit ein verlorener oder ersetzter Beleg auffällt.
+
+### AA14 · Upgradeprüfung
+
+- A. UpgradePersistenceProbe 57–61, 83–87 schreibt dieselben drei Updatewerte vor und nach Activity-Start. Gemeinsamer Schreibcode vermeidet auseinanderlaufende Schlüssel bei beiden Zeitpunkten.
+- B. fe59d775 ergänzte resume/retry. UpgradeProbeInstrumentation 8–12, 24–51 und ADR-042 38–43 erklären den separaten Runner. UpgradePersistenceProbe 30 suggeriert gemeinsame Produktprüfung mit JUnit. UpgradeExpectationInstrumentationTest 18–73 nutzt nur Versionswartezeit und Zeilenvergleich.
+- C. releasing.md 101–104 verlangt je ein Angebot pro Folgeschritt. UpgradePersistenceProbe 143–154, 169–175 zählt Join-Zeilen und vergleicht Paare beim Wiederholen. Zwei Schritte an derselben offenen Ausführung liefern ebenfalls zwei stabile Paare. Verschiedene o.id im vorhandenen Lauf prüfen. CurrentUpgradeSmokeRoomTest 98–106 prüft nur Aktivierung und Abschluss der zurückgestellten Aufgabe.
+
+### AA15 · Präsentationssignale
+
+- A. Debug-PresentationTrace 53–60 vergibt Sequenznummern vor der Puffersperre. Zwei Sender können 2 vor 1 ablegen. Nummer und Eintrag im selben kritischen Abschnitt sparen den separaten atomaren Zähler und halten den Bericht geordnet. Listener außerhalb lassen, Release 29–42 bleibt inaktiv.
+- B. 5ef40cdc und d850d596 erklären Signal und Frame bei unveränderter Größe. „hard timeout“ (PresentationAwaiter 15) überschätzt die Grenze. Nur das Warten in 70 ist befristet, runOnMainSync in 58 und 77 kann länger blockieren.
+- C. PresentationTraceTest 15–35 prüft Reihenfolge nur seriell. PresentationAwaiterTest 10–30 prüft Signal, Ursache und Meldung ohne View. Ein entfallener PreDraw-Listener (Awaiter 48–53, 63) bliebe dort grün. NativeScreen 37–41 beobachtet den Decor-View.
+
+### AA16 · Native Eingaben
+
+- A. NativeScreen 44–59, 63–89, 203–225 sucht ohne Scrollziel mit einem kooperativen Zeitbudget von 5 s nach gültigen Grenzen. Mit Scrollziel wiederholt ein veralteter Knoten die ganze Suche einmal, leere Grenzen scheitern sofort. Scrollsuche und Grenzprüfung trennen, um doppelte Sucharbeit zu vermeiden. Eingabe selbst nie wiederholen.
+- B. 66baf07c erklärt die begrenzte Fehleraufnahme vor dem Abbau. NativeScreen 57–60, 74–77, 110–113 nutzen sie. Die Knotensuche 141–158 kann bereits aus 96 mit bloßer Assertion aussteigen. Dort fehlt beim selben Listenfehler der Fensterzustand (TaskManagementComposeInstrumentationTest 120–127).
+- C. NativeClickBoundsTest 10–75 prüft mit künstlicher Uhr Wechsel, Zeitbudget und einmalige Eingabe bei Fehler für den Helfer ohne Scrollziel. TaskEditorComposeInstrumentationTest 55–62 prüft mit Scrollziel die Zahl der angeforderten Speichervorgänge (saveCount 0 → 1, TaskEditorComposeHarnessActivity 69–71, 87–96), erzwingt dort keinen zweiten veralteten Knoten oder leere Grenzen.
+
+### AA17 · Abhängigkeitsgrenzen
+
+- A. ArchitectureBoundaryTest 62–95 schreibt und liest elf künstliche Quellvarianten einzeln über eine temporäre Datei. Dieselbe Textprüfung direkt auf den Varianten spart Dateioperationen und Aufräumen. Der echte Pfad bleibt durch 58–60 geprüft.
+- B. 1ff1d28d erklärt die Trennung von Eingabe und Editorprimitiven (ArchitectureBoundaryTest 22–39). DependencyBoundaryRobolectricTest 45–76 bündelt unabhängig davon Einstellungen und Updateverdrahtung. Die Zuordnung zu UiPreferences 41–52, 128–148 und AppContainer 126–142 macht beide Verträge auffindbar (releasing.md 271–273).
+- C. ArchitectureBoundaryTest 17–21, 41–52 erkennt container.database, übersieht aber AutoSecretaryApplication.from(context).container().database ohne Typnennung (AutoSecretaryApplication 20–26, AppContainer 52). Die Negativproben 66–81 prüfen AppDatabase ausdrücklich. Der echte Debug-Containertest 69–76 ergänzt UpdateConfigurationTest 9–23 um die Repositorywahl.
