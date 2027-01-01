@@ -2249,3 +2249,27 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. run-upgrade-test.sh 15, 64–79 und current_upgrade_clock.py 36–43 bauen denselben Instrumentierungsaufruf samt Erfolgsauswertung zweimal. Eine gemeinsame Auswertung verhindert abweichende Fehlerbehandlung an beiden Tagen. Die separate Nur-Lese-Diagnose prüft zusätzlich Protokoll und Prozessende (diagnostic_probe.py 17–29, 49–66).
 - B. fe59d775 ergänzte resume und retry, 79c90798 beendete den API-35-Übergang. teststrategie.md 145–153 und ADR-042 38–49 erklären Uhrwiederherstellung und beide Quellen auf API 37. releasing.md 88–96 und run-upgrade-test.sh 86–105 stimmen beim einmaligen Modellnachweis überein. Keine Änderung erforderlich.
 - C. run-upgrade-test.sh 68–75 und current_upgrade_clock.py 38–42 akzeptieren bei Exit 0 auch „OK (1 probe)“ zusammen mit „Process crashed“. Die Testdoppel liefern diese Signale nur getrennt (test_upgrade_runner.py 52–66, 214–220, test_current_upgrade_clock.py 53–54, 129–133). Ein Mischfall je Runner deckt den falschen Erfolg ohne Emulator auf. Vergleichbare Ablehnung in run-diagnostic-lifecycle.py 25–28.
+
+### DO1 · Einstieg und Produktvertrag
+
+- A. README 44–48 und architecture-map 11–16 wiederholen Pflegegrenzen. Ein Verweis spart Doppelpflege.
+- B. README 93–96 zählt zehn Wizard-Ansichten. Seit 56740c3f führen 08 und 10 mit task_id ins Bestandsblatt (TaskEditorGoldenScenario 47–58, 99–102, TaskEditorComposeScreen 104–106, produktziele 40–41).
+- C. TaskEditorComposeGoldenRobolectricTest 27–40, 81–95 vergleicht Pixel ohne Prüfung der Oberflächenart. Der Testname belegt keine zehn Wizard-Fälle.
+
+### DO2 · Kartenvergleich und Tagesliste
+
+- A. compose-task-card-prototype 69–72, 90–93 und tagesliste-compose 31 pflegen den Umfang doppelt. Seit c3438959 zählt CardPrototypeSession 233 vier Szenarien einschließlich list, der Bildabschnitt noch drei.
+- B. ADR-020 24–25 und Prototyp 85–88 nennen unterschiedliche alte API-Matrizen. Seit d850d596 gilt für die native Vollsuite 37.0 mit Animationen (change_scope.py 15, verify.yml 215, test_workflow_contract.py 491–502). Ein Profilverweis verhindert Scheinsicherheit.
+- C. TaskCardComparisonInstrumentationTest 150–186, 235–243 erzeugt 16 PNGs, prüft Farbpixel für drei Routinebilder und sichtbare Zeilenzahlen, keine visuelle Gleichheit. Physische Abnahme separat (tagesliste-compose 31).
+
+### DO3 · Tagesprojektion und Widget
+
+- A. ADR-004 40–42 und ADR-011 24–29 wiederholen den Dashboard-Eingang. Seit ebdfed8b erhält WidgetDashboardMapper 22–32 TodayAgenda.Focus (AA7). Ein Verweis vermeidet die Annahme eines Vollabrufs.
+- B. „Refresh ist lesend“ (ADR-004 21) verdeckt die bedingte Tagesvorbereitung vor dem Lesen (WidgetPresenter 50–51, 59–61, WidgetContentReader 30–47, CurrentDayPreparation 64–80). Getrennte Phasen erklären mögliche Schreibkosten.
+- C. WidgetContentReaderTest 39–81 zählt Vorbereitung, Lesezugriffe und Kalender mit Testdoubles. today-placement-actions 69–72 nennt API 26 und 35, TodayPlacementRoomTest 29–30 seit d850d596 nur 35.
+
+### DO4 · Jahresringe und Buchungen
+
+- A. jahresringe.html 152–162, 215–218 aus 0292fa2f bildet Abstand und Dreiecksteilung aus WoodGrainGeometry 40–42 und WoodGrainContours 25–30 separat nach. Vergleichsstand kennzeichnen, um parallele Pflege als Produktreferenz zu vermeiden.
+- B. ADR-001 18–20, 35–36 nennt täglichen Fixabzug und Buchung erst beim Abschluss. ADR-024 30–40 und ADR-025 22–27 erklären Terminregel und sofortige Differenzen (ComboPolicy 5–6, 20–22, StepExecutionService 106–109, RewardAccounting 177–186, #577 477c5f4b).
+- C. ScheduleAwareComboDecayTest 41–55 und XpComboRobolectricTest 641–650 schützen freien Tag und Teilbuchungen. Bestätigter Nullabschluss löst die Pflicht, Korrektur auf null öffnet sie wieder (RewardAccounting 52–55, XpComboRobolectricTest 211–216, 696–710). Die Unterscheidung fehlt in ADR-025 25–27.
