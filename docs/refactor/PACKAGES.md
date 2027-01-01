@@ -15,7 +15,7 @@ P- kennzeichnet Pakete. Die Spalte „Nach“ enthält direkte Voraussetzungen. 
 | Paket | Änderung und Komponenten | Nach | Verhaltenstest und Abnahme |
 | --- | --- | --- | --- |
 | P-C1 | REVIEW · refactor/auto-p-c1 · Basis dc3bef81 · 8 Gegenfälle rot auf Basis, alle 19 Tests lokal grün nach Änderung. Diff und CI prüfen. Git-Basis in change_scope absichern | – | Explizit leere Basis, --head oder --working-tree ohne Basis auch mit leerer oder irreführender Eingabe → full, Release, Soak. Echter Git-Leerdiff → docs. Reinen Pfadlistenmodus und classify([]) erhalten. |
-| P-C2 | Wiederverwendung CI4 absichern | P-C1 | Jüngeres created_at fehlt, Baum/Profil/Policy/Soak abweichend → neu prüfen. |
+| P-C2 | ACTIVE · refactor/auto-p-c2 · Lauf R0656 · 2027-01-01 07:03:07 UTC · Basis e40cf0eba72a32e9d9f3a3626c3b545cda7f57a9 · Wiederverwendung CI4 absichern | P-C1 | Jüngeres created_at fehlt, Baum/Profil/Policy/Soak abweichend → neu prüfen. |
 | P-C3 | Paketbedingung in verify.yml nur bei gleichem Schutz vereinfachen | P-C2 | Auch bei Wiederverwendung nur grünes quality und instrumentation-gate zulassen. test_workflow_contract auf beide Pflichtbedingungen prüfen. PR-Gate bleibt Pflicht. |
 | P-C4 | Echte Soak-Schleife CI10/11 testen | P-C3 | Vor mutierendem adb Emulatortarget binden. Fünfte XML unvollständig oder Ziel-/Testpaket nach Entfernen noch vorhanden → beide Gates rot. Bereits abwesend erlaubt. Fünf frische vollständige Installationen → grün. |
 | P-C5 | Klassensoll einmal einlesen CI10/11 | P-C4 | Ein Scan, fünf getrennte XML-Abgleiche. Vollsuche unverändert. |
