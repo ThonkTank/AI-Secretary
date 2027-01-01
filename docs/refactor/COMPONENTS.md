@@ -2264,7 +2264,7 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 
 ### DO3 · Tagesprojektion und Widget
 
-- A. ADR-004 40–42 und ADR-011 24–29 wiederholen den Dashboard-Eingang. Seit ebdfed8b erhält WidgetDashboardMapper 22–32 TodayAgenda.Focus (AA7). Ein Verweis vermeidet die Annahme eines Vollabrufs.
+- A. ADR-004 40–42 und ADR-011 24–29 wiederholen den Dashboard-Eingang. Seit ebdfed8b erhält WidgetDashboardMapper 22–32 TodayAgenda.Focus (D11 → W2, siehe auch AA7 B). Ein Verweis vermeidet die Annahme eines Vollabrufs.
 - B. „Refresh ist lesend“ (ADR-004 21) verdeckt die bedingte Tagesvorbereitung vor dem Lesen (WidgetPresenter 50–51, 59–61, WidgetContentReader 30–47, CurrentDayPreparation 64–80). Getrennte Phasen erklären mögliche Schreibkosten.
 - C. WidgetContentReaderTest 39–81 zählt Vorbereitung, Lesezugriffe und Kalender mit Testdoubles. today-placement-actions 69–72 nennt API 26 und 35, TodayPlacementRoomTest 29–30 seit d850d596 nur 35.
 
@@ -2302,7 +2302,7 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 
 - A. ADR-009 16–29 wiederholt Hostliste und Grenzwerte aus UpdateTrustPolicy 18–21 und UrlConnectionHttpTransport 20–24. Verweise sparen doppelte Wertpflege. Prüfung jedes Redirects und der APK bleibt maßgeblich.
 - B. 3718e38c erklärt den Wechsel von ADR-007/013 (je 3–7) zu ADR-023. ADR-008 45–48 und ADR-023 45–49 wiederholen denselben Lebenszyklus. Die Serialisierung gilt je ViewModel (OptionsViewModel 411–419, 450–461), der Cache ist gemeinsam (GitHubUpdateRepository 50, 114–116).
-- C. ADR-009 31–42 und ADR-023 34–36 trennen Erstprüfung und Wiederherstellung unzureichend. Beim Restore zählt nur isFile() (OptionsRequestSavedStateAdapter 52–53, VerifiedUpdate 18–23). OptionsViewModelTest 170–189, 492–503 belegt READY mit leerer Datei, keine Inhaltsbindung. Siehe A8.
+- C. ADR-009 31–42 und ADR-023 34–36 trennen Erstprüfung und Wiederherstellung unzureichend. Beim Restore werden Metadaten und URL rekonstruiert. Für die APK selbst zählt nur isFile() (OptionsRequestSavedStateAdapter 52–53, 75–81, VerifiedUpdate 18–23). OptionsViewModelTest 170–189, 492–503 belegt READY mit leerer Datei, keine Inhaltsbindung. Siehe A8.
 
 ### DO10 · Assistent
 
@@ -2325,7 +2325,7 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 ### DO13 · Signierung und Wiederherstellung
 
 - A. ADR-005 7 schreibt Paket und Fingerprint auch dem Gradle-Vertrag zu. app/build.gradle.kts 65, 82–91 setzt die ID wörtlich und liest nur Repository, Assets und Präfix aus dem Releasevertrag. release_tool.py 178–185 und verify.yml 399–402, 420–424 prüfen die Identität separat.
-- B. CHANGELOG.md 3–5 und signing-and-recovery.md 20–23 verweisen bereits zentral (#544). Beim Recovery-Befehl 65–84 fehlen die Sollwerte aus verify.yml 512–513. validate allein akzeptiert intern stimmige Fremdkandidaten (test_release_tool.py 198–210). Der unabhängige Handvergleich bleibt entscheidend.
+- B. CHANGELOG.md 3–5 verweist auf Releases und Historie. Auch signing-and-recovery.md 20–23 bündelt Verweise (#544). Beim Recovery-Befehl 65–84 fehlen die Sollwerte aus verify.yml 512–513. validate allein akzeptiert intern stimmige Fremdkandidaten (test_release_tool.py 198–210). Der unabhängige Handvergleich bleibt entscheidend.
 - C. signing-and-recovery.md 216–220 untersagt Passwörter als Argumente bei der Secretpflege. Im Paketjob setzt keytool das Store-Passwort als Argument ein (verify.yml 399–400). test_workflow_contract.py 475–486 prüft die Umgebungsübergabe nur für apksigner (416–417). Dieselbe Kontrolle für beide Werkzeuge verkleinert die Offenlegungsfläche.
 
 ### DO14 · Kachelbeispiele
@@ -2354,6 +2354,6 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 
 ### DO18 · Spätere Arbeitsphasen
 
-- A. PLANNING 7 verteilt die Entwürfe, erst 9 begrenzt die Eingaben für den dritten. Die getrennte Vorgabe erschwert den unabhängigen Auftrag. Ein gemeinsamer Einstieg vermeidet Vorwissen.
+- A. PLANNING 7 nennt für Greenfield nur Anforderungen, 9 präzisiert die Übergabe des rekonstruierten Verhaltensvertrags. Beide Angaben beim Greenfield-Auftrag bündeln, damit die Übergabegrenze sichtbar bleibt.
 - B. d7a467df löste die Bindung an Altpläne. TARGET 3 und PACKAGES 3 wiederholen README 7 zu Altplanung und Fremd-PRs. Verweise sparen Doppelpflege. Beide Dateien enthalten noch keine Sachentscheidungen.
 - C. IMPLEMENTATION 5 verlangt grünen PR-Head und Merge-Beleg. releasing.md 49–52 verlangt zusätzlich grünes Main-Ergebnis am Squash-Commit. Ein bloßer Commitnachweis übersieht einen roten Folgelauf. Der Releasevertrag bleibt verbindlich.
