@@ -647,7 +647,7 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 ### Y6 · Ablaufketten und Gefäße
 
 - A. FlowChainUiModel 21–43 sammelt IDs in einem separaten Durchlauf und ermittelt verfügbare Schritte und früheste Frist erneut (FlowRunSummary 82–93). IDs im Hauptdurchlauf sammeln, run.available.isEmpty() und den ersten Schritt zur vorhandenen Mindestfrist nutzen (Wertgleichheit, erster Treffer bei Gleichstand). So entfällt die doppelte Auswahlregel bei korrektem Zeitpaar. XpVesselUiModel 37–51 formatiert den Faktor je Gefäß zweimal (RewardTextFormatter 17–23). Einmal für beide Beschriftungen erzeugen.
-- B. flow-sheet-chain-vessels.md 11–25, 30–34 und #373 erklären Modusvorrang, Zeitbasis und Warteauswahl passend zu FlowChainStripView 120–167 und XpVesselView 143–161, 263–287. Kein Änderungsbedarf.
+- B. flow-sheet-chain-vessels.md 11–25, 30–34 und #373 erklären Modusvorrang, Zeitbasis und Warteauswahl passend zu FlowChainStripView 120–167 und XpVesselView 143–161, 263–287. Kein Verhaltensänderungsbedarf; der Y6-Entwurf prüft nur strukturelle Vereinfachung und Wiederverwendung vorhandener Werte.
 - C. FlowChainProjectionTest 10–70 schützt Beträge, Modi und Zeitgrenzen, bei READY u. a. vessel.ready, aber nicht chain.mode. Den Kettenmodus deckt FlowChainStripViewTest 103–119 ab. FlowChainStripViewTest 71–85 prüft über Robolectric/Room die zweite Warte-ID, keine umgekehrte Fristfolge. Ein JVM-Fall mit früherem zweiten Ende und anderem Start erkennt falsche Zeitpaare ohne DB.
 
 ### Y7 · Aktionen und Ziele
