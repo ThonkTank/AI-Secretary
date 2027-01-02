@@ -162,9 +162,9 @@ Der Vorher-Nachher-Vergleich bleibt eng: Ziel ist ein konsistenter unveränderli
 Y3 bleibt als offene Phase-6-Blatteinheit dokumentiert. Die nächste kanonische Einheit wird erst nach dem Projektkatalog bestimmt; Y9 bleibt die notwendige Reconciliation und wird nicht vorgezogen. Bis zur unabhängigen Elternauswahl bleiben alle Produktänderungen gesperrt; nur Arbeitsunterlagen werden fortgeführt.
 
 
-### Nächster abgeschlossener Blattbefund: Y10
+### Y10-Blattbefund und offene Gegenprüfung
 
-Y10 ist am integrierten Remote-`main` `fcfbd988502fe96aa83e32b77adc2f7c3067fcd0` vollständig als Blatt geprüft. Es umfasst ausschließlich die `:today-core`-Java-17-Modulgrenze und die exportierte `FocusTaskFixtures`-Testdatenfabrik. Die bestehende Struktur ist bereits die einfachste vollständige Lösung: `:core-domain` bleibt API-Abhängigkeit, die Fixture bleibt Test-Fixture, und die App bleibt einziger externer Fixture-Abnehmer. Es gibt keinen belegten Nutzerverhaltenswechsel und keine sinnvolle Phase-7-Produktänderung aus Y10 allein.
+Y10 ist am integrierten Remote-`main` `fcfbd988502fe96aa83e32b77adc2f7c3067fcd0` statisch geprüft und umfasst ausschließlich die `:today-core`-Java-17-Modulgrenze und die exportierte `FocusTaskFixtures`-Testdatenfabrik. Die bestehende Modulgrenze ist einfach und ohne belegten Nutzerverhaltenswechsel; ob die Fixture unverändert bleiben kann, ist wegen vereinfachter Aktionen und möglicher verlorener Testfelder noch offen. Vor einer Entscheidung sind die konkreten Consumer, `:today-core:compileTestFixturesJava` und die App-Testauflösung zu prüfen. Eine Phase-7-Produktänderung ist aus Y10 allein nicht begründet.
 
 Die Vergleichszeile und Abnahmestellen stehen in [TARGET](TARGET.md#6--y10--modulgrenze-und-fokus-testdaten-am-integrierten-main-fcfbd988502fe96aa83e32b77adc2f7c3067fcd0). Die unabhängigen Gegenprüfungen müssen die Modulauflösung, Java-17-Grenze, Test-Fixture-Nutzung und die Nichtbetroffenheit von Room, Geräten, Offlinebetrieb und Upgrades bestätigen. Umsetzung und Endabnahme bleiben bis zum Gesamtvergleich offen; Y10 wird nicht doppelt gestartet.
 
@@ -174,4 +174,4 @@ Die unabhängige Gegenprüfung von Y6 hat den übergeordneten Vertrag als offene
 
 Vor einer Produktänderung werden mindestens zwei konkurrierende Elternentwürfe verglichen: ein gemeinsamer serialisierter Veröffentlichungskanal gegenüber monotonen, generationsgebundenen Veröffentlichungen mit Stale-Ablehnung. Der Vergleich muss dieselben Ausführungsszenarien über Today, Flow-/Runs-Pfad, Reward-Quittierung, Rebind/Neustart und Fehler-/Offline-Rückweg führen. Maßgeblicher Race-Fall: ein älterer Dashboard-Read `[A,B]` trifft nach einer neueren Reward-/UI-Veröffentlichung `[B]` ein und darf `[A,B]` nicht wieder sichtbar machen. Der ausgewählte Entwurf erhält konkrete Besitzer, Dateien, Zustandsquelle, Rücknahme und Pflichtnachweise; bis dahin keine Y6- oder Y4-Produktumsetzung.
 
-Y10 ist davon getrennt als Blattbefund geschlossen und bleibt in TARGET verknüpft. Es ändert weder den nächsten Elternschritt noch die Umsetzungssperre.
+Y10 ist davon getrennt, bleibt bis zur Fixture-/Build-Gegenprüfung offen und bleibt in TARGET verknüpft. Es ändert weder den nächsten Elternschritt noch die Umsetzungssperre.
