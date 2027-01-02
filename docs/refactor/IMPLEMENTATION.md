@@ -2,6 +2,12 @@
 
 Für alle Phasen gilt [AGENTS.md](../../AGENTS.md). Pro zusammenhängender Änderung eigener Themenbranch mit PR gegen main. Endgültigen Diff unabhängig prüfen. Nur bei grünen erforderlichen Checks einschließlich PR-Gate am letzten Head per Squash integrieren. Fehlende, abgebrochene oder veraltete Nachweise ersetzen. Merge-Commit und Ergebnis auf Remote-main prüfen. Keine direkten main-Pushes oder erzwungenen Updates.
 
+## Verbindliche Laufregeln für Umsetzung und Abnahme
+
+Jeder Lauf prüft zuerst den aktuellen Remote-`main`, eigene V2-PRs und `refactor/v2-*`-Branches gegen den letzten gesicherten Stand. Nur PRs mit Titelpräfix „AutoSecretary V2“ werden bearbeitet. Konkrete Aufgaben, Fehlerfälle, fachliche Entscheidungen und Abnahmeszenarien stehen in den verknüpften Projektunterlagen; fremde Backlog-Arbeit bleibt unverändert.
+
+Umsetzung und Endabnahme verwenden dieselben appweiten Vorher-Nachher-Szenarien über alle betroffenen Bedienwege und weisen Fehler, Rücknahme, Neustart, Offline, Upgrade und Gerätewirkung getrennt nach. Keine Prüfung wird abgeschwächt, keine manuelle Zwischenfreigabe eingeführt und kein Funktions-, Daten-, Schutz- oder Gerätevertrag entfernt. Nach dem integrierten, unabhängig verifizierten „AutoSecretary V2 FINAL“ wird ausschließlich die V2-Automation pausiert.
+
 ## 10 · Umbau
 
 Nach unabhängiger Abnahme der Planung mit der größten belegten Entlastung und ihren Voraussetzungen beginnen. Ist-Verhalten vorab reproduzieren. Bei begründeten Änderungen aus Abschnitt 5 das Ziel in Regressionstests festhalten, bestehende Schutzfälle und unveränderte Zusagen weiter prüfen. Abweichungen zwischen Ziel und Tests ausdrücklich auflösen. Fachliche Einheit einschließlich Aufrufern, Wiederherstellung, Tests und Dokumentation umstellen. Ersetzte Pfade entfernen. Reale Aktivierung, Gesamtgewinn und Gegenfälle am endgültigen Diff prüfen. Keine Prüfung abschwächen. Bei widerlegter Annahme betroffene Entscheidung erneut öffnen. Fehler selbst beheben und nachprüfen. Nur konkrete unlösbare Hindernisse lokal blockieren und regelmäßig neu prüfen.
