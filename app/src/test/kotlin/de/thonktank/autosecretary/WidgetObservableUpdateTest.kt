@@ -156,6 +156,7 @@ class WidgetObservableUpdateTest {
         val fixture = Fixture(loader = { error("database unavailable") })
         try {
             fixture.host.ids = intArrayOf(1)
+            fixture.host.sizes = mapOf(1 to WidgetSizeClassifierTest.options(250, 300))
             val completions = AtomicInteger()
             fixture.coordinator.update(null, fixture.host.ids, completions::incrementAndGet)
             await { completions.get() == 1 }
