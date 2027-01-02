@@ -19,8 +19,8 @@ public final class CalendarEventSnapshot {
 
     public CalendarEventSnapshot(String calendarKey, String time, String title,
                                  ZonedDateTime timedStart) {
-        if (calendarKey == null || time == null || title == null)
-            throw new IllegalArgumentException("Calendar event identity and text are required");
+        if (calendarKey == null || time == null)
+            throw new IllegalArgumentException("Calendar event identity and time are required");
         this.calendarKey = calendarKey;
         this.time = time;
         this.title = title;
