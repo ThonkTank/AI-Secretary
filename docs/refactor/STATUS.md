@@ -38,7 +38,7 @@ Basis `9120e24f14501f0879dc1d698084de982a44a69d` (aktueller integrierter Remote-
 | 6 Main-Reconciliation nach #769 | PR #769 nach Squash-Merge am aktuellen Remote-`main` verifiziert; der Y4-Verhaltensvertrag ist integriert, kein Nachweis für `AutoSecretary V2 FINAL`. | `9a095ff` → `d49023b`; Vergleich zeigt ausschließlich Änderungen unter `docs/refactor/**`, Produktcode und Tests unverändert. | Y4 nicht doppelt gestartet und weiterhin nicht umgesetzt/abgenommen. Nächster Lauf führt die offene Phase-6-Blatt-/Elternprüfung am aktuellen Main fort; keine fremde Backlog-Arbeit. |
 | 6 Main-Reconciliation nach #770 | PR #770 nach Squash-Merge verifiziert; kein offener eigener V2-PR und kein Nachweis für `AutoSecretary V2 FINAL`. | `d49023b` → `9120e24`; Vergleich: ausschließlich `docs/refactor/STATUS.md`, Produktcode und Tests unverändert; Main-CI grün (Run 1689). | Y4 bleibt statisch geplant, formal/offen für Nachweise und Umsetzung; nicht doppelt starten. Vor dem nächsten Blatt: ID-/Zähl-Reconciliation und vollständige Y4-Vergleichszeile als Dokumentationsgate. |
 | 6 Y4 | [Kalender und Ausführungen](TARGET.md#6--y4--kalender-und-ausführungen-auf-remote-main-9120e24f14501f0879dc1d698084de982a44a69d) | Relevante Kalender-, Today-, Widget-, Native-, Compose-, Room-Lese- und Testpfade am Produktcode `12740f8` vollständig verfolgt; frischer Entwurf mit konkurrierenden Strukturen und Vorher/Nachher-Szenarien. | Y4-02 bestätigt Statusverlust (Fehler wird zu leerem Kalender) und stale Kalenderzeilen bis zum nächsten Read; Status-/UI-Matrix, Pending-Leerung, gemeinsamer `calendarKey` als Zielvertrag und getrennte `TaskExecutions`-Teilfolge jetzt verbindlich dokumentiert. Die Provider-Identität fehlt im aktuellen Snapshot noch und bleibt Umsetzungsvorbehalt. Y4-01 bleibt als strukturelle Arbeitseinsparung ohne Laufzeitbehauptung. Snapshot-Entwurf ausgewählt; Umsetzung sowie JVM/Room/Robolectric-, Native/Compose-, Widget-, Geräte-, Offline-, Upgrade- und CI-Nachweise offen. |
-| 6 Eltern | 4 von 25 Elternprüfungen abgeschlossen; 62 Ketten, 21 Gruppen und 9 Bereiche bleiben zu vergleichen. | [Historische Zuordnung](COMPONENTS.md) | P-Q, P-V und P-Z sind nur Planungsentscheidungen. Weitere Kindbefunde und unabhängige Elternangriffe vor Phase 7 fortführen. |
+| 6 Eltern | 4 von 25 Elternprüfungen dokumentiert; 68 Ketten und 25 Eltern-/Gruppenprüfungen sind die maßgebliche aktuelle Zählung. | [Historische Zuordnung](COMPONENTS.md) | 21 Eltern-/Gruppenprüfungen bleiben offen; P-Q, P-V und P-Z sind nur Planungsentscheidungen. Weitere Kindbefunde und unabhängige Elternangriffe vor Phase 7 fortführen. |
 | 7–12 | Noch offen | [Umbauten](PACKAGES.md) | Keine Produktfreigabe. |
 
 ### Aktueller Phase-6-Reconciliation-Gate auf `9120e24f14501f0879dc1d698084de982a44a69d`
@@ -61,7 +61,18 @@ Die neun atomaren Inventurbereiche sind die neun nicht aggregierten Bereiche aus
 | Arbeitsunterlagen | vollständig inventarisiert | offen |
 | Wurzel | vollständig inventarisiert | offen |
 
-Die zusammenfassende Überschrift „Gesamt“ ist kein zehnter Bereich. Blatt-, Ketten- und Elternstatus bleiben separat; die vollständige offene ID-Menge ist weiterhin ein Gate.
+Die zusammenfassende Überschrift „Gesamt“ ist kein zehnter Bereich. Blatt-, Ketten- und Elternstatus bleiben separat.
+
+#### Blatt-Reconciliation
+
+Die folgende Matrix ist die vollständige, aus `COMPONENTS.md` und den bestehenden Phase-6-Einträgen normalisierte Blattzuordnung. Bereichsangaben sind inklusiv; `S6b` ist die nicht numerische Zusatz-ID. „Dokumentiert“ bedeutet weiterhin nur statischer Befund/Entwurf, nicht Produktabnahme. Damit sind alle 295 IDs genau einmal zugeordnet: 197 dokumentiert und 98 offen.
+
+| Zustand | Blatt-IDs | Anzahl |
+| --- | --- | ---: |
+| dokumentiert | A1–A8; AA12–AA17; C1–C3; D1–D2, D4–D17; E1–E17; F3, F7–F8, F17; H1; I1–I12; L1–L12; M1–M15; O1–O8; Q1–Q13; R1–R9, R11; S4–S5, S10–S11; S6b; T1–T2; U1–U23; V1–V12; W1–W3; X1–X13; Y1–Y5, Y7–Y9; Z1–Z6 | 197 |
+| offen | AA1–AA11; B1–B2; CI1–CI17; D3; DO1–DO18; F1–F2, F4–F6, F9–F16; G1–G7; H2–H10; N1–N3; R10, R12; S1–S3, S6–S9, S12–S17; Y6, Y10 | 98 |
+
+Die offene ID-Menge ist damit explizit auditierbar; sie umfasst keine Ketten- oder Eltern-ID. Eine ID gilt erst nach unabhängiger Prüfung am integrierten Endstand als abgenommen. Bis dahin bleiben die offenen Room-, Laufzeit-, UI-, Offline-, Installations-, Upgrade- und Gerätenachweise sowie die Umsetzungssperre unverändert.
 
 ## Evidenz der Phasen 0–5
 
