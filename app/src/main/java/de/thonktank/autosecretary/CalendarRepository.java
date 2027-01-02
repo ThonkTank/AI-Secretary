@@ -27,7 +27,6 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -209,7 +208,6 @@ public final class CalendarRepository implements CalendarDataSource {
             selectionArgs = new String[]{GOOGLE_ACCOUNT_TYPE};
         }
         List<CalendarEventSnapshot> result = new ArrayList<>();
-        Map<String, Integer> fallbackOrdinals = new HashMap<>();
         try (Cursor cursor = resolver.query(builder.build(), columns, selection, selectionArgs,
                 CalendarContract.Instances.BEGIN + " ASC")) {
             if (cursor == null)
@@ -220,12 +218,8 @@ public final class CalendarRepository implements CalendarDataSource {
                 String title = cursor.getString(2);
                 long start = cursor.getLong(3);
                 boolean allDay = cursor.getInt(4) != 0;
-                String fallbackIdentity = (title == null ? "" : title.trim().toLowerCase(Locale.ROOT))
-                        + ":" + start + ":" + allDay;
-                int ordinal = fallbackOrdinals.getOrDefault(fallbackIdentity, 0);
-                fallbackOrdinals.put(fallbackIdentity, ordinal + 1);
                 result.add(toSnapshot(calendarId, eventId, title, start, allDay,
-                        zone, texts, ordinal));
+                        zone, texts));
             }
         } catch (SecurityException error) {
             logger.error(TAG, "Calendar permission disappeared during query", error);
@@ -247,19 +241,13 @@ public final class CalendarRepository implements CalendarDataSource {
 
     static CalendarEventSnapshot toSnapshot(long calendarId, long eventId, String title, long start,
                                              boolean allDay, ZoneId zone, UiTextProvider texts) {
-        return toSnapshot(calendarId, eventId, title, start, allDay, zone, texts, 0);
-    }
-
-    private static CalendarEventSnapshot toSnapshot(long calendarId, long eventId, String title,
-                                                     long start, boolean allDay, ZoneId zone,
-                                                     UiTextProvider texts, int fallbackOrdinal) {
         java.time.ZonedDateTime local = Instant.ofEpochMilli(start).atZone(zone);
         String time = allDay ? texts.text(R.string.calendar_all_day)
                 : local.format(DateTimeFormatter.ofPattern("HH:mm", Locale.GERMANY));
         String key = calendarId != 0L && eventId != 0L
                 ? "calendar:" + calendarId + ":event:" + eventId + ":start:" + start
                 : "calendar:fallback:" + (title == null ? "" : title.trim().toLowerCase(Locale.ROOT))
-                    + ":start:" + start + ":all-day:" + allDay + ":duplicate:" + fallbackOrdinal;
+                    + ":start:" + start + ":all-day:" + allDay;
         return new CalendarEventSnapshot(key, time,
                 title == null || title.trim().isEmpty() ? texts.text(R.string.calendar_untitled) : title,
                 allDay ? null : local);
