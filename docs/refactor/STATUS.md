@@ -399,3 +399,11 @@ Die konkrete Besitzer-/Dateiliste und die Pflichtproben sind noch offen. Es gibt
 Die vorherige P-Y6-Planung mit Generationstoken wurde unabhängig gegen den tatsächlichen Read-/Write-Steuerfluss geprüft und für diesen Befund ersetzt. LatestReadPipeline schützt bereits die Content-Read-Lebensdauer. Der belegte Race liegt in TodayViewModel: Queue-Snapshots entstehen vor dem stateLock und können in veralteter Reihenfolge in TodayScreenState veröffentlicht werden.
 
 Der nächste Umsetzungsschnitt ist deshalb lokal: Queue-Mutation, Snapshot-Erzeugung und State-Veröffentlichung für Acknowledge/Enqueue in denselben TodayViewModel-Lock verschieben. Keine Änderung an TodayScreenState, RewardEffectQueue, Renderer, Widget, Room, Timer oder Upgrade-Schema. Die Umsetzungssperre endet erst mit dem deterministischen Interleaving-Test und den getrennten Room-/Offline-/Geräte-/Upgrade-/CI-Nachweisen.
+
+## Aktueller Lauf: P-Y6-R1 Umsetzung auf `a94ee9e`
+
+- Wiederaufnahme: AGENTS.md auf Remote-main gelesen; eigene V2-Branches/PRs abgeglichen; keine offene eigene V2-PR; keine neue V2-Nutzervorgabe in #504/#519/#533.
+- Gesichert: Themenbranch `refactor/v2-07-p-y6-atomic-queue` erstellt. Produktdiff bislang ausschließlich `TodayViewModel.java`; Arbeitsunterlagen führen die Replanung und die vollständige Vergleichszeile.
+- Entscheidung: atomarer ViewModel-Reward-Abschnitt (P-Y6-R1). Keine Änderung an TodayScreenState, Queue-API, Renderer, Room, Timer, Widget, Kalender oder Upgrade-Schema.
+- Nachweis: statische Quellprüfung und unabhängige Gegenprüfungen angefordert. Deterministischer Interleaving-, Fehler-/Offline-, Rebind-/Neustart-, Geräte-, Installations-, Upgrade- und CI-Nachweis stehen vor Merge offen.
+- Nächster Schritt: unabhängige Gegenprüfungen auswerten, den Interleaving-Regressionsnachweis ergänzen, Pflichtchecks am letzten SHA ausführen und erst bei grünen Checks als eigener V2-PR gegen main squash-mergen.
