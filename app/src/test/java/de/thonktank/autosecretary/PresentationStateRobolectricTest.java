@@ -1147,6 +1147,12 @@ public final class PresentationStateRobolectricTest {
         assertEquals(2, repository.rewards.rewardBookings(occurrence).size());
         assertEquals(new RewardAnchorKey(RewardAnchorKey.Kind.STEP, second),
                 value().rewards.pending.get(1).source);
+
+        RewardEffect firstReward = value().rewards.pending.get(0);
+        viewModel.dispatch(new TodayAction.AcknowledgeReward(firstReward.id));
+        assertEquals(1, value().rewards.pending.size());
+        assertEquals(new RewardAnchorKey(RewardAnchorKey.Kind.STEP, second),
+                value().rewards.first().source);
     }
 
     private void acknowledgeTodayCommandError(String message) {
