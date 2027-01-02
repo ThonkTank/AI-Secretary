@@ -267,3 +267,15 @@ Die frische Gegenprüfung trennt drei noch nicht erfüllte Voraussetzungen für 
 - **P-V / gemeinsame Lesestände:** Die drei jüngsten Elterngegenprüfungen decken P-Q und P-Z ab, aber P-V nicht als eigenständige Gegenprüfung. Snapshot-Felder, Besitzer, Generation/Invalidierung, stale-command-Ergebnis und die Trennung von Today/ALL/SORT müssen vor Phase 7 konkret verglichen werden.
 
 Alle bisherigen Evidenzen bleiben statisch. Es gibt weiterhin keinen Room-, Laufzeit-, Offline-, Upgrade- oder Gerätenachweis für die ausgewählten Entwürfe. Daher werden keine Produktdateien geändert und Phase 7 nicht begonnen; die nächste Einheit ist die unabhängige P-V- und #504/#519-Gegenprüfung mit anschließender Aktualisierung von TARGET, PLANNING und STATUS.
+
+
+## Unabhängiger Vollständigkeitsabgleich
+
+Eine weitere frische Prüfung am SHA `80dbfa95bf58f971aeb990a1ad04cf90626b6622` bestätigt, dass Phase 6 nicht abgeschlossen ist:
+
+- 100 von 295 Blättern, 62 von 68 Ketten, 21 von 25 Gruppen, 9 Inventarbereiche und nur 3 von 24 Elternprüfungen sind im Statusregister noch offen.
+- `COMPONENTS.md` führt 25 `P-*`-Elternüberschriften, während `STATUS.md` mit 24 rechnet. Diese Zählung ist vor Phase 7 zu reconciliieren.
+- Die geforderte Vergleichszeile `ID | Nutzerziel | Ausgangslage | Bedienweg | Vorher | Kandidat/Nachher | Fehler/Rücknahme/Neustart | Evidenzart | Entscheidung` ist global noch nicht durchgängig belegt; vorhandene Tabellen mit weniger Spalten zählen nicht als vollständiger Nachweis.
+- Die aktuelle CI-Stichprobe war dokumentationsbeschränkt; übersprungene Android-/Upgrade-/Gate-Jobs sind kein Laufzeit-, Geräte-, Offline- oder Upgradebeleg.
+
+Kleinste nächste Einheit: **Y9 allein** (`TodayCoordinator`, `TodayFeatureState`, `TodayReducer` und zugehörige Tests). Y9 wird am aktuellen main gegen Y8 und K-Y3 bis zum Nutzerergebnis verfolgt und erhält genau eine vollständige Vergleichszeile. Danach wird angehalten, bevor K-Y3, die Y-Gruppe oder ein Elternentwurf erweitert wird.
