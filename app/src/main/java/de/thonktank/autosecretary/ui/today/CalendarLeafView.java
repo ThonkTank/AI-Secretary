@@ -42,8 +42,8 @@ public final class CalendarLeafView extends LinearLayout {
         title.setText(event.title);
         time.setTextColor(palette.calendarInk);
         title.setTextColor(palette.calendarInk);
-        label.setText(event.status ? context.getString(R.string.calendar_status)
-                : context.getString(R.string.calendar_fixed));
+        label.setText(event.status ? getContext().getString(R.string.calendar_status)
+                : getContext().getString(R.string.calendar_fixed));
         label.setTextColor(palette.calendarLabel);
     }
 }
