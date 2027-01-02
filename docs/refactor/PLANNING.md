@@ -123,9 +123,9 @@ Der Zielvertrag umfasst `ReadVersion(processToken, generation, readDay, invalida
 Repräsentative Vergleiche: alter Widget-Klick nach Today-Änderung, Management-Drag während Kataloginvalidierung, Flow-Wartezeitänderung von anderer Oberfläche, Prozessneustart mit altem Widget und Management-Reset ohne Zwischenzustand. Pflichtnachweise für Room/Robolectric, Fehler/Rücknahme/Restart, Offline, Upgrade, API 37 und Gerät bleiben offen.
 
 
-## Aktuelle Reconciliation auf `ee6ceed6397b5ba8ccf8fc7e153fd8e1d61d7465d`
+## Aktuelle Reconciliation auf `6362521b6918544468d0fabcd063ca8e44193497`
 
-Die früheren Basisangaben `25b1e408`, `98cb7d2`, `80dbfa9` und `2880c7de` bleiben historische Prüfstände der jeweiligen PRs. Für neue Phase-6-Befunde ist ausschließlich der integrierte Remote-`main` `ee6ceed6397b5ba8ccf8fc7e153fd8e1d61d7465d` maßgeblich. PR #763 änderte nur `docs/refactor/**`; der gelesene Produktcode-Stand `89c99b2` und die Tests blieben unverändert.
+Die früheren Basisangaben `25b1e408`, `98cb7d2`, `80dbfa9` und `2880c7de` bleiben historische Prüfstände der jeweiligen PRs. Für neue Phase-6-Befunde ist ausschließlich der integrierte Remote-`main` `6362521b6918544468d0fabcd063ca8e44193497` maßgeblich. PR #764 änderte nur `docs/refactor/**`; der gelesene Produktcode-Stand `89c99b2` und die Tests blieben unverändert.
 
 ### Nächste Einheit: Y3
 
