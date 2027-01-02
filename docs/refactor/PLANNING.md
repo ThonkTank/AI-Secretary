@@ -107,3 +107,8 @@ Die Wiederaufnahmeprüfung bestätigt: #504 und #519 bleiben offene, ausdrückli
 ## Phase-6-Gate nach der frischen Gegenprüfung
 
 Vor einer Phase-7-Auswahl werden die drei konkreten Lücken geschlossen: (1) eine kanonische Zustands- und Rückbuchungsmatrix für den Einzelaufschub aus #504, (2) eine eindeutige 1:1-Paarungsentscheidung für #519 einschließlich ungepaarter Fälle und (3) eine eigenständige P-V-Elternprüfung über Today, ALL, Verwaltung, Flow Runs, Widget, Generation/Stale, Neustart und Offline. Die vier appweiten Änderungsszenarien werden je Auswahl mit Vorher/Nachher, Fehler, Rücknahme, Restart, Room, Offline, Upgrade und Gerätewirkung als getrennte Evidenz geführt. Bis dahin bleiben die Kandidaten unverbindliche Planungsoptionen; keine Umsetzungspakete, Tests oder direkte main-Änderungen.
+
+
+## Nächste abgegrenzte Phase-6-Einheit: Y9
+
+Nach dem aktuellen Vollständigkeitsabgleich wird nur Blatt Y9 bearbeitet: `today-core/src/main/java/de/thonktank/autosecretary/presentation/today/TodayCoordinator.java`, `TodayFeatureState.java`, `TodayReducer.java` und die zugehörigen Tests. Der Aufrufer-/Rückweg wird gegen Y8 und K-Y3 verfolgt; Nutzerziel, Ausgangslage, Bedienweg, Vorher/Nachher, Fehler, Rücknahme, Neustart und Evidenzart erhalten eine vollständige Vergleichszeile. Y9 bleibt offen, bis die Dateien am aktuellen SHA gelesen und unabhängig gegengeprüft sind. Keine Ausweitung auf Ketten, Gruppen, Eltern oder Produktumbau in derselben Einheit.
