@@ -32,7 +32,8 @@ public final class TaskListProjection {
         scope = day.scope;
         this.priority = priority;
         rows = rows(day, catalog, priority);
-        taskCount = (int) rows.stream().filter(row -> row instanceof Execution).count();
+        taskCount = (int) rows.stream()
+                .filter(row -> row instanceof Execution || row instanceof Template).count();
     }
 
     /** Resolve menu actions against the filtered list even when the row is outside the viewport. */

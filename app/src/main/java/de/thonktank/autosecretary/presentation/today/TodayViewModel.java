@@ -168,7 +168,7 @@ public final class TodayViewModel extends ViewModel {
         DashboardInvalidationRouting routing = new DashboardInvalidationRouting(
                 invalidations, this::loadedDashboardDate, contents::calendarExpired);
         contentReads = DayRefresh.observe(routing.getContentChanges(), DayRefresh::today,
-                worker, collectionExecutor, contents::prepare, ignored -> contents.read(),
+                worker, collectionExecutor, this::prepareContent, ignored -> contents.read(),
                 this::publishContent, this::contentReadFailed);
         appearanceReads = LatestReadPipeline.reading(routing.getTodayPreferenceChanges(), worker,
                 collectionExecutor, this::loadAppearance, this::publishAppearance,
@@ -580,6 +580,16 @@ public final class TodayViewModel extends ViewModel {
             actions.add(key);
             publish(current.withRunningActions(actions));
             return true;
+        }
+    }
+
+    private void prepareContent(DayRefresh refresh) {
+        contents.prepare(refresh);
+        if (!contents.calendarPending()) return;
+        synchronized (stateLock) {
+            TodayUiModel today = current.today();
+            if (!today.calendar.isEmpty())
+                taskList.overviewChanged(today.withCalendar(Collections.emptyList()));
         }
     }
 

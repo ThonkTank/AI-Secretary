@@ -20,6 +20,7 @@ final class TodayContentReader {
     private LocalDate preparedDate;
     private TodayUiModel publishedDashboard;
     private volatile CalendarResult publishedCalendar;
+    private boolean calendarPending;
     private final Predicate<CalendarResult> isCurrent;
 
     TodayContentReader(Supplier<LocalDate> currentDate, Supplier<LocalDate> reconcile,
@@ -37,10 +38,15 @@ final class TodayContentReader {
         return last != null && !isCurrent.test(last);
     }
 
+    boolean calendarPending() { return calendarPending; }
+
     void prepare(DayRefresh change) {
         LocalDate date = change.getClock() == null ? currentDate.get() : change.getClock().getDate();
         boolean newDay = !date.equals(preparedDate);
-        if (newDay || change.getCalendar()) publishedCalendar = null;
+        if (newDay || change.getCalendar()) {
+            publishedCalendar = null;
+            calendarPending = true;
+        }
         if (newDay || change.getDashboard()) {
             publishedDashboard = null;
             preparedDate = null;
@@ -60,6 +66,7 @@ final class TodayContentReader {
     void published(Content content) {
         publishedDashboard = content.dashboard;
         publishedCalendar = content.calendar;
+        calendarPending = false;
     }
 
     static final class Content {

@@ -131,7 +131,7 @@ public final class WidgetPresenter {
             // Local timeline order can differ from instant order when clocks fall back.
             if (next == null || event.start.isBefore(next.start)) next = event;
         }
-        return next == null ? null : new WidgetUiModel.CalendarItem(next.time, next.title,
-                next.start == null && next.time.isEmpty());
+        return next == null ? null : new WidgetUiModel.CalendarItem(next.calendarKey, next.time,
+                next.title, next.start == null && next.time.isEmpty());
     }
 }
