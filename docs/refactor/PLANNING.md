@@ -136,7 +136,7 @@ Repräsentative Vergleiche: alter Widget-Klick nach Today-Änderung, Management-
 
 ## Aktuelle Reconciliation auf `fd03bd3260c069d2e6a2a2bbd490fbf196cb21bb`
 
-Die früheren Basisangaben `25b1e408`, `98cb7d2`, `80dbfa9`, `2880c7de`, `6362521` und `12740f8` bleiben historische Prüfstände der jeweiligen PRs. Für neue Phase-6-Befunde ist ausschließlich der integrierte Remote-`main` `fd03bd3260c069d2e6a2a2bbd490fbf196cb21bb` maßgeblich. PR #767 änderte nur `docs/refactor`/**; der gelesene Produktcode und die Tests blieben unverändert. Die Wiederaufnahmeprüfung von #504, #519 und #533 ergab keine neue, dieser V2-Arbeit zuzuordnende Produktentscheidung. Fremde offene PRs und sonstige Backlog-Aufgaben bleiben außen vor.
+Die früheren Basisangaben `25b1e408`, `98cb7d2`, `80dbfa9`, `2880c7de`, `6362521` und `12740f8` bleiben historische Prüfstände der jeweiligen PRs. Für neue Phase-6-Befunde ist ausschließlich der integrierte Remote-`main` `fd03bd3260c069d2e6a2a2bbd490fbf196cb21bb` maßgeblich. PR #767 änderte nur `docs/refactor/**`; der gelesene Produktcode und die Tests blieben unverändert. Die Wiederaufnahmeprüfung von #504, #519 und #533 ergab keine neue, dieser V2-Arbeit zuzuordnende Produktentscheidung. Fremde offene PRs und sonstige Backlog-Aufgaben bleiben außen vor.
 
 ### Unabhängige Y3-Gegenprüfung
 
