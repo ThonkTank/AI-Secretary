@@ -440,3 +440,5 @@ Der nächste Umsetzungsschnitt ist deshalb lokal: Queue-Mutation, Snapshot-Erzeu
 - Behoben: Ein abgebrochener Kalender-Read hinterlässt keinen stale Read-Marker für eine spätere reine Dashboard-/Room-Vorbereitung; der Widget-Status wird aus dem expliziten Statusfeld statt aus Zeit-/Start-Heuristiken abgeleitet.
 - Behoben: Ein geworfener Widget-Kalenderread wird als sichtbarer Fehlerstatus gerendert; die Status-Unterzeile behauptet nicht mehr „im Kalender, fest“.
 - Offen bis zur Endabnahme: Pflicht-CI am letzten SHA, echte Native-/Compose-/Widget-Rebind-/Recovery-Proben sowie Offline-, Upgrade- und Gerätebelege. Kein `AutoSecretary V2 FINAL`, keine Pause.
+
+- Remote-Trigger: Funktions- und Statusparitätskorrektur ist am PR-Head gesichert; Pflicht-CI muss diesen Head noch bestätigen.
