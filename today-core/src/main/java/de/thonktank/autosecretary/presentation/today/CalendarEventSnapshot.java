@@ -26,18 +26,30 @@ public final class CalendarEventSnapshot {
 
     private CalendarEventSnapshot(String calendarKey, String time, String title,
                                   ZonedDateTime timedStart, boolean status) {
+        this(calendarKey, time, title,
+                timedStart == null ? null : timedStart.toInstant(),
+                timedStart == null ? 0 : timedStart.getHour() * 60 + timedStart.getMinute(),
+                status);
+    }
+
+    private CalendarEventSnapshot(String calendarKey, String time, String title,
+                                  Instant start, int minuteOfDay, boolean status) {
         if (calendarKey == null || time == null)
             throw new IllegalArgumentException("Calendar event identity and time are required");
         this.calendarKey = calendarKey;
         this.time = time;
         this.title = title;
-        minuteOfDay = timedStart == null ? 0 : timedStart.getHour() * 60 + timedStart.getMinute();
-        start = timedStart == null ? null : timedStart.toInstant();
+        this.minuteOfDay = minuteOfDay;
+        this.start = start;
         this.status = status;
     }
 
     public static CalendarEventSnapshot status(String key, String label) {
         return new CalendarEventSnapshot(key, "", label, null, true);
+    }
+
+    public CalendarEventSnapshot withCalendarKey(String key) {
+        return new CalendarEventSnapshot(key, time, title, start, minuteOfDay, status);
     }
 
     private static String legacyKey(String time, String title, ZonedDateTime timedStart) {

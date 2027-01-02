@@ -122,8 +122,18 @@ public final class TodayUiModel {
             }
         }
         if (!ordered) scheduled.sort(order);
+        return withCalendarSnapshot(Collections.unmodifiableList(scheduled));
+    }
+
+    /**
+     * Attaches an already immutable, canonically ordered calendar snapshot without copying it.
+     * CalendarResult owns the single defensive copy at the provider boundary.
+     */
+    public TodayUiModel withCalendarSnapshot(List<CalendarEventSnapshot> events) {
+        if (events == calendar) return this;
+        if (events.isEmpty() && calendar.isEmpty()) return this;
         return new TodayUiModel(this, scope, focus,
-                Collections.unmodifiableList(scheduled));
+                java.util.Objects.requireNonNull(events));
     }
 
     public TodayUiModel select(String selectedKey) {

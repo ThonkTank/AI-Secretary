@@ -33,6 +33,8 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.util.Collections;
+import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -117,6 +119,28 @@ public final class CalendarIntegrationRobolectricTest {
         assertEquals(0, events.get(1).minuteOfDay);
         assertEquals(midnight, events.get(0).start);
         assertNull(events.get(1).start);
+    }
+
+    @Test public void snapshotKeysAndTieOrderAreStableWithoutProviderOrder() {
+        long begin = DAY.atTime(12, 0).atZone(ZoneId.of("UTC")).toInstant().toEpochMilli();
+        provider.add("Zulu", begin, false);
+        provider.add("Alpha", begin, false);
+        provider.addWithoutIds("Doppelt", begin + 60_000, false);
+        provider.addWithoutIds("Doppelt", begin + 60_000, false);
+
+        CalendarRepository repository = repository(ZoneId.of("UTC"));
+        CalendarResult first = repository.loadToday();
+        List<String> keys = first.events().stream().map(event -> event.calendarKey).toList();
+        assertEquals(List.of("Alpha", "Zulu", "Doppelt", "Doppelt"),
+                first.events().stream().map(event -> event.title).toList());
+        assertEquals(4, keys.stream().distinct().count());
+
+        Collections.reverse(provider.rows);
+        context.getContentResolver().notifyChange(CalendarContract.Events.CONTENT_URI, null);
+        CalendarResult second = repository.loadToday();
+        assertEquals(keys, second.events().stream().map(event -> event.calendarKey).toList());
+        assertEquals(List.of("Alpha", "Zulu", "Doppelt", "Doppelt"),
+                second.events().stream().map(event -> event.title).toList());
     }
 
     @Test public void changingDayDuringQueryDiscardsOldStartsAndReusesTheNewDay() {

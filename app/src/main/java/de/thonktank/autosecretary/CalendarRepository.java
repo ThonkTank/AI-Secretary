@@ -28,6 +28,7 @@ import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -232,8 +233,35 @@ public final class CalendarRepository implements CalendarDataSource {
             logger.error(TAG, "Calendar provider query failed", error);
             return new CalendarResult.Error(error, texts.text(R.string.calendar_error));
         }
-        result.sort(Comparator.comparingInt(event -> event.minuteOfDay));
-        return new CalendarResult.Success(result);
+        result.sort(Comparator.comparingInt((CalendarEventSnapshot event) -> event.minuteOfDay)
+                .thenComparing(event -> event.start == null ? Instant.MIN : event.start)
+                .thenComparing(event -> event.title.toLowerCase(Locale.ROOT))
+                .thenComparing(event -> event.time)
+                .thenComparing(event -> event.calendarKey));
+        return new CalendarResult.Success(materializeDuplicateKeys(result));
+    }
+
+    /** Provider rows without a usable identity still receive a stable snapshot identity. */
+    private static List<CalendarEventSnapshot> materializeDuplicateKeys(
+            List<CalendarEventSnapshot> sorted) {
+        Map<String, Integer> counts = new HashMap<>();
+        for (CalendarEventSnapshot event : sorted)
+            counts.merge(event.calendarKey, 1, Integer::sum);
+        if (counts.values().stream().allMatch(count -> count == 1)) return sorted;
+
+        Map<String, Integer> occurrences = new HashMap<>();
+        List<CalendarEventSnapshot> materialized = new ArrayList<>(sorted.size());
+        for (CalendarEventSnapshot event : sorted) {
+            int count = counts.get(event.calendarKey);
+            if (count == 1) {
+                materialized.add(event);
+                continue;
+            }
+            int occurrence = occurrences.merge(event.calendarKey, 1, Integer::sum) - 1;
+            materialized.add(event.withCalendarKey(
+                    event.calendarKey + ":duplicate:" + occurrence));
+        }
+        return materialized;
     }
 
     static CalendarEventSnapshot toSnapshot(String title, long start, boolean allDay, ZoneId zone,

@@ -132,6 +132,6 @@ public final class WidgetPresenter {
             if (next == null || event.start.isBefore(next.start)) next = event;
         }
         return next == null ? null : new WidgetUiModel.CalendarItem(next.calendarKey, next.time,
-                next.title, next.start == null && next.time.isEmpty());
+                next.title, next.status);
     }
 }

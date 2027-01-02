@@ -42,6 +42,10 @@ public final class RecordingCalendarProvider extends ContentProvider {
         rows.add(new Object[]{1L, nextEventId++, title, begin, allDay ? 1 : 0});
     }
 
+    public void addWithoutIds(String title, long begin, boolean allDay) {
+        rows.add(new Object[]{0L, 0L, title, begin, allDay ? 1 : 0});
+    }
+
     @Override public boolean onCreate() { return true; }
     @Override public Cursor query(Uri uri, String[] projection, String selection,
                                   String[] selectionArgs, String sortOrder) {

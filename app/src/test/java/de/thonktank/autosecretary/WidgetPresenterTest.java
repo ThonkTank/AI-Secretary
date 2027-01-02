@@ -131,6 +131,15 @@ public final class WidgetPresenterTest {
         }
     }
 
+    @Test public void statusRowsKeepTheirExplicitStatusSemantics() {
+        CalendarResult result = new CalendarResult.Error(new Exception(), "Kalender nicht verfügbar");
+        var item = presenter.present(new WidgetPresenter.CycleData(
+                DashboardFixtures.widgetDashboard(), result, palette, NOON),
+                WidgetSizeClassifier.Size.TALL).calendar;
+        assertTrue(item.status);
+        assertEquals("Kalender nicht verfügbar", item.title);
+    }
+
     private CalendarEventSnapshot timed(String title, String start) {
         var local = Instant.parse(start).atZone(ZoneOffset.UTC);
         return new CalendarEventSnapshot(local.toLocalTime().toString(), title, local);

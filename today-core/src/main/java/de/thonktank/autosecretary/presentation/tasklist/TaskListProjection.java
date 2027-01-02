@@ -9,10 +9,8 @@ import de.thonktank.autosecretary.presentation.today.TimelineTaskUiModel;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 /** One ordered snapshot for list rendering and drag. Selection only changes the expanded detail. */
@@ -99,14 +97,6 @@ public final class TaskListProjection {
         }
     }
 
-    private static String calendarRowKey(CalendarEventSnapshot event,
-                                         Map<String, Integer> occurrences) {
-        String base = event.calendarKey;
-        int occurrence = occurrences.getOrDefault(base, 0);
-        occurrences.put(base, occurrence + 1);
-        return occurrence == 0 ? base : base + ":" + occurrence;
-    }
-
     public static List<Row> rows(TodayUiModel today, TaskListCatalog catalog, boolean priority) {
         boolean all = today.scope == TaskListScope.ALL;
         if (catalog == null) catalog = TaskListCatalog.empty();
@@ -115,12 +105,11 @@ public final class TaskListProjection {
         List<CalendarEventSnapshot> events = showsCalendar(catalog, today.scope, priority)
                 ? today.calendar : Collections.emptyList();
         int next = 0;
-        Map<String, Integer> calendarOccurrences = new HashMap<>();
         for (var item : today.executions) {
             // Preserve manual order. Events precede the first matching or later slot, including ties.
             while (next < events.size() && events.get(next).minuteOfDay <= item.row.slot.anchorMinute) {
                 CalendarEventSnapshot event = events.get(next++);
-                rows.add(new Calendar(event, calendarRowKey(event, calendarOccurrences)));
+                rows.add(new Calendar(event, event.calendarKey));
             }
             var target = item.row.actionTarget;
             var definition = catalog.definition(target);
@@ -132,7 +121,7 @@ public final class TaskListProjection {
         }
         while (next < events.size()) {
             CalendarEventSnapshot event = events.get(next++);
-            rows.add(new Calendar(event, calendarRowKey(event, calendarOccurrences)));
+            rows.add(new Calendar(event, event.calendarKey));
         }
         if (all) for (var item : catalog.placements) {
             if (!represented.contains(item)) rows.add(new Template(item));

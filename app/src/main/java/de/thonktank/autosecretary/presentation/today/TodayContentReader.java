@@ -50,6 +50,7 @@ final class TodayContentReader {
     }
 
     void prepare(DayRefresh change) {
+        calendarReadStarted = false;
         LocalDate date = change.getClock() == null ? currentDate.get() : change.getClock().getDate();
         boolean newDay = !date.equals(preparedDate);
         boolean calendarChanged = newDay || change.getCalendar() || calendarExpired();
