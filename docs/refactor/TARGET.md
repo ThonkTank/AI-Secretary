@@ -1108,7 +1108,7 @@ Diese Zeilen sind Nutzervertrag und Prüfziel, keine Produktänderung. Die stati
 Dies ist eine strukturelle Planungsentscheidung, keine Produktänderung. Shared Read-Modelle dürfen keine Schreib-, Widget-, Timer-, Kalender-, Diagnose- oder Upgrade-Schutzgrenzen übernehmen. Pflichtnachweise bleiben offen.
 
 
-## 6 · Y3 – Dashboard-Projektion und unmittelbarer Reorder-Rückweg auf Remote-main `fcb32625aec400a13ddef200b0d7f40a68f4ad4b`
+## 6 · Y3 – Dashboard-Projektion und unmittelbarer Reorder-Rückweg auf Remote-main `fd03bd3260c069d2e6a2a2bbd490fbf196cb21bb`
 
 **Gelesene Einheit:** `DashboardProjection.java`, `CompletedTaskUiModel.java`, `FocusTaskUiModel.java`, `TimelineTaskUiModel.java`, `DashboardProjectionTest.java`; außerdem `TodayReducer.applyOpenOrder()`, `TodayFocusProjector`, `TodayViewModel`, native/Compose-Reorderwege, `DashboardPresenter` und `MoveTodayStep` bis zum transaktionalen Persistenzrückweg. Der enthaltene Produktcode bleibt der unveränderte Stand `89c99b2`.
 
@@ -1148,7 +1148,7 @@ Die frische Y9-Gegenprüfung wird als Arbeitsbefund erhalten, ohne die kanonisch
 - Keine Produktänderung, kein Testabschalten und keine Freigabe aus dieser Reconciliation.
 
 
-## 6 · Y4 – Kalender und Ausführungen auf Remote-main `fcb32625aec400a13ddef200b0d7f40a68f4ad4b`
+## 6 · Y4 – Kalender und Ausführungen auf Remote-main `fd03bd3260c069d2e6a2a2bbd490fbf196cb21bb`
 
 **Gelesene Kette:** `CalendarRepository`/`CalendarResult` → `TodayContentReader` → `TodayViewModel.publishContent()` → `TodayUiModel` sowie Native-, Compose- und Widget-Kalenderdarstellung. `LoadDashboard`, `RoomTodayQueueReader`, `DashboardProjection`, `TaskExecutions` und `TaskListScope` wurden bis zu ihren Testankern und Rückwegen verfolgt. Der Produktcode steht auf `12740f8`; PR #766 änderte ihn nicht.
 
