@@ -1092,27 +1092,36 @@ Diese Zeilen sind Nutzervertrag und Prüfziel, keine Produktänderung. Die stati
 Dies ist eine strukturelle Planungsentscheidung, keine Produktänderung. Shared Read-Modelle dürfen keine Schreib-, Widget-, Timer-, Kalender-, Diagnose- oder Upgrade-Schutzgrenzen übernehmen. Pflichtnachweise bleiben offen.
 
 
-## 6 · Y3 – Dashboard-Projektion und unmittelbarer Reorder-Rückweg auf `89c99b2`
+## 6 · Y3 – Dashboard-Projektion und unmittelbarer Reorder-Rückweg auf Remote-main `12740f89845a510c6f28b2c06fefd4c60d305f14`
 
-**Gelesene Einheit:** `DashboardProjection.java`, `CompletedTaskUiModel.java`, `FocusTaskUiModel.java`, `TimelineTaskUiModel.java`, `DashboardProjectionTest.java`; direkte Today-Abnehmer und der Rückweg über `TodayReducer.applyOpenOrder()` wurden mitgelesen.
+**Gelesene Einheit:** `DashboardProjection.java`, `CompletedTaskUiModel.java`, `FocusTaskUiModel.java`, `TimelineTaskUiModel.java`, `DashboardProjectionTest.java`; außerdem `TodayReducer.applyOpenOrder()`, `TodayFocusProjector`, `TodayViewModel`, native/Compose-Reorderwege, `DashboardPresenter` und `MoveTodayStep` bis zum transaktionalen Persistenzrückweg. Der enthaltene Produktcode bleibt der unveränderte Stand `89c99b2`.
 
-Die Projektion hält Row und Detail für dieselbe Ausführung zusammen, bewahrt den Unterschied zwischen sichtbarem Platz und ursprünglichem Aktionsplatz, trennt offene/erledigte Historie und lässt Flow-Ketten über eigene Flow-Targets laufen. Das ist ein sinnvoller gemeinsamer Read-Pfad; ein globaler Coordinator oder ein gemeinsamer Schreibbesitzer folgt daraus nicht.
+**Y3-01 · bestätigte Modellinkonsistenz.** `DashboardProjection.focus()` setzt `nextAction` auf den ersten offenen Schritttitel. Nach erfolgreichem Reorder ersetzt `TodayReducer.applyOpenOrder()` die Schrittfolge, übernimmt aber `focus.nextAction` unverändert. Aus `[A,B]` kann dadurch intern `steps=[B,A]` mit `nextAction=A` werden. `MoveTodayStep` schreibt die neue Position transaktional und liefert die bestätigte offene Reihenfolge zurück; der Fehler liegt im unmittelbaren lokalen Rückweg.
 
-**Y3-01 · offene Modellinkonsistenz.** `DashboardProjection.focus()` setzt `nextAction` zunächst auf den ersten offenen Schritt. Nach erfolgreicher Umsortierung baut `TodayReducer.applyOpenOrder()` die Schritte neu, übernimmt aber `focus.nextAction` unverändert. Aus `[A,B]` kann damit kurzfristig `[B,A]` mit `nextAction=A` werden. Zwei frische Prüfer bestätigen den Codebefund. Die konkrete sichtbare UI-Auswirkung ist noch nicht vollständig belegt, weil der aktuelle Fokus-Renderer den Wert nicht direkt liest; sie bleibt als Modell-/Zukunftsvertrag offen und darf nicht als bereits nachgewiesener sichtbarer Fehler bezeichnet werden.
+Die aktuelle sichtbare Produktwirkung ist **nicht** belegt: Native und Compose rendern die Schrittfolge und Aktionen aus den Schrittmodellen; ein direkter UI-Abnehmer von `nextAction` wurde im geprüften Pfad nicht gefunden. Der Befund ist deshalb ein echter Modell-/Vertragsbruch und ein Risiko für künftige oder indirekte Abnehmer, aber keine nachgewiesene aktuelle Fehlanzeige. Diese Unterscheidung bleibt für die Abnahme verbindlich.
 
 ### Verbindliche Vergleichszeile
 
 | ID | Nutzerziel | Ausgangslage | Bedienweg | Vorher | Kandidat/Nachher | Fehler/Rücknahme/Neustart | Evidenzart | Entscheidung |
 |---|---|---|---|---|---|---|---|---|
-| Y3 | Offene Schritte in stabiler Reihenfolge sehen und den tatsächlich nächsten Schritt ausführen | Dashboard → Today projiziert Row/Detail; Reorder bestätigt die neue offene Reihenfolge | Today → Fokus → Drag/Accessibility → persistieren → Rückmeldung | Nach A→B kann die neue Schrittfolge B,A mit altem `nextAction=A` zurückkehren; Row/Detail-Identität und sichtbarer/ursprünglicher Platz sind sonst getrennt korrekt | Gemeinsame Ableitung von Schrittfolge und `nextAction` aus dem bestätigten Bestand; keine Änderung an Kalender-, Flow-, Reward-, Room- oder Gerätebesitz | Erfolgs-, Fehler-, stale-command- und Rebind-Fälle; Room/Reload/Neustart; Y4-Kalender-, K-Y1-Filter- und K-Y2-Flow-Fälle separat. Fehlende Nachweise bleiben offen | Frische unabhängige statische Prüfungen am SHA `89c99b2`; vorhandene Tests gelesen, nicht als ausgeführt behauptet | Offen; gezielter A→B-Test und unmittelbare Produktpfadprüfung vor Freigabe |
+| Y3-01 | Offene Schritte in stabiler Reihenfolge sehen und den tatsächlich nächsten Schritt ausführen | Today projiziert `[A,B]` und `nextAction=A`; Nutzer ordnet A hinter B | Today → Fokus → Drag oder Bedienhilfe → bestätigen → Rückmeldung | Persistenz bestätigt `[B,A]`; lokales Modell kann `[B,A]` mit `nextAction=A` enthalten. Die aktuelle UI zeigt daraus noch keine belegte falsche Aktion | Schrittfolge und `nextAction` werden aus demselben bestätigten offenen Bestand abgeleitet; keine neue globale Zustandsquelle und kein Besitzerwechsel für Room, Reward, Timer oder Gerät | Fehler/stale/Rebind verwerfen die Vorschau; Erfolg `MOVED` und `NO_CHANGE`; Room-Reload, Neustart und gleiche Titel/Sortierschlüssel separat nachweisen. Keine eigene Reorder-Undo-Semantik erfinden | Drei frische unabhängige statische Prüfungen am SHA `12740f8`; vorhandene JVM-/Robolectric-/Instrumentation-Anker gelesen, nicht ausgeführt | Als Modellkorrektur offen; sichtbare Produktänderung nicht behaupten. A→B-Regressionsfall und unmittelbarer Native-/Compose-Pfad vor einer Freigabe nachweisen |
+
+### Konkurrierende strukturelle Entwürfe
+
+| Entwurf | Nutzen | Kosten/Grenzen | Y3-Entscheidung |
+|---|---|---|---|
+| A · Lokale reine Neuberechnung im Reducer | Kleinster Eingriff; bestätigt die offene Reihenfolge direkt im bestehenden Rückweg; Persistenz- und Lebensdauergrenzen bleiben unverändert | Kann neben `TodayFocusProjector` weitere lokale Ableitung belassen; Invariante muss bei jedem Erzeuger gelten | Für einen isolierten Y3-Fix plausibel, aber gegen den Elternvergleich Y8 zu halten |
+| B · Gemeinsamer unveränderlicher Focus-/Row-Projektionsschritt | Schrittfolge, Headeraktion, Row-Aktion und Auswahl aus einem Bestand; weniger doppelte Ableitung bei gleicher Nutzerabsicht | Größerer Schnitt; Auswahl-/Flow-/ALL-Sonderregeln müssen erhalten bleiben | Als Y8-Elternkandidat weiterführen, nicht in Y3 vorwegnehmen |
+| C · Vollständiges Re-Read nach Commit | Room ist sofortige Quelle für die gesamte Projektion | Mehr Arbeit und Latenz, mögliche Zwischenzustände; vermischt Y3 nicht nötige Read-/Write-/Lebensdauergrenzen | Verworfen für Y3 |
+
+Y3 entscheidet damit keinen globalen Coordinator und keinen vollständigen Room-Re-Read. Die strukturelle Auswahl zwischen A und B erfolgt erst mit Y8/K-Y3 und den betroffenen Elternketten. Eine spätere Umsetzung muss die gleiche `nextAction`-Invariante ohne Verhaltens- oder Schutzverlust herstellen.
 
 ### Gegenprüfung und Abgrenzung
 
-- Die bestehende `DashboardProjectionTest`-Abdeckung prüft manuelle Reihenfolge, Today/ALL, History und Tageswechsel; sie prüft nicht den Titelwechsel A→B nach einem bestätigten Reorder.
-- `TodayReducerTest` prüft die neue ID-Reihenfolge und Phasen, aber nicht `nextAction` mit unterschiedlichen Schritttiteln.
-- Gleiche Sortierschlüssel in erledigter History haben noch keinen expliziten deterministischen Tie-Break-Nachweis. Dieser Befund bleibt getrennt von Y3-01.
-- Y4-Kalender-Read-Snapshot, K-Y1-Filter-/Platzgleichstand und K-Y2-Flow-/Buchungsnachweis werden nicht als Y3-Nachweis gezählt.
-- Offline, Upgrade, API-37, Gerätewirkung und vollständige CI bleiben unabhängige Pflichtnachweise. Der dokumentationsbeschränkte CI-Lauf am SHA `89c99b2` ersetzt diese nicht.
+- `TodayReducerTest` prüft die bestätigte ID-Reihenfolge, aber keinen A→B-Fall mit unterschiedlichen Titeln und keiner `nextAction`-Assertion. `DashboardProjectionTest` prüft `nextAction` nur bei leerer Schrittfolge/Fallback.
+- Native und Compose verwenden denselben Begin/Preview/Drop-Ablauf und behalten Schrittaktionen an der Schritt-ID; der direkte sichtbare Renderer liest `nextAction` nicht.
+- Fehler-, stale-command-, Rebind-, Room-Reload-, Prozessneustart- und Gerätefälle sind statisch verfolgt, aber nicht als Laufzeitnachweis behauptet.
+- History-Tie-Break, Y4-Kalender, K-Y1-Filter, K-Y2-Flow, Offline, Upgrade, API 37 und CI bleiben getrennte Nachweise.
 
 ## 6 · Y9-Reconciliation (nicht nächste Einheit)
 

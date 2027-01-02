@@ -123,15 +123,24 @@ Der Zielvertrag umfasst `ReadVersion(processToken, generation, readDay, invalida
 Repräsentative Vergleiche: alter Widget-Klick nach Today-Änderung, Management-Drag während Kataloginvalidierung, Flow-Wartezeitänderung von anderer Oberfläche, Prozessneustart mit altem Widget und Management-Reset ohne Zwischenzustand. Pflichtnachweise für Room/Robolectric, Fehler/Rücknahme/Restart, Offline, Upgrade, API 37 und Gerät bleiben offen.
 
 
-## Aktuelle Reconciliation auf `6362521b6918544468d0fabcd063ca8e44193497`
+## Aktuelle Reconciliation auf `12740f89845a510c6f28b2c06fefd4c60d305f14`
 
-Die früheren Basisangaben `25b1e408`, `98cb7d2`, `80dbfa9` und `2880c7de` bleiben historische Prüfstände der jeweiligen PRs. Für neue Phase-6-Befunde ist ausschließlich der integrierte Remote-`main` `6362521b6918544468d0fabcd063ca8e44193497` maßgeblich. PR #764 änderte nur `docs/refactor/**`; der gelesene Produktcode-Stand `89c99b2` und die Tests blieben unverändert.
+Die früheren Basisangaben `25b1e408`, `98cb7d2`, `80dbfa9`, `2880c7de` und `6362521` bleiben historische Prüfstände der jeweiligen PRs. Für neue Phase-6-Befunde ist ausschließlich der integrierte Remote-`main` `12740f89845a510c6f28b2c06fefd4c60d305f14` maßgeblich. PR #765 änderte nur `docs/refactor/**`; der gelesene Produktcode und die Tests blieben unverändert. Die Wiederaufnahmeprüfung ergab keine neue ausdrücklich V2-zugeordnete Nutzervorgabe; #504 und #519 bleiben die zugeordneten Gegenproben. Fremde offene PRs und sonstige Backlog-Aufgaben bleiben außen vor.
 
-### Nächste Einheit: Y3
+### Unabhängige Y3-Gegenprüfung
 
-Y3 umfasst `DashboardProjection.java`, `CompletedTaskUiModel.java`, `FocusTaskUiModel.java`, `TimelineTaskUiModel.java` und `DashboardProjectionTest.java`. Die Einheit wird bis zu den konkreten Today-Abnehmern, dem Rückweg nach einer Umsortierung und den getrennten Y4/K-Y1/K-Y2-Grenzen verfolgt.
+Drei frische Prüfer lasen Y3 am identischen SHA ohne gemeinsamen Verlauf. Alle bestätigten Y3-01 als Modellinkonsistenz: `DashboardProjection.focus()` setzt `nextAction` aus dem ersten offenen Schritt, `applyOpenOrder()` ersetzt danach nur die Schrittfolge. Der Nutzerweg läuft über Native und Compose mit demselben Reorder-Ablauf bis `MoveTodayStep` und transaktionalem Room-Schreiben; `MOVED`/Fehler/Rücknahme sind getrennt modelliert.
 
-| ID | Nutzerziel | Ausgangslage | Bedienweg | Vorher | Kandidat/Nachher | Fehler/Rücknahme/Neustart | Evidenzart | Entscheidung |
-|---|---|---|---|---|---|---|---|---|
-| Y3 | Offene Schritte in stabiler Reihenfolge sehen und den tatsächlich nächsten Schritt ausführen | `DashboardProjection` berechnet `nextAction` aus dem ersten offenen Schritt; der bestätigte Reorder aktualisiert nur die Schrittfolge | Today → Fokus → Schritt ziehen → speichern → sofortige Rückgabe | Row/Detail-Identität ist konsistent; nach erfolgreichem A→B-Reorder kann die Schrittfolge B,A bei `nextAction` A bleiben; Test prüft die ID-Reihenfolge, nicht den Titel | Schrittfolge und `nextAction` aus demselben bestätigten offenen Bestand ableiten; Y3 bleibt eine immutable Projektion, keine neue globale Zustandsinstanz | Fehler-, stale- und Rebind-Grenzen sind im Reducer angelegt; unmittelbare ViewModel-/Native-/Compose-Rückmeldung, Room/Reload/Neustart und gleiche Sortierschlüssel der History noch nicht vollständig belegt | Zwei frische statische Quell-/Testprüfungen am aktuellen SHA; vorhandene JVM-/Robolectric-/Upgrade-Anker nur getrennt berücksichtigt; kein vollständiger Laufzeitlauf | Offen; A→B-Regressionsfall und Abnehmer-/Persistenznachweise vor einer Freigabe ergänzen |
-| Y9 | Offene Schritte auswählen und umordnen | Y9 wurde nur als Reconciliation-Gegenprüfung gelesen, nicht als nächste kanonische Einheit | Today-Fokus → Drag/Accessibility → Coordinator → Room → Rückmeldung | Fremde Start-ID wird am Reducer-Rand akzeptiert; `nextAction` kann nach Reorder veralten | Als spätere kanonische Y9-Einheit mit Y8/K-Y3 vollständig prüfen; keine Vorwegnahme einer Umsetzung | Keine Produktwirkung aus der Reconciliation; Laufzeit-/Room-/Gerätebelege offen | Frische statische Gegenprüfung; nicht als Fortschritt der kanonischen Reihenfolge gezählt | Offen, zurückgestellt bis Y3–Y8 |
+Der Vorher-Nachher-Vergleich bleibt eng: Ziel ist ein konsistenter unveränderlicher Focus-Lesestand, in dem `steps[0]` und `nextAction` denselben offenen Schritt meinen. Aktuell ist keine sichtbare Fehlanzeige nachgewiesen, weil die geprüften Renderer `nextAction` nicht direkt verwenden und Schrittaktionen über IDs laufen. Deshalb wird keine UI-Änderung behauptet und keine globale Koordination oder vollständige Neulesung vorweggenommen. Der lokale Reducer-Fix und der spätere gemeinsame Focus-/Row-Projektionsschritt bleiben als konkurrierende Entwürfe mit dem Y8-Elternvergleich verknüpft.
+
+### Y3-Vergleichs- und Abnahmelücken
+
+- A→B mit unterschiedlichen Titeln, `MOVED` und `NO_CHANGE`: `steps=[B,A]` und `nextAction=B`.
+- Teilweise erledigte Schritte sowie `conditionText`, `markDone` und `allDone`-Fallbacks.
+- Fehler, stale command, Rebind/Refresh, Room-Reload und Prozessneustart.
+- Unmittelbarer Native-/Compose-Pfad nach bestätigtem Reorder; Offline, Upgrade, API 37, Gerät und CI getrennt.
+- Gleiche Sortierschlüssel/History-Tie-Break und Y4/K-Y1/K-Y2 nicht als Y3-Nachweis zählen.
+
+### Nächste Einheit
+
+Y3 bleibt als offene Phase-6-Blatteinheit dokumentiert. Die nächste kanonische Einheit wird erst nach dem Projektkatalog bestimmt; Y9 bleibt die notwendige Reconciliation und wird nicht vorgezogen. Bis zur unabhängigen Elternauswahl bleiben alle Produktänderungen gesperrt; nur Arbeitsunterlagen werden fortgeführt.
