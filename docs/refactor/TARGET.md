@@ -1080,7 +1080,7 @@ Die drei Gegenprüfungen bestätigen als dauerhafte Zielstruktur eng begrenzte g
 
 ## 6 – Aktueller Remote-main nach PR #760
 
-Der aktuelle integrierte Vergleichsstand ist `80dbfa95bf58f971aeb990a1ad04cf90626b6622`. Der Abgleich seit `98cb7d2bc553767d7cc88a7f38b38df5dda653df` betrifft ausschließlich `docs/refactor/**`; Produktcode, Tests und das beobachtbare Verhalten sind unverändert. Die vier appweiten Änderungsszenarien, Fehler-, Rücknahme-, Neustart-, Offline-, Upgrade- und Gerätepflichten gelten unverändert. Vor Umsetzung sind betroffene Produktpfade gegen diesen SHA zu lesen und die Nachweise am endgültigen Diff zu wiederholen.
+Der historische integrierte Vergleichsstand war `80dbfa95bf58f971aeb990a1ad04cf90626b6622`. Der Abgleich seit `98cb7d2bc553767d7cc88a7f38b38df5dda653df` betrifft ausschließlich `docs/refactor/**`; Produktcode, Tests und das beobachtbare Verhalten sind unverändert. Die vier appweiten Änderungsszenarien, Fehler-, Rücknahme-, Neustart-, Offline-, Upgrade- und Gerätepflichten gelten unverändert. Vor Umsetzung sind betroffene Produktpfade gegen den aktuellen Main `9120e24f14501f0879dc1d698084de982a44a69d` zu lesen und die Nachweise am endgültigen Diff zu wiederholen.
 
 
 ## 6 – Phase-6-Gate: Einzelaufschub, Transfer und Lesestand
@@ -1094,7 +1094,7 @@ Diese Ergänzung präzisiert den bestehenden Verhaltensvertrag für die nächste
 | Mehrere offene Ausführungen werden übertragen | Jede Quelle wird höchstens einmal mit höchstens einem Ziel gepaart; ungepaarte Ausführungen bleiben explizit und werden nicht still verschmolzen. | Paarungsschlüssel, Tie-Break, Teilwerte, Quelllöschung, Timer und Rücknahme werden vor Umsetzung festgelegt und in Room geprüft. |
 | Lesestand ist veraltet | Sichtbare Daten bleiben konsistent; ein veralteter Schreibbefehl verändert keinen fremden neueren Stand und meldet das bestehende fachliche Ergebnis. | Snapshot-Felder, Besitzer, Generation, Invalidierung, stale-command-Ergebnis sowie Today/ALL/SORT-Grenzen müssen in P-V unabhängig verglichen werden. |
 
-Diese Zeilen sind Nutzervertrag und Prüfziel, keine Produktänderung. Die statische Gegenprüfung am Remote-`main` `80dbfa95bf58f971aeb990a1ad04cf90626b6622` hat die erforderlichen Room-, Prozessneustart-, Offline-, Upgrade- und Gerätebelege noch nicht erbracht.
+Diese Zeilen sind Nutzervertrag und Prüfziel, keine Produktänderung. Die statische Gegenprüfung am historischen Remote-`main` `80dbfa95bf58f971aeb990a1ad04cf90626b6622` hat die erforderlichen Room-, Prozessneustart-, Offline-, Upgrade- und Gerätebelege noch nicht erbracht.
 
 
 ## 6 – P-V-Lesestand und stale Schreibbefehle
