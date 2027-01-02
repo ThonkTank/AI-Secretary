@@ -21,6 +21,7 @@ final class TodayContentReader {
     private TodayUiModel publishedDashboard;
     private volatile CalendarResult publishedCalendar;
     private boolean calendarPending;
+    private boolean calendarReadStarted;
     private final Predicate<CalendarResult> isCurrent;
 
     TodayContentReader(Supplier<LocalDate> currentDate, Supplier<LocalDate> reconcile,
@@ -40,15 +41,19 @@ final class TodayContentReader {
 
     boolean calendarPending() { return calendarPending; }
 
+    boolean calendarReadStarted() { return calendarReadStarted; }
+
     void calendarFailed() {
         publishedCalendar = null;
         calendarPending = false;
+        calendarReadStarted = false;
     }
 
     void prepare(DayRefresh change) {
         LocalDate date = change.getClock() == null ? currentDate.get() : change.getClock().getDate();
         boolean newDay = !date.equals(preparedDate);
-        if (newDay || change.getCalendar()) {
+        boolean calendarChanged = newDay || change.getCalendar() || calendarExpired();
+        if (calendarChanged) {
             publishedCalendar = null;
             calendarPending = true;
         }
@@ -63,15 +68,23 @@ final class TodayContentReader {
 
     Content read() {
         LocalDate date = java.util.Objects.requireNonNull(preparedDate);
-        return new Content(date,
-                publishedDashboard == null ? dashboard.apply(date) : publishedDashboard,
-                publishedCalendar == null || calendarExpired() ? calendar.get() : publishedCalendar);
+        TodayUiModel currentDashboard = publishedDashboard == null
+                ? dashboard.apply(date) : publishedDashboard;
+        CalendarResult currentCalendar;
+        if (publishedCalendar == null || calendarExpired()) {
+            calendarReadStarted = true;
+            currentCalendar = calendar.get();
+        } else {
+            currentCalendar = publishedCalendar;
+        }
+        return new Content(date, currentDashboard, currentCalendar);
     }
 
     void published(Content content) {
         publishedDashboard = content.dashboard;
         publishedCalendar = content.calendar;
         calendarPending = false;
+        calendarReadStarted = false;
     }
 
     static final class Content {
