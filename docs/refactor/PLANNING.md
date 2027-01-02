@@ -214,7 +214,7 @@ Die Änderung wird in drei Nachweisen getrennt: (1) Status-/Pending-Parität, (2
 
 ## Y4-Implementierungs- und Gegenprüfungsprotokoll
 
-Der ausgewählte Snapshot-Entwurf wird in PR #783 umgesetzt. Maßgebliche Vereinfachung: Der Kalenderprovider ist weiterhin einzige Cache-/ID-Quelle; Renderer erhalten stabile Schlüssel und Status, während TaskExecutions, Room, Reward, Timer und eigene Widget-/Today-Lebensdauern getrennt bleiben. `CalendarResult.Success` übernimmt die einzige kanonische Sortierung; `TodayUiModel` behält nur die notwendige defensive Besitzkopie und sortiert nicht erneut. Ein direkter Verhaltensvergleich führte zu drei bewussten Regeln:
+Der ausgewählte Snapshot-Entwurf wird in PR #783 umgesetzt. Maßgebliche Vereinfachung: Der Kalenderprovider ist weiterhin einzige Cache-/ID-Quelle; Renderer erhalten stabile Schlüssel und Status, während TaskExecutions, Room, Reward, Timer und eigene Widget-/Today-Lebensdauern getrennt bleiben. `TodayUiModel.withCalendar()` übernimmt die einzige kanonische Sortierung an der gemeinsamen UI-Snapshot-Grenze und besitzt die Liste defensiv; `CalendarRepository` und `CalendarResult.Success` sortieren nicht zusätzlich. Ein direkter Verhaltensvergleich führte zu drei bewussten Regeln:
 
 1. Erfolgreich leer bleibt leer; PermissionMissing, ProviderUnavailable und Error werden im vorhandenen Kalenderbereich als Status sichtbar.
 2. Bei Pending/Fehler wird der alte Today-Kalender vor dem neuen Ergebnis entfernt; ein Fehler wird als ERROR und nicht als EMPTY veröffentlicht.
