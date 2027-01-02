@@ -59,7 +59,7 @@ Für spätere Elternvergleiche ist S6b an K-S1/K-S2/K-Z3, S1/S4/S5/S6/S11 sowie 
 
 ### Maßgeblicher Phase-6-Referenzstand
 
-Der maßgebliche Vergleichsstand für die weitere Phase-6-Arbeit ist der aktuelle Remote-`main` `25b1e408f250bd242ad0b3c0adbe1106fccec197` (PR #755, 2027-01-01). Ältere Hashes in den Befundüberschriften sind historische Lesestände; vor einer strukturellen Auswahl sind betroffene Produktpfade gegen `25b1e408f250bd242ad0b3c0adbe1106fccec197` zu revalidieren. Der Vorher-Nachher-Vergleich muss je Szenario genau diesen Bestand als Vorher festhalten.
+Der maßgebliche Vergleichsstand für die weitere Phase-6-Arbeit ist der aktuelle Remote-`main` `80dbfa95bf58f971aeb990a1ad04cf90626b6622` (integriert nach PR #760, 2027-01-01). Ältere Hashes in den Befundüberschriften sind historische Lesestände; vor einer strukturellen Auswahl sind betroffene Produktpfade gegen `80dbfa95bf58f971aeb990a1ad04cf90626b6622` zu revalidieren. Der Vorher-Nachher-Vergleich muss je Szenario genau diesen Bestand als Vorher festhalten.
 
 ### Verbindliche Vergleichszeile
 
@@ -95,3 +95,20 @@ Die Wiederaufnahmeprüfung hat keine neue Nutzervorgabe ergeben: #504 und #519 b
 Drei frische Prüfer haben die noch offenen Elternbereiche ohne Verlauf am selben Produktstand bis zu Persistenz, Rückweg und Gerätewirkung verfolgt. Die konkreten Auswahlentscheidungen und Vergleichszeilen stehen in [TARGET](TARGET.md#6--frische-unabhängige-elterngegenprüfung-auf-98cb7d2). Gemeinsames Ergebnis: eng begrenzte immutable Lese-/Identitätsprojektionen mit getrennten typisierten Schreibbefehlen; globale Coordinatoren sind wegen vermischter Lebensdauern, Schutz- und Recoverygrenzen verworfen.
 
 Vor einer Phase-7-Auswahl bleiben die Pflichtproben offen. Zusätzlich zu den vier appweiten Szenarien sind die in TARGET genannten Fälle für Editor/Flow/Run/Today/UI, #504/#519/#533, Chat-Revision, Flow-Preview/Start, Timer-Commit/Alarm/Boot, Kalender-Rechteverlust, Widget-Lifecycle, Diagnose-Gate, Offline, Upgrade 36–39 und API 37 auszuführen. Die unabhängigen Berichte sind statische Evidenz und begründen keine Laufzeit- oder Gerätebehauptung. Bereits geprüfte Blatt- und Elternbefunde werden nicht doppelt gezählt; neue Nachweise müssen am aktuellen integrierten main wiederholt werden.
+
+
+## Aktuelle Arbeitsgrundlage nach PR #760
+
+Der Remote-Stand `80dbfa95bf58f971aeb990a1ad04cf90626b6622` ist die Vorher-Basis für neue Phase-6-Vergleiche. Gegenüber `98cb7d2bc553767d7cc88a7f38b38df5dda653df` wurden nur die drei Refactor-Arbeitsunterlagen fortgeschrieben; es gibt keinen neuen Produkt- oder Testpfad. Die bisherigen Blatt-, Ketten- und Elternbefunde bleiben Evidenz, müssen aber vor jeder Umsetzung an betroffenen aktuellen Dateien gegen diesen SHA revalidiert werden.
+
+Die Wiederaufnahmeprüfung bestätigt: #504 und #519 bleiben offene, ausdrücklich zugeordnete Gegenproben; #533 bleibt eine abgeschlossene Abgrenzung. Fremde offene PRs und nicht ausdrücklich V2-bezogene Issues sind keine Arbeitsaufträge. Die nächste Auswahl muss weiterhin je ID eine Vergleichszeile mit Nutzerziel, Ausgangslage, Bedienweg, Vorher/Nachher, Fehler/Rücknahme/Neustart und Evidenzart liefern. Eine Elternentscheidung darf erst in einen Umbau übergehen, wenn die offenen Kindbefunde, die vier appweiten Änderungsszenarien und die Schutz-/Offline-/Upgrade-/Geräteprüfungen vollständig verknüpft sind.
+
+
+## Phase-6-Gate nach der frischen Gegenprüfung
+
+Vor einer Phase-7-Auswahl werden die drei konkreten Lücken geschlossen: (1) eine kanonische Zustands- und Rückbuchungsmatrix für den Einzelaufschub aus #504, (2) eine eindeutige 1:1-Paarungsentscheidung für #519 einschließlich ungepaarter Fälle und (3) eine eigenständige P-V-Elternprüfung über Today, ALL, Verwaltung, Flow Runs, Widget, Generation/Stale, Neustart und Offline. Die vier appweiten Änderungsszenarien werden je Auswahl mit Vorher/Nachher, Fehler, Rücknahme, Restart, Room, Offline, Upgrade und Gerätewirkung als getrennte Evidenz geführt. Bis dahin bleiben die Kandidaten unverbindliche Planungsoptionen; keine Umsetzungspakete, Tests oder direkte main-Änderungen.
+
+
+## Nächste abgegrenzte Phase-6-Einheit: Y9
+
+Nach dem aktuellen Vollständigkeitsabgleich wird nur Blatt Y9 bearbeitet: `today-core/src/main/java/de/thonktank/autosecretary/presentation/today/TodayCoordinator.java`, `TodayFeatureState.java`, `TodayReducer.java` und die zugehörigen Tests. Der Aufrufer-/Rückweg wird gegen Y8 und K-Y3 verfolgt; Nutzerziel, Ausgangslage, Bedienweg, Vorher/Nachher, Fehler, Rücknahme, Neustart und Evidenzart erhalten eine vollständige Vergleichszeile. Y9 bleibt offen, bis die Dateien am aktuellen SHA gelesen und unabhängig gegengeprüft sind. Keine Ausweitung auf Ketten, Gruppen, Eltern oder Produktumbau in derselben Einheit.
