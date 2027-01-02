@@ -1301,3 +1301,35 @@ Gelesene Einheit: TodayViewModel.publishContent(), publishRewards(), TodayScreen
 ### Umsetzungsgrenze und Abnahme
 
 Die nächste Planung muss den minimalen Besitzer der Generation festlegen und TodayContentReader.Content/den Content-Read-Eintrag, TodayViewModel/TaskList-Rückweg und TodayScreenState nur soweit erweitern, wie der Race-Nachweis es verlangt. Keine Generation wird in Room, Reward-Ledger, Widget oder globale App-Zustände kopiert. Vor Produktcode sind ein deterministischer verzögerter-Read-Race, eine erfolgreiche Normalfolge, ein stale-Fehler ohne Schreibwirkung, Acknowledge/Rücknahme, Prozessneustart und Offline nach derselben Vorher-Nachher-Methode zu prüfen.
+
+
+## 6 · P-Y6-Reconciliation – tatsächlicher Elternrace am integrierten main 77677b929dcdb51e80c95d9794997508409bb0b3
+
+Die vorherige P-Y6-Planung wählte vorsorglich eine generationsgebundene Content-Publikation. Die frische unabhängige Code-/Verhaltensgegenprüfung hat diese Auswahl gegen den tatsächlichen Steuerfluss korrigiert und ersetzt sie für die Umsetzung.
+
+### Reconciliierter Befund
+
+- LatestReadPipeline verwendet collectLatest, interruptible reads und ensureActive vor der Veröffentlichung; ein durch die Datenänderung ausgelöster neuer Content-Read verwirft den alten Read bereits an dieser Grenze.
+- Der konkrete Race liegt in TodayViewModel: rewardQueue.acknowledge(id) bzw. rewardQueue.enqueue(effect) erzeugen den Snapshot vor dem Eintritt in publishRewards()/stateLock. Zwischen Snapshot-Erzeugung und Veröffentlichung kann ein neuerer Queue-Stand veröffentlicht werden; der ältere Snapshot kann danach zurückkehren.
+- TodayScreenState ist bereits ein vollständiger unveränderlicher Snapshot und bewahrt bei withRewards() die übrigen Today-Felder. RewardEffectQueue besitzt korrekte FIFO-, ID- und Dedup-Semantik; ihr API muss für den kleinsten Fix nicht verändert werden.
+- Ein Generationstoken würde die Korrektur über State-Fixtures, Renderer, Compose, Preview und Prozessneustart ausweiten, obwohl der belegte Fehler lokal durch atomare Queue-Mutation, Snapshot-Erzeugung und State-Veröffentlichung lösbar ist.
+
+### Entwurfsvergleich und Entscheidung
+
+| Entwurf | Zielstruktur | Vorteil | Nachteil/Risiko | Entscheidung |
+|---|---|---|---|---|
+| A · atomarer TodayViewModel-Publikationsabschnitt | Acknowledge bzw. Enqueue mutiert die RewardEffectQueue, erstellt den Snapshot und veröffentlicht TodayScreenState unter demselben stateLock | Kleinster vollständiger Fix; keine neue Zustandsquelle, keine Room-/Provider-I/O im Lock, FIFO/IDs bleiben unverändert | Content-Publikation bleibt als getrennte Read-Grenze bestehen und muss weiterhin durch LatestReadPipeline geprüft werden | **ausgewählt** |
+| B · Generation für alle Today-/Content-Publikationen | Reward und Content erhalten monotone Versionen und Stale-Ablehnung in mehreren Besitzern | Allgemeiner Freshness-Mechanismus | Löst den konkret belegten Snapshot-Race über eine größere Oberfläche; zusätzliche Reset-/Fixture-/Renderer-Regeln ohne Nachweis eines verbleibenden Content-Races | verworfen für diesen Befund |
+| C · globale App-Koordination | Today, Widget, Flow Runs, Kalender und Chat teilen einen Coordinator | scheinbare Gesamtatomizität | vermischt getrennte Lebensdauern, Offline-/Diagnose-/Schutzgrenzen | verworfen |
+
+### Verbindliche Vergleichszeile
+
+| ID | Nutzerziel | Ausgangslage | Bedienweg | Vorher | Kandidat/Nachher | Fehler/Rücknahme/Neustart | Evidenzart | Entscheidung |
+|---|---|---|---|---|---|---|---|---|
+| P-Y6-R1 | Reward-Effekte in stabiler Reihenfolge sehen und einzeln quittieren | Queue enthält [A,B]; UI quittiert A, während ein Worker B einreiht; zwei Snapshots können zeitlich versetzt veröffentlichen | Today/Native bzw. Compose/Card-Prototype → Reward-Animation → Acknowledge; paralleler erfolgreicher Abschluss/Undo | Snapshot [B] und älterer Snapshot [A,B] können in falscher Reihenfolge StateFlow erreichen; A kann visuell zurückkehren, obwohl seine Quittierung bereits erfolgt ist | Queue-Mutation, Snapshot und State-Publikation sind ein atomarer ViewModel-Schritt; final bleibt [B], A wird nicht erneut animiert; transactionId, FIFO, Signum und Anchors bleiben unverändert | Wiederholtes/ unbekanntes Acknowledge bleibt harmlos; fehlender/fehlerhafter Write erzeugt keinen Receipt/Effect; Prozessneustart behält die bisherige bewusst nicht-durable Queue-Semantik; Room, Timer, Widget und Upgradepfade bleiben außerhalb des Locks | Frische unabhängige Eltern-/Verhaltensprüfung; bestehende Queue-/State-/Room-/Lifecycle-Grenzen statisch verfolgt. Vor Umsetzung: deterministischer Interleaving-Test, Room-/Offline-/Instrumentation-/Upgrade-/CI-Nachweis | Atomarer ViewModel-Abschnitt ausgewählt; Produktänderung noch nicht umgesetzt |
+
+### Minimaler Umsetzungs- und Prüfbereich
+
+Produktiv ist zunächst nur TodayViewModel.java betroffen: acknowledge- und enqueue-Wege müssen Queue-Mutation, Snapshot-Erzeugung und publish(current.withRewards(...)) in denselben stateLock-Abschnitt verschieben. TodayScreenState.java, RewardEffectQueue.java, MainActivity.java, DashboardRenderer, Widget, Room und Timer bleiben unverändert, solange die Gegenproben diese Grenze bestätigen.
+
+Pflichtprüfungen: deterministisches [A,B]→Acknowledge(A) plus paralleles Enqueue(B), Erhalt von Today-Inhalt/Timern/Requests/runningActions, FIFO/Dedup/Undo-Signum/transactionId, ein Room-Receipt pro erfolgreicher Buchung, kein Effect bei Fehler/Offline, native Reward-Acknowledge sowie Upgrade-/Neustart-/Widget-Grenzen. Die zuvor geplante Generation bleibt als Rückfall offen, falls die neue Content-/Pipeline-Gegenprobe einen echten ungefilterten stale Read nachweist.
