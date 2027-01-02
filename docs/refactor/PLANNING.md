@@ -160,3 +160,10 @@ Der Vorher-Nachher-Vergleich bleibt eng: Ziel ist ein konsistenter unveränderli
 ### Nächste Einheit
 
 Y3 bleibt als offene Phase-6-Blatteinheit dokumentiert. Die nächste kanonische Einheit wird erst nach dem Projektkatalog bestimmt; Y9 bleibt die notwendige Reconciliation und wird nicht vorgezogen. Bis zur unabhängigen Elternauswahl bleiben alle Produktänderungen gesperrt; nur Arbeitsunterlagen werden fortgeführt.
+
+
+### Nächster abgeschlossener Blattbefund: Y10
+
+Y10 ist am integrierten Remote-`main` `fcfbd988502fe96aa83e32b77adc2f7c3067fcd0` vollständig als Blatt geprüft. Es umfasst ausschließlich die `:today-core`-Java-17-Modulgrenze und die exportierte `FocusTaskFixtures`-Testdatenfabrik. Die bestehende Struktur ist bereits die einfachste vollständige Lösung: `:core-domain` bleibt API-Abhängigkeit, die Fixture bleibt Test-Fixture, und die App bleibt einziger externer Fixture-Abnehmer. Es gibt keinen belegten Nutzerverhaltenswechsel und keine sinnvolle Phase-7-Produktänderung aus Y10 allein.
+
+Die Vergleichszeile und Abnahmestellen stehen in [TARGET](TARGET.md#6--y10--modulgrenze-und-fokus-testdaten-am-integrierten-main-fcfbd988502fe96aa83e32b77adc2f7c3067fcd0). Die unabhängigen Gegenprüfungen müssen die Modulauflösung, Java-17-Grenze, Test-Fixture-Nutzung und die Nichtbetroffenheit von Room, Geräten, Offlinebetrieb und Upgrades bestätigen. Umsetzung und Endabnahme bleiben bis zum Gesamtvergleich offen; Y10 wird nicht doppelt gestartet.
