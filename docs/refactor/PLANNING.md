@@ -181,3 +181,11 @@ Y10 ist davon getrennt, bleibt bis zur Fixture-/Build-Gegenprüfung offen und bl
 Die unabhängige Elternprüfung am integrierten main 9714c2a verfolgt den verspäteten Content-Read bis TodayViewModel, TaskListStateOwner, TodayScreenState, RewardEffectQueue und MainActivity. Ein gemeinsamer Ankunftskanal reicht allein nicht: Ein älterer Read kann nach einer neueren Reward-/UI-Aktion eintreffen und würde dann zuletzt sichtbar. Ein globaler Coordinator würde unabhängige Widget-, Kalender-, Flow-Runs-, Offline- und Diagnoselebensdauern vermischen.
 
 Ausgewählt ist daher eine generationsgebundene Elternpublikation. Content-Ergebnisse tragen eine monotone Read-/Commit-Generation; der Elternbesitzer übernimmt sie nur, wenn sie noch aktuell ist. Stale Content darf weder Today/ALL noch Reward-/Timerzustand zurücksetzen. Die konkrete minimale Besitzer-/Dateiliste bleibt vor Umsetzung offen und muss zuerst gegen die tatsächlich getrennten TaskList- und Today-State-Rückwege aufgelöst werden. Die Vergleichszeile, der Race-Fall und die Pflichtnachweise stehen in TARGET unter P-Y6.
+
+### P-Y6-Reconciliation: atomare Queue-Publikation statt Generation
+
+Die Folgeprüfung am aktuellen integrierten main hat den zuvor ausgewählten Generation-Entwurf gegen den realen Steuerfluss gehalten. LatestReadPipeline verwirft veraltete Content-Reads bereits per collectLatest/ensureActive. Der konkrete, reproduzierbare Elternrace entsteht dagegen, weil TodayViewModel rewardQueue.acknowledge()/enqueue() den Snapshot vor publishRewards() und damit außerhalb des stateLock erzeugen kann.
+
+Ausgewählt ist daher der kleinere vollständige Elternfix: Acknowledge bzw. Enqueue mutiert die Queue, erzeugt den Snapshot und veröffentlicht TodayScreenState in einem atomaren ViewModel-Abschnitt. TodayScreenState, RewardEffectQueue, Renderer, Compose, Widget, Room, Timer und Upgradegrenzen bleiben unverändert. Eine Generation bleibt nur Rückfall, falls die neue Content-/Pipeline-Gegenprobe entgegen der statischen Lesart einen echten ungefilterten stale Read zeigt.
+
+Die konkrete Produktumsetzung erfolgt erst nach dem dokumentierten Interleaving-Testplan in TARGET. Der nächste V2-Schritt ist die Umsetzung dieses einzelnen Elternumbaus auf eigener Themenbranch mit den bestehenden Pflichtprüfungen.

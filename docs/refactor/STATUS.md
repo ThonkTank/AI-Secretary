@@ -393,3 +393,9 @@ Am integrierten main 9714c2aff1efd70552283c94399c8533566b584a wurde der Y6-Elter
 Ein reiner serialisierter Ankunftskanal wurde als unzureichend verworfen, weil er Herkunftsordnung nicht beweist und Provider-I/O hinter Nutzeraktionen schieben kann. Eine globale Koordination wurde wegen vermischter Lebensdauern und Schutzgrenzen verworfen. Für die weitere Planung ist eine generationsgebundene Elternpublikation ausgewählt: stale Content wird an einer atomaren Eltern-Commitstelle verworfen; Room, Reward-Ledger, Timer/Wake, Widget, Kalender und Prozess-/Upgrade-Recovery bleiben getrennt.
 
 Die konkrete Besitzer-/Dateiliste und die Pflichtproben sind noch offen. Es gibt keine Produktänderung und keine Phase-7-Freigabe.
+
+## P-Y6-Reconciliation am aktuellen integrierten main
+
+Die vorherige P-Y6-Planung mit Generationstoken wurde unabhängig gegen den tatsächlichen Read-/Write-Steuerfluss geprüft und für diesen Befund ersetzt. LatestReadPipeline schützt bereits die Content-Read-Lebensdauer. Der belegte Race liegt in TodayViewModel: Queue-Snapshots entstehen vor dem stateLock und können in veralteter Reihenfolge in TodayScreenState veröffentlicht werden.
+
+Der nächste Umsetzungsschnitt ist deshalb lokal: Queue-Mutation, Snapshot-Erzeugung und State-Veröffentlichung für Acknowledge/Enqueue in denselben TodayViewModel-Lock verschieben. Keine Änderung an TodayScreenState, RewardEffectQueue, Renderer, Widget, Room, Timer oder Upgrade-Schema. Die Umsetzungssperre endet erst mit dem deterministischen Interleaving-Test und den getrennten Room-/Offline-/Geräte-/Upgrade-/CI-Nachweisen.
