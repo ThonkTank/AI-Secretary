@@ -375,9 +375,13 @@ Remote-`main` ist nach dem Squash-Merge von PR #773 `fcfbd988502fe96aa83e32b77ad
 
 Y10 ist als eigenständiger Blattbefund vollständig geprüft: `today-core/build.gradle.kts` und `today-core/src/testFixtures/java/de/thonktank/autosecretary/FocusTaskFixtures.java`, einschließlich des `app`-Consumers. Die bestehende Java-17-/core-domain-API-/JUnit-/Test-Fixture-Grenze ist die einfachste vollständige Lösung; keine Produktänderung ist aus Y10 begründet. Unabhängige Y10-Gegenprüfungen und die abschließende Remote-Diff-/CI-Prüfung bleiben vor dem PR-Abschluss nachzuführen. Der nächste V2-Schritt ist stattdessen die unabhängige Elternprüfung der Y6-Publikationsordnung (`publishContent()`/`publishRewards()`); Y4/Y6-Produktumsetzung bleibt bis zur Entscheidung gesperrt.
 
-| 6 Y10 | [Modulgrenze und Fokus-Testdaten](TARGET.md#6--y10--modulgrenze-und-fokus-testdaten-am-integrierten-main-fcfbd988502fe96aa83e32b77adc2f7c3067fcd0) | `today-core`-Modul, Fixture und `app`-Testverbraucher vollständig gelesen; keine Produkt-, Room-, Geräte-, Offline- oder Upgradewirkung | Blattbefund geschlossen; keine Produktumsetzung aus Y10 allein. Die Gegenprüfungen und der Remote-PR-Nachweis sind offen. |
+| 6 Y10 | [Modulgrenze und Fokus-Testdaten](TARGET.md#6--y10--modulgrenze-und-fokus-testdaten-am-integrierten-main-fcfbd988502fe96aa83e32b77adc2f7c3067fcd0) | `today-core`-Modul, Fixture und `app`-Testverbraucher vollständig gelesen; keine Produkt-, Room-, Geräte-, Offline- oder Upgradewirkung | Statischer Blattbefund dokumentiert; Fixture-Treue sowie Build-/Consumer-Nachweise sind offen. Keine Produktumsetzung aus Y10 allein. |
 
 
 ### Aktueller nächster Phase-6-Schritt
 
 Die offene Elternentscheidung liegt oberhalb von Y6: `TodayViewModel.publishContent()` und `publishRewards()` können unabhängig eintreffen, `TodayScreenState` besitzt keine Generation. Vor jeder Produktumsetzung sind serialisierter Veröffentlichungskanal und generationsgebundene Stale-Ablehnung anhand des dokumentierten Race-Falls unabhängig zu vergleichen. Der Nachweis muss das tatsächliche sichtbare Ergebnis, Reward-Quittierung, Rebind/Neustart sowie Fehler-/Offline-Rückweg umfassen. Y10 ist davon getrennt und rechtfertigt keinen Produktumbau.
+
+### Y10-Prüfurteil
+
+Die unabhängigen Gegenprüfungen bestätigen die Java-17-/core-domain-API-/JUnit-/Test-Fixture-Grenze und keine direkte Nutzerwirkung. Sie schließen Y10 jedoch nicht ab: `:today-core:compileTestFixturesJava` und App-Testauflösung müssen ausgeführt bzw. am PR nachgewiesen werden; die konkreten Fixture-Consumer müssen auf verlorene Aktionsarten, Verzögerungen, `noteTargetId`, `grainLevel` und `plannedXp` geprüft werden. Bis dahin bleibt Y10 ein dokumentierter, aber offener Blattbefund. Der nächste strukturelle V2-Schritt bleibt die unabhängige Y6-Elternprüfung der Publikationsordnung.
