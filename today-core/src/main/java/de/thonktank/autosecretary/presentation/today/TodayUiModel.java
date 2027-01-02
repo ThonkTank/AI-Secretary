@@ -112,7 +112,7 @@ public final class TodayUiModel {
     public TodayUiModel withCalendar(List<CalendarEventSnapshot> events) {
         if (events == calendar) return this;
         if (events.isEmpty() && calendar.isEmpty()) return this;
-        var scheduled = new ArrayList<>(java.util.Objects.requireNonNull(events));
+        List<CalendarEventSnapshot> scheduled = new ArrayList<>(java.util.Objects.requireNonNull(events));
         scheduled.sort(Comparator.comparingInt(event -> event.minuteOfDay)
                 .thenComparing(event -> event.calendarKey));
         return new TodayUiModel(this, scope, focus,
