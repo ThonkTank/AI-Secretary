@@ -210,3 +210,14 @@ Die unabhängige Reconciliation wählt Y4 (Kalender und Ausführungen), weil der
 Der gemeinsame Kalenderwert endet am bestehenden `CalendarResult`-/UI-Snapshot-Rand. Providerzugriff, Berechtigungsprüfung, ContentObserver und Invalidierung bleiben in `CalendarRepository`; Today/Widget erhalten keine neuen Datenbank-, Reward-, Timer- oder Retry-Verantwortungen. `TaskExecutions` und der Positionsindex werden nicht vom Kalender abhängig gemacht. Die UI erhält nur die bereits vorhandenen Status-/Optionsgrenzen; ein neuer Bedienweg entsteht nicht.
 
 Die Änderung wird in drei Nachweisen getrennt: (1) Status-/Pending-Parität, (2) Identität/Sortierung/keine Doppelprojektion, (3) Lebensdauer-/Rückweggrenzen. Fehler, Rücknahme, Neustart und Offline werden mit denselben Ausgangsdaten verglichen. Die Phase bleibt offen, bis der unabhängige Produktgegenprüfer den finalen Diff und die Pflichtläufe am letzten SHA bestätigt.
+
+
+## Y4-Implementierungs- und Gegenprüfungsprotokoll
+
+Der ausgewählte Snapshot-Entwurf wird in PR #783 umgesetzt. Maßgebliche Vereinfachung: Der Kalenderprovider ist weiterhin einzige Cache-/ID-Quelle; Renderer erhalten stabile Schlüssel und Status, während TaskExecutions, Room, Reward, Timer und eigene Widget-/Today-Lebensdauern getrennt bleiben. Ein direkter Verhaltensvergleich führte zu drei bewussten Regeln:
+
+1. Erfolgreich leer bleibt leer; PermissionMissing, ProviderUnavailable und Error werden im vorhandenen Kalenderbereich als Status sichtbar.
+2. Bei Pending/Fehler wird der alte Today-Kalender vor dem neuen Ergebnis entfernt; ein Fehler wird als ERROR und nicht als EMPTY veröffentlicht.
+3. Native, Compose und Widget nutzen dieselbe Provideridentität; gleiche Fallback-Identitäten erhalten nur am gemeinsamen Projektionsrand eine stabile Duplikatnummer. Der ALL-Aufgabenzähler bleibt auf Ausführungen plus Vorlagen begrenzt.
+
+Die unabhängige Endabnahme bleibt bis zum grünen Android-/Gerätegate und den projektweit geforderten Offline-/Upgrade-/Recovery-Nachweisen offen.
