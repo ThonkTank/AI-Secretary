@@ -4,6 +4,7 @@ import de.thonktank.autosecretary.presentation.today.CalendarEventSnapshot;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 
 public abstract class CalendarResult {
@@ -31,7 +32,10 @@ public abstract class CalendarResult {
         private final List<CalendarEventSnapshot> events;
 
         public Success(List<CalendarEventSnapshot> events) {
-            this.events = Collections.unmodifiableList(new ArrayList<>(events));
+            List<CalendarEventSnapshot> ordered = new ArrayList<>(events);
+            ordered.sort(Comparator.comparingInt((CalendarEventSnapshot event) -> event.minuteOfDay)
+                    .thenComparing(event -> event.calendarKey));
+            this.events = Collections.unmodifiableList(ordered);
         }
 
         @Override public List<CalendarEventSnapshot> events() { return events; }
