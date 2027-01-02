@@ -1333,3 +1333,9 @@ Die vorherige P-Y6-Planung wählte vorsorglich eine generationsgebundene Content
 Produktiv ist zunächst nur TodayViewModel.java betroffen: acknowledge- und enqueue-Wege müssen Queue-Mutation, Snapshot-Erzeugung und publish(current.withRewards(...)) in denselben stateLock-Abschnitt verschieben. TodayScreenState.java, RewardEffectQueue.java, MainActivity.java, DashboardRenderer, Widget, Room und Timer bleiben unverändert, solange die Gegenproben diese Grenze bestätigen.
 
 Pflichtprüfungen: deterministisches [A,B]→Acknowledge(A) plus paralleles Enqueue(B), Erhalt von Today-Inhalt/Timern/Requests/runningActions, FIFO/Dedup/Undo-Signum/transactionId, ein Room-Receipt pro erfolgreicher Buchung, kein Effect bei Fehler/Offline, native Reward-Acknowledge sowie Upgrade-/Neustart-/Widget-Grenzen. Die zuvor geplante Generation bleibt als Rückfall offen, falls die neue Content-/Pipeline-Gegenprobe einen echten ungefilterten stale Read nachweist.
+
+## P-Y6-R1 · integrierter Verhaltensvertrag am `main@f3041bf576cf436001267325763b1d5224300c19`
+
+Der Reward-Rückweg serialisiert Queue-Mutation, Snapshot-Erzeugung und sichtbare Publikation gemeinsam im bestehenden `TodayViewModel.stateLock`. Bei Queue [A,B], Quittierung von A und gleichzeitig eintreffendem B darf A nicht erneut sichtbar werden; der Endstand ist [B]. FIFO, ID-Deduplizierung, unbekannte/repeated Acknowledge-Harmlosigkeit, Fehlerverhalten und bestehende nicht-durable Neustartsemantik bleiben erhalten. Der Vertrag betrifft nur die Reward-Publikationsgrenze; fachliche Today-/Flow-Zustände, Room/Ledger, Timer/Wake, Widget, Kalender, Offline-, Installations- und Upgradepflichten bleiben getrennt.
+
+Abnahmebeleg: PR #777, deterministischer Interleaving-Robolectric-Test und grüne Pflichtgates am letzten PR-SHA; squash-gemergter Remote-main ist identisch zu `f3041bf576cf436001267325763b1d5224300c19`. Der Push-/Release-Gesamtlauf wird separat als Main-Nachweis geführt.
