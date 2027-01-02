@@ -221,3 +221,10 @@ Der ausgewählte Snapshot-Entwurf wird in PR #783 umgesetzt. Maßgebliche Verein
 3. Native, Compose und Widget nutzen dieselbe Provideridentität; gleiche Fallback-Identitäten erhalten nur am gemeinsamen Projektionsrand eine stabile Duplikatnummer. Der ALL-Aufgabenzähler bleibt auf Ausführungen plus Vorlagen begrenzt.
 
 Die unabhängige Endabnahme bleibt bis zum grünen Android-/Gerätegate und den projektweit geforderten Offline-/Upgrade-/Recovery-Nachweisen offen.
+
+
+## Y4-Korrekturabgleich am letzten Arbeitsstand
+
+Die unabhängige Gegenprüfung führte zu vier gezielten Korrekturen ohne neue fachliche Wege: (1) die einzige Kalender-Sortierung liegt in `CalendarResult.Success`, `TodayUiModel` besitzt nur noch defensiv; (2) `TodayContentReader` markiert eine Kalenderlesung erst unmittelbar vor dem Providerzugriff, damit Dashboard-/Room-Fehler keinen falschen Kalenderstatus erzeugen; (3) jeder Widget-Zyklus leert die bestehende Kalender-RemoteView partiell vor dem Read, auch bei Pipelinefehlern; (4) Statuszeilen tragen eine eigene Statussemantik in Native, Compose-Projektion und Widget-Accessibility. Fallback-Identitäten enthalten keine providerreihenfolgenabhängige Duplikatnummer mehr; inhaltlich ununterscheidbare Zeilen bleiben als gleiche kanonische Identität und werden nur für die gemeinsame Darstellung mit einer Vorkommensnummer getrennt.
+
+Die verbleibende Abnahme bindet diese Regeln an den letzten SHA: Pending-/Fehler-/Recovery-Proben für Today und Widget, Native-/Compose-Rebind, echte Geräte-, Offline- und Upgrade-Grenzen sowie CI.
