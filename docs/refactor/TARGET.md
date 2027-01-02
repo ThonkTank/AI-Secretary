@@ -1333,3 +1333,9 @@ Die vorherige P-Y6-Planung wählte vorsorglich eine generationsgebundene Content
 Produktiv ist zunächst nur TodayViewModel.java betroffen: acknowledge- und enqueue-Wege müssen Queue-Mutation, Snapshot-Erzeugung und publish(current.withRewards(...)) in denselben stateLock-Abschnitt verschieben. TodayScreenState.java, RewardEffectQueue.java, MainActivity.java, DashboardRenderer, Widget, Room und Timer bleiben unverändert, solange die Gegenproben diese Grenze bestätigen.
 
 Pflichtprüfungen: deterministisches [A,B]→Acknowledge(A) plus paralleles Enqueue(B), Erhalt von Today-Inhalt/Timern/Requests/runningActions, FIFO/Dedup/Undo-Signum/transactionId, ein Room-Receipt pro erfolgreicher Buchung, kein Effect bei Fehler/Offline, native Reward-Acknowledge sowie Upgrade-/Neustart-/Widget-Grenzen. Die zuvor geplante Generation bleibt als Rückfall offen, falls die neue Content-/Pipeline-Gegenprobe einen echten ungefilterten stale Read nachweist.
+
+## P-Y6-R1 · Ausführungsvertrag am aktuellen main
+
+Für den Reward-Rückweg gilt ab `main@a94ee9e`: Queue-Mutation und UI-Snapshot sind eine atomare ViewModel-Operation. Der Nutzer sieht bei konkurrierendem Acknowledge/Enqueue keine bereits quittierte Wirkung erneut; FIFO, exakte Reward-ID, bestehende Rückmeldung und unbekannte-ID-Harmlosigkeit bleiben erhalten. Fehlerhafte Persistenzaktionen erzeugen keinen Reward-Effekt. Nicht betroffen und ausdrücklich getrennt: Today-/Flow-Fachzustand, Room-Ledger, Timer/Wake, Widget, Kalenderstatus, Prozess-Recovery, Offline-/Installations-/Upgrade- und Gerätepflichten.
+
+Abnahme muss denselben Ausgangsfall über Today/Nativ, Compose/Card-Prototype und Rebind/Neustart mit gleicher Vergleichszeile prüfen. Ein statischer Lock-Nachweis zählt nicht als Laufzeit-, Geräte-, Offline- oder Upgradebeleg.
