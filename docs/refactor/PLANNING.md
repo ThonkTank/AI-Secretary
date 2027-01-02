@@ -1,5 +1,12 @@
 # V2 · Vom Verhalten zur Struktur
 
+## Laufregel ab der nächsten Wiederaufnahme
+
+- Vor jedem Lauf: `AGENTS.md` von Remote-`main`, eigene PRs mit Titelpräfix „AutoSecretary V2“ und eigene `refactor/v2-*`-Branches gegen `main` sowie den letzten gesicherten Stand abgleichen.
+- Konkrete Aufgaben, Fehlerfälle, fachliche Entscheidungen und Abnahmeszenarien werden ausschließlich hier bzw. in den verknüpften Projektunterlagen gepflegt; maßgebliche GitHub-Issues dienen nur als verlinkte Quelle. Fremde und nicht ausdrücklich V2-zugeordnete Backlog-Arbeit bleibt außen vor.
+- Der appweite Vorher-Nachher-Vergleich gilt für jede Planungs-, Umsetzungs- und Abnahmeentscheidung: gleiche Ausgangslage, Nutzerziel, Erwartung, Ergebnis, Aufwand, Rückmeldung, Fehler und Rücknahme über alle betroffenen Bedienwege. Codevereinfachung allein rechtfertigt keine Verhaltensänderung.
+- Funktionen, Designsprache, Daten, Einstellungen, Offlinebetrieb, Neuinstallation, Upgrades sowie Schutz- und Gerätepflichten bleiben erhalten. Es gibt keine neuen Features und keine manuellen Freigabestufen. Unabhängige frische Gegenprüfungen erhalten diese Regeln ohne Gesprächsverlauf.
+
 ## 6 · Von unten nach oben
 
 Die IDs in [COMPONENTS](COMPONENTS.md) und die Nachträge in [STATUS](STATUS.md) einschließlich S6b bilden die Prüfliste. Zuerst T1 und T2 sowie alle Überschriften der Blattprüfungen, dann Ketten, Gruppen und Inventurbereiche mit Änderungen am aktuellen main abgleichen. Zu große Einheiten nachvollziehbar teilen. Fehlende V2-Einträge sind offen. Keine historische A/B/C-Prüfung zählt als neuer Entwurf.
