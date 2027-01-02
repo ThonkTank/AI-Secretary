@@ -1148,9 +1148,9 @@ Die frische Y9-Gegenprüfung wird als Arbeitsbefund erhalten, ohne die kanonisch
 - Keine Produktänderung, kein Testabschalten und keine Freigabe aus dieser Reconciliation.
 
 
-## 6 · Y4 – Kalender und Ausführungen am aktuellen Remote-main `9120e24f14501f0879dc1d698084de982a44a69d`
+## 6 · Y4 – Kalender und Ausführungen am integrierten `main` `6ec6ac5a2e50c4b678e65bf49e281a841c6c9692`
 
-**Gelesene Kette:** `CalendarRepository`/`CalendarResult` → `TodayContentReader` → `TodayViewModel.publishContent()` → `TodayUiModel` sowie Native-, Compose- und Widget-Kalenderdarstellung. `LoadDashboard`, `RoomTodayQueueReader`, `DashboardProjection`, `TaskExecutions` und `TaskListScope` wurden bis zu ihren Testankern und Rückwegen verfolgt. Der Produktcode steht auf `12740f8`; PR #766 änderte ihn nicht.
+**Gelesene Kette:** `CalendarRepository`/`CalendarResult` → `TodayContentReader` → `TodayViewModel.publishContent()` → `TodayUiModel` sowie Native-, Compose- und Widget-Kalenderdarstellung. `LoadDashboard`, `RoomTodayQueueReader`, `DashboardProjection`, `TaskExecutions` und `TaskListScope` wurden bis zu ihren Testankern und Rückwegen verfolgt. Der Produktcode steht auf `12740f8`; PR #771/#772 änderten ihn nicht.
 
 ### Y4-Befunde
 
@@ -1237,6 +1237,6 @@ Vor einer Umsetzung sind JVM-/Robolectric-Proben für leeren Kalender, Permissio
 
 ### Abgrenzung, Abnahme und Rückfall
 
-Y6 darf keine Reward-Menge, Repetition, Quittung, Undo-Semantik, Room-Schreibgrenze, Kalender-/Today-Statusklasse oder Geräte-/Offline-/Upgradepflicht ändern. Die angrenzenden Runs-/Compose-Projektionen bleiben unverändert und werden nur als Vergleichsweg geprüft: Beim selben Zwei-Wait-Fall müssen beide Zeitlabels unverändert aus ihren jeweiligen Start-/Endzeitpunkten entstehen, und die sichtbare Aktion muss weiterhin exakt den ausgewählten `runId`/`waitId` treffen. Die Umsetzungsplanung muss zunächst die `publishContent()`/`publishRewards()`-Reihenfolge am zuständigen Elternvertrag vergleichen. Danach sind die Vorher-Nachher-Fälle mit denselben Ausgangsdaten über Today, Native, Prototype, angrenzende Runs-/Compose-Ansichten und Rückkehr aus Hintergrund/Neustart zu prüfen; Prüfstellen für JVM/Robolectric, Room, echte Geräte, Offline, Upgrade und CI werden getrennt ausgewiesen. Bei nicht nachweisbarer Zustands- oder Rückgabegleichheit fällt die Umsetzung auf A zurück, ohne Tests abzuschwächen oder Schutzinvarianten zu entfernen.
+Y6 darf keine Reward-Menge, Repetition, Quittung, Undo-Semantik, Room-Schreibgrenze, Kalender-/Today-Statusklasse oder Geräte-/Offline-/Upgradepflicht ändern. Die angrenzenden Runs-/Compose-Projektionen bleiben unverändert und werden nur als Vergleichsweg geprüft: Beim selben Zwei-Wait-Fall bleiben dort die vorhandenen `readyAt`-/Aktuelle-Zeit-Labels und die gegebenenfalls früheste Frist unverändert; die sichtbare Aktion muss weiterhin exakt den ausgewählten `runId`/`waitId` treffen. Die Y6-eigene Kettenprüfung hält davon getrennt Start-/Endzeitpunkt und Paarung des frühesten Wait-Endes fest. Die Umsetzungsplanung muss zunächst die `publishContent()`/`publishRewards()`-Reihenfolge am zuständigen Elternvertrag vergleichen. Danach sind die Vorher-Nachher-Fälle mit denselben Ausgangsdaten über Today, Native, Prototype, angrenzende Runs-/Compose-Ansichten und Rückkehr aus Hintergrund/Neustart zu prüfen; Prüfstellen für JVM/Robolectric, Room, echte Geräte, Offline, Upgrade und CI werden getrennt ausgewiesen. Bei nicht nachweisbarer Zustands- oder Rückgabegleichheit fällt die Umsetzung auf A zurück, ohne Tests abzuschwächen oder Schutzinvarianten zu entfernen.
 
 **Prüfurteil:** Y6 ist als strukturelle Phase-6-Planung geschlossen. Der erwartete Gewinn ist belegte doppelte Kettenprojektion und erneute Multiplikatorformatierung; ein Nutzerverhaltenswechsel ist nur zulässig, wenn der konkrete Vergleich einen Vorteil zeigt. Produktcode bleibt bis zur Elternklärung und den unabhängigen Pflichtproben unverändert.
