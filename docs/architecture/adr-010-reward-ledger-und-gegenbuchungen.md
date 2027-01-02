@@ -83,13 +83,14 @@ Vorzeichen ab. Ein separates Reverse-Flag existiert nicht mehr.
 
 Historie, Undo, Re-Completion, Schritttransfers und Restart sind nachvollziehbar, ohne fachliche
 Belege zu überschreiben. Eine Widget-Komplettaktion kann mehrere Schrittbuchungen und die
-Kopf-Buchung mit derselben Transaktions-ID atomar ausführen. Das Dashboard benötigt dafür eine
-zusätzliche, aber gebündelte Ledger-Abfrage. Tests prüfen sowohl den effektiven neuen Besitzer als
+Kopf-Buchung mit derselben Transaktions-ID atomar ausführen. Die gebündelten Lesewege für offene Karten und abgeschlossene Tageshistorie beschreibt die
+[Architekturkarte](architecture-map.md#today-datenfluss). Tests prüfen sowohl den effektiven neuen Besitzer als
 auch die Byte-für-Byte unveränderten fachlichen Felder der ursprünglichen Ledgerbuchung.
 
-Die reine Auswertung `RewardLedger` unterscheidet den vorzeichenbehafteten Netto-VESSEL-
-und HEAD-Saldo von der verbleibenden Erntebasis (Netto-VESSEL abzüglich der in
+`RewardLedger` unterscheidet den vorzeichenbehafteten Netto-VESSEL-Saldo von der
+verbleibenden Erntebasis (Netto-VESSEL abzüglich der in
 `PARTIAL_HARVEST.plannedXp` belegten Basis, erst danach auf null begrenzt).
+Den Netto-HEAD-Saldo für die Tageshistorie liefert `RewardReader.historyXp` getrennt davon.
 Tageswechsel und Nullabschluss behalten ihre Rohsaldo-Prädikate. Der letzte eingefrorene
 VESSEL-Plan für Mengen-Korrekturen wird unabhängig von der Auswahl aktiver Originale
 gelesen; die bisherige Anzeige-Leseordnung bleibt erhalten. Abschluss- und Schritt-Undo
@@ -105,10 +106,12 @@ Komboregeln und Ablaufprüfungen. App und Widget rufen die fachlichen Methoden v
 Bedingungsabschluss verwendet weiterhin den Standard-Kombogewinn.
 
 Beim Sammelabschluss verarbeitet die Transaktion jede offene Schritt-ID höchstens einmal.
-Deshalb genügt für deren bisherige Buchungen eine gemeinsame Auswertung. Die Ernte liest
-danach den aktualisierten Saldo einschließlich aller neuen Schrittbuchungen.
+Die Ernte verwendet den aus der gemeinsamen Auswertung fortgeschriebenen Saldo einschließlich
+aller neuen Schrittbuchungen. Den aktuellen Abfragepfad beschreibt die
+[Architekturkarte](architecture-map.md#today-datenfluss); die
 [Room-Gegenprobe](../../app/src/test/java/de/thonktank/autosecretary/XpComboRobolectricTest.java)
-prüft die zwei Ledger-Abfragen, Gegenbuchung, Teilmenge, XP und gemeinsame Transaktions-ID.
+`bulkCompletionHarvestsFromOneLedgerAndItsOwnPostings` prüft ihn zusammen mit Gegenbuchung,
+Teilmenge, XP und gemeinsamer Transaktions-ID.
 
 Ausführungszustand, Gesamt-XP und Kombos bleiben gespeicherte Projektionen. Ein späteres
 Reparaturwerkzeug müsste sie explizit aus dem Ledger validieren oder neu aufbauen.
