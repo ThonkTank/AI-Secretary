@@ -1179,7 +1179,7 @@ Die frische Y9-Gegenprüfung wird als Arbeitsbefund erhalten, ohne die kanonisch
 
 ### Y4-Verhaltensvertrag (verbindlich für Umsetzung und Abnahme)
 
-Der Kalender-Read veröffentlicht einen von vier Zuständen. Ein nicht erfolgreicher Read wird nie als `EMPTY` umgedeutet; eine vorher erfolgreiche Terminliste wird bei `PERMISSION_MISSING`, `PROVIDER_UNAVAILABLE` oder `ERROR` nicht als aktuell weiterveröffentlicht.
+Der Kalender-Read veröffentlicht einen von vier Abschlusszuständen. Zwischen Invalidierung und dem nächsten Ergebnis gibt es nur einen transienten, nicht persistierten Pending-Zustand: alte Kalenderzeilen werden vor der erneuten Veröffentlichung aus Today und Widget entfernt und dürfen nicht weiter als aktuell erscheinen. Ein nicht erfolgreicher Read wird nie als `EMPTY` umgedeutet; eine vorher erfolgreiche Terminliste wird bei `PERMISSION_MISSING`, `PROVIDER_UNAVAILABLE` oder `ERROR` nicht als aktuell weiterveröffentlicht. Der erfolgreiche Read darf die Zeilen erst danach wieder veröffentlichen.
 
 | Zustand | Kalenderzeilen | Today | Widget | Zulässiger Rückweg |
 | --- | --- | --- | --- | --- |
@@ -1187,6 +1187,8 @@ Der Kalender-Read veröffentlicht einen von vier Zuständen. Ein nicht erfolgrei
 | `PERMISSION_MISSING` | keine | statusbezogene Rückmeldung im bestehenden Kalenderbereich und der bestehende Berechtigungs-/Optionsweg | statusbezogene Rückmeldung ohne neuen interaktiven Aktionsweg | Berechtigung erteilen; danach der bestehende normale Read |
 | `PROVIDER_UNAVAILABLE` | keine | „Kalender nicht verfügbar“ im bestehenden Kalenderbereich, kein Berechtigungsdialog | dieselbe Statusklasse ohne alten Kalenderstand | bestehende Invalidierung bzw. der nächste normale Read; keine neue Retry-Schleife |
 | `ERROR` | keine | generische Ladefehler-Rückmeldung im bestehenden Kalenderbereich; Ursache bleibt im Logger | dieselbe Statusklasse ohne alten Kalenderstand | bestehende Invalidierung bzw. der nächste normale Read; keine neue Retry-Schleife |
+
+Die aktuelle Ursache ist quellengebunden: `CalendarRepository.query()` liefert derzeit nur Titel, Beginn und Ganztagsflag; `CalendarEventSnapshot` besitzt noch keinen Schlüssel. `TodayViewModel.publishContent()` und `WidgetPresenter.nextCalendar()` übernehmen nur `CalendarResult.events()`, wodurch der Status verloren geht. `TodayContentReader` und `WidgetContentReader` halten ihre zuletzt veröffentlichten Projektionen bis zu einer neuen Veröffentlichung; die Umsetzung muss diese Rückgabegrenze beim Pending-/Fehlerübergang ausdrücklich ändern und mit den genannten Quellen prüfen.
 
 Today und Widget dürfen die Texte unterschiedlich platzieren, aber nicht den Zustand oder die Terminmenge unterschiedlich deuten. Die Matrix fügt keinen neuen fachlichen Aktionsweg hinzu: nur der bereits vorhandene Berechtigungsweg darf angeboten werden. Bei jedem nicht erfolgreichen Read bleiben die ursprüngliche Fehlerklasse und – für `ERROR` – die Ursache diagnostizierbar.
 
