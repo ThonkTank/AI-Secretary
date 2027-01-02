@@ -407,3 +407,10 @@ Der nächste Umsetzungsschnitt ist deshalb lokal: Queue-Mutation, Snapshot-Erzeu
 - Nachweis am letzten PR-SHA `e8155262dfd8a08a20885447de90e0cc96d8106c`: deterministischer Interleaving-Regressionsfall für [A] → Acknowledge(A) bei blockiertem Enqueue(B), danach ausschließlich [B]. Alle PR-Pflichtjobs grün: release_scope, verification-policy, verification-content, quality-host, quality-android, instrumentation-gate, pull-request-gate.
 - Squash-Merge #777 ist verifiziert: Remote-main und `f3041bf576cf436001267325763b1d5224300c19` sind identisch; der produktive Diff umfasst nur `TodayViewModel.java` und den gezielten Robolectric-Nachweis.
 - Status: P-Y6-R1 abgeschlossen und integriert; kein `AutoSecretary V2 FINAL`. Phase 6 sowie die übrigen dokumentierten Eltern-/Blattprüfungen bleiben offen. Nächster Schritt: erneute Main-Reconciliation nach dem laufenden Push-/Release-Gate und danach die nächste disjunkte Phase-6-Eltern-/Blatteinheit, ohne #504/#519 oder fremdes Backlog zu übernehmen.
+
+## Main-Reconciliation nach PR #779 am Remote-main `74387d1e00e3b18bc83cd0651b973aa87d05cb3a`
+
+- PR #779 ist als reine Arbeitsstands-/Nachweisaktualisierung squash-integriert; Remote-main und der Merge-SHA `74387d1e00e3b18bc83cd0651b973aa87d05cb3a` sind identisch.
+- Die Formulierung im vorherigen Abschnitt über `f3041bf...` bezeichnet ausschließlich den Zwischenstand unmittelbar nach PR #777; sie ist kein aktueller Main-Referenzpunkt. Der aktuelle gesicherte Arbeitsstand ist `74387d1e...`.
+- Push-/Release-Run 1725 für den Produktstand und Run 1727 für den integrierten Dokumentationsstand sind vollständig erfolgreich; enthalten sind u. a. Policy-/Content-/Instrumentation-Gates, signierter Produktionskandidat, beide Upgrade-Smokes und Publish. Keine `AutoSecretary V2 FINAL`-Marke vorhanden.
+- Status: P-Y6-R1 inklusive Nachweis- und Reconciliation-Unterlagen gesichert. Phase 6 bleibt offen; nächster Lauf beginnt mit AGENTS-/PR-/Main-Abgleich und wählt erst danach eine neue disjunkte Phase-6-Eltern-/Blatteinheit.
