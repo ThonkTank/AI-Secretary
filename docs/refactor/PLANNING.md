@@ -189,3 +189,9 @@ Die Folgeprüfung am aktuellen integrierten main hat den zuvor ausgewählten Gen
 Ausgewählt ist daher der kleinere vollständige Elternfix: Acknowledge bzw. Enqueue mutiert die Queue, erzeugt den Snapshot und veröffentlicht TodayScreenState in einem atomaren ViewModel-Abschnitt. TodayScreenState, RewardEffectQueue, Renderer, Compose, Widget, Room, Timer und Upgradegrenzen bleiben unverändert. Eine Generation bleibt nur Rückfall, falls die neue Content-/Pipeline-Gegenprobe entgegen der statischen Lesart einen echten ungefilterten stale Read zeigt.
 
 Die konkrete Produktumsetzung erfolgt erst nach dem dokumentierten Interleaving-Testplan in TARGET. Der nächste V2-Schritt ist die Umsetzung dieses einzelnen Elternumbaus auf eigener Themenbranch mit den bestehenden Pflichtprüfungen.
+
+## P-Y6-R1 · integrierte Umsetzung am Remote-main `f3041bf576cf436001267325763b1d5224300c19`
+
+Die unabhängige Gegenprüfung von PR #777 und der geschlossenen Doppelung #778 bestätigt PR #777 als kleinste vollständige Lösung. Der deterministische Test hält den bestehenden `stateLock`, lässt Enqueue(B) vor der Lock-Grenze blockieren, quittiert A und prüft anschließend ausschließlich B. Damit würde der alte Vorher-Pfad mit stale Snapshot [A,B] fehlschlagen; der neue Pfad bleibt bei [B].
+
+Die Umsetzung ist nach squash-merging integriert. Es wurden keine Zustandsquellen, öffentlichen Screen-State-Verträge, Room-/Reward-Ledger-, Timer-, Widget-, Kalender-, Offline-, Installations- oder Upgradegrenzen verschoben. #778 wird nicht erneut begonnen. Phase 7 ist nicht freigegeben; der nächste Lauf reconciliiert den Push-/Release-Nachweis und wählt erst danach eine neue disjunkte Phase-6-Einheit.
