@@ -143,6 +143,33 @@ The fingerprint changes after a real step action has produced a new rendered pro
 ticks alone do not change it. The benchmark waits for this change rather than treating a delivered
 click as a successful operation.
 
+## Reproducing the task-list baseline
+
+Use the same revision, API level, screen settings and fixtures for both renderers within each
+run. Keep both start orders and all five repetitions. Compare the same scenario and metric
+across revisions, retaining the raw samples, medians, spread and run metadata. In particular,
+keep the 64-execution `list` benchmark separate from the 1,200-row viewport tests.
+
+For the host-side comparison run from the repository root:
+
+```sh
+./gradlew :app:testInstrumentationUnitTest \
+  --tests '*DashboardCharacterizationTest' --tests '*TodayActionIntegrationRobolectricTest' \
+  --tests '*TodayComposeHostRobolectricTest' --tests '*Golden*' --tests '*DesignSystemTest'
+```
+
+- `sharedListControlsAndSelectionUseLoadedRowsWithoutRoomReads` measures a warm two-task
+  sequence with synchronous workers. The initial catalog read and first projection check
+  the probes. Compare selection, search, switching to All, resetting controls and collapse.
+  Counts cover DAO reads and list projections, not recompositions or elapsed time.
+- `tenTimerTicksUpdateTheOpenStepWithoutRebuildingTheLargeList` covers the 1,200-row timer
+  and focus path. See the [device scenarios](../docs/implementation/tagesliste-compose.md)
+  for scrolling, gestures and return from chat.
+- Preserve the [versioned reference images](../app/src/test/resources/golden) at the base
+  revision. Check the [risk register](../app/src/test/resources/golden-risks.tsv) for
+  HS-01/03/05/06/08/20–22/25–26 and AT-01/04–06. Compare the generated review manifest
+  with the expected cases before accepting a visual run. Do not refresh images to hide drift.
+
 ## References
 
 - [Android Macrobenchmark setup](https://developer.android.com/topic/performance/benchmarking/macrobenchmark-overview)

@@ -22,6 +22,9 @@ import de.thonktank.autosecretary.domain.repository.ComboPolicySource;
 import de.thonktank.autosecretary.domain.today.TodayQueue;
 import de.thonktank.autosecretary.infrastructure.AppLogger;
 import de.thonktank.autosecretary.presentation.*;
+import de.thonktank.autosecretary.presentation.management.TaskManagementAction;
+import de.thonktank.autosecretary.presentation.management.TaskManagementViewModel;
+import de.thonktank.autosecretary.presentation.tasklist.TaskListFilter;
 import de.thonktank.autosecretary.presentation.observable.PresentationInvalidationSource;
 import de.thonktank.autosecretary.presentation.shell.AppShellScreenState;
 import de.thonktank.autosecretary.presentation.today.*;
@@ -640,6 +643,79 @@ public final class TodayActionIntegrationRobolectricTest {
         mount(timers);
         title("Training");
         return repository.steps.occurrenceSteps(repository.today.openOccurrence(task).id).get(0).id;
+    }
+
+    @Test public void sharedListControlsAndSelectionUseLoadedRowsWithoutRoomReads() throws Exception {
+        closeDatabase();
+        RoomTrace sql = RoomTrace.allThreads();
+        openDatabase(sql);
+        add("Frühstück", TaskSlot.MORNING);
+        add("Abendessen", TaskSlot.EVENING);
+        mount();
+        var catalog = useCases.catalog;
+        sql.clear();
+        var management = new TaskManagementViewModel(catalog.loadTaskCatalog, catalog.definitions,
+                catalog.moveScheduleEntry, catalog.transferTaskSteps, new AndroidUiTextProvider(context),
+                new SavedStateHandle(), new DirectExecutor(), invalidations, Runnable::run,
+                destination -> { }, viewModel.taskList);
+        var projections = new ArrayList<String>();
+        try (var subscription = PresentationTrace.subscribe(event -> {
+            if (event.owner.equals("task-list") && event.kind.equals("projected"))
+                projections.add(event.detail);
+        })) {
+            // Positive controls for both probes. All workers run inline in this fixture.
+            assertFalse(management.state().getValue().catalogLoading);
+            assertEquals(sql.readSql().toString(), 3, sql.reads().size());
+            var shell = new AppShellScreenState(NavigationDestination.TASK_LIST,
+                    DayPalette.at(LocalTime.NOON, DayPalette.Mode.LIGHT));
+            Runnable draw = () -> renderer.render(shell, viewModel.state().getValue(),
+                    management.state().getValue().content, null);
+            draw.run();
+            assertEquals(List.of("rows=2"), projections);
+            var open = viewModel.state().getValue().today().openTasks;
+            var first = open.get(0);
+            var second = open.get(1);
+            assertEquals("Abendessen", second.row.title);
+            assertNotNull(renderer.taskHeader(first.key()));
+            sql.clear();
+            projections.clear();
+
+            viewModel.dispatch(new TodayAction.SelectTask(second.row.actionTarget.item));
+            draw.run();
+            assertEquals(second.key(), viewModel.state().getValue().today().focus.actionTarget.item.key());
+            assertTrue(projections.isEmpty());
+
+            management.dispatch(TaskManagementAction.queryChanged("abend"));
+            draw.run();
+            assertNull(renderer.taskHeader(first.key()));
+            assertNotNull(renderer.taskHeader(second.key()));
+            assertEquals(List.of("rows=1"), projections);
+
+            viewModel.dispatch(new TodayAction.ChooseScope(TaskListScope.ALL));
+            draw.run();
+            var all = viewModel.state().getValue().today();
+            assertEquals(TaskListScope.ALL, all.scope);
+            assertEquals(second.key(), all.focus.actionTarget.item.key());
+            assertNull(renderer.taskHeader(first.key()));
+            assertEquals(List.of("rows=1", "rows=1"), projections);
+
+            viewModel.taskList.setControls(TaskListFilter.defaults(), false);
+            draw.run();
+            var controls = management.state().getValue().content;
+            assertEquals("", controls.query);
+            assertEquals(Boolean.FALSE, controls.presentation.priorityOrder);
+            assertNotNull(renderer.taskHeader(first.key()));
+            assertEquals(List.of("rows=1", "rows=1", "rows=2"), projections);
+
+            projections.clear();
+            viewModel.dispatch(new TodayAction.ShowOverview());
+            draw.run();
+            assertNull(viewModel.state().getValue().today().focus);
+            assertTrue(projections.isEmpty());
+            assertEquals(List.of(), sql.readSql());
+        } finally {
+            management.onCleared();
+        }
     }
 
     @Test public void openingDetailLeavesQueueIntactAcrossDatabaseReopen() {
@@ -1416,9 +1492,12 @@ public final class TodayActionIntegrationRobolectricTest {
         return new TaskDefinition(title, null, slot, Recurrence.ONCE, 1, 0, 0,
                 TaskBoundKind.FOREVER, null, null, null, null, "", steps);
     }
-    private void openDatabase() {
-        database = Room.databaseBuilder(context, AppDatabase.class, DATABASE).allowMainThreadQueries()
-                .setQueryExecutor(Runnable::run).setTransactionExecutor(Runnable::run).build();
+    private void openDatabase() { openDatabase(null); }
+    private void openDatabase(RoomTrace trace) {
+        var builder = Room.databaseBuilder(context, AppDatabase.class, DATABASE).allowMainThreadQueries()
+                .setQueryExecutor(Runnable::run).setTransactionExecutor(Runnable::run);
+        if (trace != null) builder.setQueryCallback(trace, Runnable::run);
+        database = builder.build();
         repository = new RoomRepositoryFixture(database);
         useCases = new ApplicationUseCaseComposition(database, clock, () -> "integration-" + (++sequence),
                 ComboPolicySource.defaults());
