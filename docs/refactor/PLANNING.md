@@ -188,4 +188,20 @@ Die Folgeprüfung am aktuellen integrierten main hat den zuvor ausgewählten Gen
 
 Ausgewählt ist daher der kleinere vollständige Elternfix: Acknowledge bzw. Enqueue mutiert die Queue, erzeugt den Snapshot und veröffentlicht TodayScreenState in einem atomaren ViewModel-Abschnitt. TodayScreenState, RewardEffectQueue, Renderer, Compose, Widget, Room, Timer und Upgradegrenzen bleiben unverändert. Eine Generation bleibt nur Rückfall, falls die neue Content-/Pipeline-Gegenprobe entgegen der statischen Lesart einen echten ungefilterten stale Read zeigt.
 
-Die konkrete Produktumsetzung erfolgt erst nach dem dokumentierten Interleaving-Testplan in TARGET. Der nächste V2-Schritt ist die Umsetzung dieses einzelnen Elternumbaus auf eigener Themenbranch mit den bestehenden Pflichtprüfungen.
+Die konkrete Produktumsetzung erfolgt erst nach dem dokumentierten Interleaving-Testplan in TARGET. Der nächste V2-Schritt ist die Umsetzung dieses einzelnen Elternumbaus auf eigener Themenbranch mit den bestehenden Pflichtprüfungen. 
+
+## V2-Replanung P-Y6-R1 am aktuellen main `a94ee9ea4fe1f73a9a7590eb089f2739a0fd16da`
+
+Die Wiederaufnahmeprüfung bestätigt: keine offene eigene V2-PR, keine neue ausdrücklich zugeordnete Nutzervorgabe und kein `AutoSecretary V2 FINAL`. #504/#519 bleiben fachliche V2-Gates; #533 bleibt ausschließlich Gegenprobe. Die frühere Generation-Planung wird nicht als Umsetzungsvorgabe übernommen.
+
+Für den konkreten P-Y6-Race wurden drei Entwürfe verglichen:
+
+| Entwurf | Besitzer | Entfallende Arbeit | Risiko / Entscheidung |
+| --- | --- | --- | --- |
+| A: serialisierter Ankunftskanal | TodayViewModel-State | keine stale Herkunftsprüfung | verworfen: Reihenfolge der Read-/Queue-Snapshots bleibt unbewiesen |
+| B: Generation auf TodayScreenState | TodayScreenState + alle Publisher | stale Content und Reward global prüfbar | verworfen: vergrößert den Vertrag und verschiebt keinen belegten Queue-Besitz |
+| C: atomarer Reward-Abschnitt | TodayViewModel `stateLock` | Queue-Mutation, Snapshot und UI-Publikation bleiben ein Schritt | ausgewählt: kleinster vollständiger Fix für den belegten [A,B]→Acknowledge/Enqueue-Race |
+
+**Verbindliche Vergleichszeile:** Nutzerziel: Reward-Effekte FIFO einzeln quittieren. Ausgangslage: Queue [A,B], A wird quittiert, während B aus einem erfolgreichen Worker-Lauf eintrifft; derselbe Today-/Native-/Compose-/Prototype-Rückweg. Vorher: ein verspäteter Snapshot [A,B] kann nach [B] veröffentlicht werden und A erneut anzeigen. Nachher: jede Reward-Mutation und ihr Snapshot werden unter `stateLock` erzeugt und veröffentlicht; Endstand bleibt [B]. Fehler/Rücknahme/Neustart: unbekannte oder wiederholte Quittierung bleibt harmlos, fehlgeschlagene Writes erzeugen keinen Effekt, die bestehende nicht-durable Queue-Semantik und Room-/Timer-/Widget-/Upgrade-Grenzen bleiben unverändert. Evidenzart: aktuelle Quelllektüre plus unabhängige Gegenprüfungen; deterministischer Interleaving-, Lifecycle-, Offline-, Geräte-, Upgrade- und CI-Nachweis bleibt offen.
+
+Die Änderung betrifft deshalb ausschließlich `TodayViewModel.java`; `TodayScreenState`, `RewardEffectQueue`, Renderer, Room, Timer, Widget, Kalender, Prozess- und Upgradepfade werden nicht neu zugeschnitten. Die Umsetzung darf nur mit unveränderten Pflichtprüfungen fortgesetzt werden.
