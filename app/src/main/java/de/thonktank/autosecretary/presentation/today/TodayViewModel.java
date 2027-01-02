@@ -191,7 +191,7 @@ public final class TodayViewModel extends ViewModel {
             startDurationTimer(start.stepId, start.title, start.seconds);
         else if (action instanceof TodayAction.Timer timer) controlTimer(timer);
         else if (action instanceof TodayAction.AcknowledgeReward ack)
-            publishRewards(rewardQueue.acknowledge(ack.rewardId));
+            acknowledgeReward(ack.rewardId);
         else if (action instanceof TodayAction.ListAction input) updateList(input);
         else if (action instanceof TodayAction.Dialog input) handleDialog(input);
         else if (action instanceof TodayAction.Occurrence input) updateOccurrence(input);
@@ -552,11 +552,16 @@ public final class TodayViewModel extends ViewModel {
 
     private void enqueueReward(RewardReceipt receipt, UiCommand key) {
         RewardEffect effect = RewardEffect.from(receipt, key);
-        if (effect != null) publishRewards(rewardQueue.enqueue(effect));
+        if (effect == null) return;
+        synchronized (stateLock) {
+            publish(current.withRewards(rewardQueue.enqueue(effect)));
+        }
     }
 
-    private void publishRewards(RewardEffectQueue.Snapshot rewards) {
-        synchronized (stateLock) { publish(current.withRewards(rewards)); }
+    private void acknowledgeReward(String rewardId) {
+        synchronized (stateLock) {
+            publish(current.withRewards(rewardQueue.acknowledge(rewardId)));
+        }
     }
 
     private FocusStepLimit loadAppearance(PresentationInvalidation invalidation) {
