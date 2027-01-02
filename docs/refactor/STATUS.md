@@ -429,3 +429,12 @@ Der nächste Umsetzungsschnitt ist deshalb lokal: Queue-Mutation, Snapshot-Erzeu
 - Regressionen nach Gegenprüfung: Doppelte Kalenderanker bleiben getrennt, der ALL-Zähler zählt Ausführungen und Vorlagen, erfolgreiche leere Widgets bleiben leer, Statuswidgets zeigen nur Fehlerstatus. Die defensive Besitzkopie von TodayUiModel.withCalendar() bleibt erhalten; die kanonische Sortierung liegt jetzt einmalig in CalendarResult.Success. CalendarRepository reicht die Providerliste ohne zweite Sortierung weiter, sodass Today/Native/Compose/Widget denselben geordneten Snapshot verwenden.
 - Nachweis: Content- und Policy-Gates am vorherigen Korrekturstand grün; Host-Gate nach dem letzten Testfix und Android-/Geräte-Gate am aktuellen Head noch laufend. Unabhängige Gegenprüfungen fanden und behoben die Fehler in Compile, Pending-Fehlerstatus, Widget-Permissionpfad und ALL-Zählung.
 - Offen: Y4 ist nicht abgenommen. Ein sofortiger Pending-/Stale-Nachweis für bereits gerenderte Widget-RemoteViews, vollständige Native-/Compose-/Widget-Rebind-/Recovery-Proben sowie Offline-, Upgrade- und Gerätebelege sind noch auszuführen. Kein AutoSecretary V2 FINAL, keine Pause.
+
+
+## Y4 · Gegenprüfung und Korrekturen am fortgeschriebenen PR #783
+
+- Letzter Arbeitsstand wird nach jeder Korrektur neu geprüft; keine fremden PRs oder sonstige Backlog-Aufgaben übernommen.
+- Behoben: kanonische Kalender-Sortierung nur in `CalendarResult.Success`; `TodayUiModel.withCalendar()` behält ausschließlich die defensive Besitzkopie. Dashboard-/Room-Fehler werden nicht mehr als Kalenderfehler ausgewiesen, weil `calendarReadStarted` den tatsächlichen Providerzugriff abgrenzt.
+- Behoben: bestehende Widget-Kalenderblätter werden vor jedem neuen Read per `RemoteViews`-Teilupdate geleert. Statuszeilen sind in Native und Widget als Kalenderstatus gekennzeichnet; Compose/Native/Widget verwenden denselben `calendarKey`.
+- Behoben: Fallback-Schlüssel hängen nicht mehr von der Providerreihenfolge ab. Vollständig gleiche synthetische Zeilen teilen bewusst eine kanonische Identität; die gemeinsame Listenprojektion trennt nur die sichtbaren Vorkommen.
+- Offen bis zur Endabnahme: Pflicht-CI am letzten SHA, echte Native-/Compose-/Widget-Rebind-/Recovery-Proben sowie Offline-, Upgrade- und Gerätebelege. Kein `AutoSecretary V2 FINAL`, keine Pause.
