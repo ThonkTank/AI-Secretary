@@ -424,7 +424,7 @@ Der nächste Umsetzungsschnitt ist deshalb lokal: Queue-Mutation, Snapshot-Erzeu
 
 ## Phase-6-Fortsetzung: Y4-Umsetzung im eigenen PR #783
 
-- Stand: Produktkorrektur `42eccb86823a8411e30008ebb1bb5e98404666d8` auf refactor/v2-12-y4-calendar, PR #783 „AutoSecretary V2 – Y4-Kalender-Snapshot vereinfachen“ gegen Remote-main aa53b6a; der aktuelle PR-Head ergänzt nur diese Nachweise.
+- Stand: Produktkorrektur `faa20840df66d0926af6619236fb22aa33e949cc` auf refactor/v2-12-y4-calendar, PR #783 „AutoSecretary V2 – Y4-Kalender-Snapshot vereinfachen“ gegen Remote-main aa53b6a; der aktuelle PR-Head ergänzt nur diese Nachweise.
 - Umgesetzt: CalendarEventSnapshot trägt einen stabilen Kalender-Key; Repository-IDs/Startzeit und deterministische Fallback-Ordnungsnummern werden bis Native, Compose und Widget geführt. Statusfälle bleiben von Erfolg/Leere getrennt; Today leert ausstehende Kalenderzeilen vor dem Read und veröffentlicht bei geworfenen Kalenderfehlern einen ERROR-Status. TaskExecution-/Room-/Reward-/Timer-/Offline-/Upgrade-/Gerätegrenzen wurden nicht erweitert.
 - Regressionen nach Gegenprüfung: Doppelte Kalenderanker bleiben getrennt, der ALL-Zähler zählt Ausführungen und Vorlagen, erfolgreiche leere Widgets bleiben leer, Statuswidgets zeigen nur Fehlerstatus. `CalendarResult.Success` besitzt den einzigen defensiven Listenschnitt; der normale Today/Native/Compose/Widget-Pfad nutzt `withCalendarSnapshot()` ohne zweite Kopie oder Sortierung. Direkte ungeordnete Aufrufe behalten die defensive Komfortmethode.
 - Nachweis: Content- und Policy-Gates am vorherigen Korrekturstand grün; Host-Gate nach dem letzten Testfix und Android-/Geräte-Gate am aktuellen Head noch laufend. Unabhängige Gegenprüfungen fanden und behoben die Fehler in Compile, Pending-Fehlerstatus, Widget-Permissionpfad und ALL-Zählung.
@@ -439,6 +439,7 @@ Der nächste Umsetzungsschnitt ist deshalb lokal: Queue-Mutation, Snapshot-Erzeu
 - Behoben: Fallback-Schlüssel hängen nicht mehr von der Providerreihenfolge ab. Deterministische Tie-Breaks sortieren gleiche Minuten, und vollständig gleiche synthetische Zeilen erhalten am Repository-Rand stabile gruppeninterne Schlüssel. Native, Compose und Widget verwenden exakt diesen Schlüssel; die Listenprojektion nummeriert nicht mehr nachträglich.
 - Behoben: Ein abgebrochener Kalender-Read hinterlässt keinen stale Read-Marker für eine spätere reine Dashboard-/Room-Vorbereitung; der Widget-Status wird aus dem expliziten Statusfeld statt aus Zeit-/Start-Heuristiken abgeleitet.
 - Behoben: Ein geworfener Widget-Kalenderread wird als sichtbarer Fehlerstatus gerendert; die Status-Unterzeile behauptet nicht mehr „im Kalender, fest“.
+- Gegenprüfung am Produktstand: Native, Compose und Widget teilen Kalenderidentität und Statussemantik; die endgültige Geräte-/Offline-/Upgrade-Abnahme bleibt am aktuellen PR-Head offen.
 - Offen bis zur Endabnahme: Pflicht-CI am letzten SHA, echte Native-/Compose-/Widget-Rebind-/Recovery-Proben sowie Offline-, Upgrade- und Gerätebelege. Kein `AutoSecretary V2 FINAL`, keine Pause.
 
 - Remote-Trigger: Funktions- und Statusparitätskorrektur ist am PR-Head gesichert; Pflicht-CI muss diesen Head noch bestätigen.
