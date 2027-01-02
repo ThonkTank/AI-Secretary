@@ -1146,3 +1146,37 @@ Die frische Y9-Gegenprüfung wird als Arbeitsbefund erhalten, ohne die kanonisch
 - **Y9-01:** `TodayReducer.begin()` validiert die kanonische Liste gegen sich selbst statt gegen die aktuellen offenen IDs. Eine fremde Start-ID kann dadurch den lokalen Reorder-Zustand erreichen; der reguläre Renderer liefert sie derzeit nicht, der Vertragsrand schützt sie aber nicht.
 - **Y9-02:** `applyOpenOrder()` übernimmt `nextAction` unverändert; dies ist derselbe interne Konsistenzbefund und wird bei der späteren Y9-Abnahme mit Y8/K-Y3 gemeinsam geprüft.
 - Keine Produktänderung, kein Testabschalten und keine Freigabe aus dieser Reconciliation.
+
+
+## 6 · Y4 – Kalender und Ausführungen auf Remote-main `fcb32625aec400a13ddef200b0d7f40a68f4ad4b`
+
+**Gelesene Kette:** `CalendarRepository`/`CalendarResult` → `TodayContentReader` → `TodayViewModel.publishContent()` → `TodayUiModel` sowie Native-, Compose- und Widget-Kalenderdarstellung. `LoadDashboard`, `RoomTodayQueueReader`, `DashboardProjection`, `TaskExecutions` und `TaskListScope` wurden bis zu ihren Testankern und Rückwegen verfolgt. Der Produktcode steht auf `12740f8`; PR #766 änderte ihn nicht.
+
+### Y4-Befunde
+
+- **Y4-01 · Doppelte Kalenderarbeit:** `CalendarRepository.query()` sortiert nach `minuteOfDay` und `CalendarResult.Success` hält den unveränderlichen Erfolg. `TodayUiModel.withCalendar()` kopiert und sortiert denselben Bestand erneut. Das ist strukturell belegte Doppelarbeit, aber noch kein sichtbarer Fehler.
+- **Y4-02 · Fehlerstatusverlust:** `PermissionMissing`, `ProviderUnavailable` und `Error` liefern über `CalendarResult.events()` jeweils eine leere Liste. `TodayViewModel.publishContent()` übernimmt nur diese Liste; Today und Widget unterscheiden dadurch leeren Kalender, fehlende Berechtigung, nicht erreichbaren Provider und Providerfehler nicht. Das ist ein beobachtbarer Rückmelde-/Diagnoseverlust.
+- **Y4-03 · Rendereridentität:** Compose bildet stabile Kalender-Schlüssel aus Ereignisdaten und Duplikatnummer, Native verwendet `calendar:<index>`. Bei einem eingefügten Termin ist der Text voraussichtlich korrekt, aber Rebind-, Scroll- und Accessibility-Identität sind nicht rendererübergreifend als gemeinsamer Vertrag gesichert.
+- **Y4-04 · Ausführungsindex behalten:** `TaskExecutions` verbindet Today und ALL über denselben Schlüssel-/Positionsindex. Damit bleiben Auswahl, ALL-only-Öffnen, Header-Auflösung außerhalb des Viewports, Mehrfachkennzeichen und manuelle Reihenfolge nachvollziehbar. Diese Verantwortung wird nicht zugunsten einer Kalenderoptimierung entfernt.
+
+### Konkurrierende Entwürfe
+
+| Entwurf | Zielstruktur | Nutzen | Nachteil |
+| --- | --- | --- | --- |
+| A · kanonischer `CalendarSnapshot` | Ein unveränderlicher, sortierter Kalenderwert mit Status, Generation, Zone und Frische wird am Kalender-Rand einmal gebildet und getrennt an Today/Widget gegeben. | Entfernt doppelte Sortierung/Kopie, erhält Fehlerstatus und ermöglicht gemeinsamen Identitätsvertrag. | Größerer Vertragsumbau; Activity-, Widget- und Worker-Lebensdauern bleiben trotzdem getrennt. |
+| B · Boundary-Fix | `CalendarResult.Success` bleibt Besitzer der Kopie/Sortierung; Today übernimmt nur den validierten Erfolg. Fehlerstatus bleibt außerhalb der Today-Projektion. | Kleiner Eingriff und geringe Regressionsfläche. | Fehler bleiben für Nutzer gleich wie leerer Kalender; Native/Compose-Identität bleibt uneinheitlich. |
+| C · globaler Coordinator (verworfen) | Today, Widget, Worker und Provider teilen einen globalen Cache. | Vermeintlich weniger Doppelarbeit. | Vermischt Prozess-/Lebensdauern und Schutzgrenzen; widerspricht P-V. |
+
+**Auswahl:** A ist der Phase-7-Kandidat, weil sie die doppelte Arbeit und den belegten Statusverlust gemeinsam behebt, ohne Room-, Reward-, Timer-, Update- oder Gerätebesitz zu vermischen. B bleibt nur als Rückfall für eine ausdrücklich begründete Produktentscheidung bestehen. Der `TaskExecutions`-Index und Y3/Y9-Reorder bleiben unverändert außerhalb des Y4-Umbaus.
+
+### Nutzervergleich und Pflichtnachweise
+
+| Szenario | Vorher | Ziel/Nachher |
+| --- | --- | --- |
+| Kalenderberechtigung während Today-Read entzogen | Today und Widget wirken wie bei leerem Kalender; Fehlerursache fehlt. | Snapshot bewahrt mindestens `EMPTY`, `PERMISSION_MISSING`, `PROVIDER_UNAVAILABLE` und `ERROR`; konkrete UI-Rückmeldung wird vor Umsetzung als Vertrag festgelegt. |
+| Termin wird vor bestehendem Termin eingefügt | Kalender wird mehrfach kopiert/sortiert; Compose und Native verwenden unterschiedliche Identitäten. | Ein Snapshot, stabiler Ereignisschlüssel und korrekter Rebind in beiden Renderern; sichtbarer Text, Scrollposition und Accessibility bleiben korrekt. |
+| Mehrere Ausführungen in Today/ALL | Gemeinsamer Positionsindex hält Auswahl und Header-Auflösung zusammen. | Verhalten unverändert; gleiche IDs/Positionen, kein neuer Schreibzugriff und keine Veränderung an Room/Reward/Timer/Reorder. |
+
+Vor einer Umsetzung sind JVM-/Robolectric-Proben für leeren Kalender, PermissionMissing, ProviderUnavailable und Error, gleiche Minuten/Duplikate, DST/Zeitzonen/Mitternacht, wiederholtes `withCalendar()`, verzögerten Read, Providerinvalidierung, Policy-/Berechtigungswechsel sowie Today/ALL mit hidden/additional Ausführungen erforderlich. Native und Compose werden beim Einfügen/Rebind direkt verglichen; Widgetgrößen, ContentObserver, API 37, echtes Gerät, Offline-/Provider-Ausfall und CI bleiben getrennte Nachweise. Y4 darf keine alten Termine bei einem Fehler als aktuell veröffentlichen.
+
+**Prüfurteil:** Y4 ist der nächste eigenständige Phase-6-Blattschnitt nach Y3. Die statusbewahrende Snapshot-Struktur ist ausgewählt, aber noch nicht umgesetzt oder abgenommen.
