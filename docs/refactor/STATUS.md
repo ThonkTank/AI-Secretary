@@ -1,6 +1,6 @@
 # V2 · Arbeitsstand
 
-Basis `99a4a6ffd5709cffa339cef1371c8ab2032d014f` (integrierter Remote-`main`, PR #759). Nächster Themenbranch wird je Phase-6-Einheit neu angelegt; bisherige Phase-6-Arbeit abgeglichen. [Wiederaufnahme](README.md) und [Planung](PLANNING.md). Phasen 0–5 unten sind historische Evidenz. Altplanung ab 6 aufgehoben.
+Basis `80dbfa95bf58f971aeb990a1ad04cf90626b6622` (integrierter Remote-`main`, PR #759). Nächster Themenbranch wird je Phase-6-Einheit neu angelegt; bisherige Phase-6-Arbeit abgeglichen. [Wiederaufnahme](README.md) und [Planung](PLANNING.md). Phasen 0–5 unten sind historische Evidenz. Altplanung ab 6 aufgehoben.
 
 | ID | Entscheidung und Umsetzung | Nachweis am Stand | Status und nächster Schritt |
 | --- | --- | --- | --- |
@@ -249,23 +249,10 @@ A1–A8, W1–W3 und C1–C3 wurden am aktuellen main ohne vorherigen Gesprächs
 M2, M3, M5, M7, M11–M15, U4, U10–U13, U19–U23 sowie D1, D2, D4, D6, D7, D9–D17 wurden ohne vorherigen Gesprächsverlauf am aktuellen main gelesen. Die sechs überlappenden Blätter M8–M10/U1–U3 wurden nicht erneut gezählt. Keine Laufzeit-, Geräte-, Offline- oder Upgradebehauptung.
 
 
-## Wiederaufnahme am aktuellen Remote-main `98cb7d2bc553767d7cc88a7f38b38df5dda653df`
+## Wiederaufnahme am aktuellen Remote-main `80dbfa95bf58f971aeb990a1ad04cf90626b6622`
 
-- `AGENTS.md` wurde auf Remote-`main` gelesen (Blob `b626ad3d96c09750bea13b7725250cf2001758e6`).
-- Seit dem bisherigen Phase-6-Referenzstand `25b1e408f250bd242ad0b3c0adbe1106fccec197` ist genau ein Commit voraus. Der Vergleich enthält ausschließlich `docs/refactor/PLANNING.md`, `docs/refactor/STATUS.md` und `docs/refactor/TARGET.md`; Produktcode und Tests sind unverändert.
-- Eigene V2-PRs #753, #755 und #756 sind integriert. #754 ist geschlossen und nicht integriert. Es gibt keinen offenen eigenen PR mit dem Präfix „AutoSecretary V2“. Die offenen PRs #734, #729, #728, #727 sowie alle sonstigen fremden Arbeiten bleiben unverändert und werden weder übernommen noch abgewartet.
-- Die einschlägigen Quellen wurden erneut gelesen: #504 und #519 sind unverändert offen; #533 ist geschlossen. Es gibt daraus keine neue Nutzervorgabe gegenüber dem bestehenden Verhaltensvertrag.
-- Der bisherige Phase-6-Stand wird als Evidenz übernommen, aber am neuen SHA weitergeführt. Die drei Elternentscheidungen P-Q/P-V/P-Z bleiben Planungsentscheidungen; Phase 7–12 sind weiterhin offen. Nächster Schritt ist die unabhängige Abarbeitung der noch offenen Blätter und Elternvergleiche auf diesem Stand, bevor irgendein Produktumbau beginnt.
-
-
-## Frische unabhängige Elterngegenprüfung
-
-Am Referenzstand `98cb7d2bc553767d7cc88a7f38b38df5dda653df` wurden drei disjunkte Bereiche ohne Gesprächsverlauf gegengeprüft; der danach integrierte main enthält nur Dokumentationskorrekturen.
-
-| Gegenprüfung | Umfang | Ergebnis | Nachweisstatus |
-| --- | --- | --- | --- |
-| UI/Flow/Run/Today | E1–E17, I1–I12, O1–O8, Q3, Q5, Q6, Q9–Q13, L1–L12, X1–X13; P-E/P-I/P-O/P-Q/P-L/P-X | Jeweils eng begrenzte gemeinsame Read-/Viewport-/Identitätsprojektion gewählt; globale Koordinatoren verworfen. | Statisch bestätigt; Room, Geräte, Offline, Upgrade und unabhängige Regressionen offen. |
-| Domain/Use-Case/Repository | U1, U4, U7, U10–U13, U19–U23; D1–D17; P-U/P-D | Gemeinsames Übergangs-/Orderprotokoll nur als immutable Vertrag; fachliche Schreib- und Schutzgrenzen getrennt. | #504/#519/#533, Transfer, Carry, Undo, Save/Start und FLOW_STEP-Abgrenzung als Pflichtproben verknüpft; Ausführung offen. |
-| Persistenz/Flow/Assistant/Host/Timer | S1–S17, G1–G7, H1–H10, F1–F17, Z1–Z6; P-S/P-G/P-H/P-F/P-Z | Typisierte Post-Commit-Signale, Read-Snapshots und Host-Gateways; Migration/Recovery, Chat, Kalender, Widget, Timer und Diagnose getrennt. | Commit-/Alarm-/Boot-/Rechte-/Offline-/Upgrade-/API-37-Proben offen. |
-
-Die vollständigen ID-Zuordnungen und Szenarien stehen in [TARGET](TARGET.md#6--frische-unabhängige-elterngegenprüfung-auf-98cb7d2). Phase 6 ist damit strukturell weiter fortgeschritten, aber nicht abgeschlossen; Phase 7–12 bleiben offen. Nächster Schritt: offene Blatt-/Kettenvollständigkeit gegen die aktuelle Baumstruktur prüfen und danach die Pflichtproben je ausgewähltem Elternentwurf unabhängig ausführen.
+- `AGENTS.md` wurde auf dem aktuellen Remote-`main` erneut gelesen (Blob `b626ad3d96c09750bea13b7725250cf2001758e6`).
+- Der Abgleich `98cb7d2` → `80dbfa9` umfasst vier integrierte eigene V2-PRs (#757–#760) und ausschließlich `docs/refactor/PLANNING.md`, `docs/refactor/STATUS.md` und `docs/refactor/TARGET.md`; Produktcode und Tests sind unverändert.
+- PR #760 ist integriert; es gibt keinen offenen eigenen PR mit dem Titelpräfix „AutoSecretary V2“. Fremde offene PRs bleiben unverändert und werden weder übernommen noch abgewartet.
+- #504 und #519 sind unverändert offen und ausdrücklich als V2-Gegenproben zugeordnet; #533 bleibt die abgeschlossene Abgrenzung. Es gibt keine neue Nutzervorgabe gegenüber dem bestehenden Verhaltensvertrag.
+- Die bisherige Phase-6-Evidenz und die drei frischen Elterngegenprüfungen werden übernommen. Die Auswahlentscheidungen bleiben Planungsentscheidungen; Phase 7–12 sind offen. Der nächste Schritt ist die unabhängige Vollständigkeitsprüfung von Blatt-, Ketten-, Gruppen- und Elternzuordnung am aktuellen SHA, danach die konkrete Phase-7-Auswahl mit den dokumentierten Pflichtproben.
