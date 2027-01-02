@@ -13,6 +13,7 @@ import de.thonktank.autosecretary.CalendarRepository;
 import de.thonktank.autosecretary.Clock;
 import de.thonktank.autosecretary.DayPalette;
 import de.thonktank.autosecretary.RecordingCalendarProvider;
+import de.thonktank.autosecretary.R;
 import de.thonktank.autosecretary.calendar.CalendarPolicy;
 import de.thonktank.autosecretary.domain.model.Dashboard;
 import de.thonktank.autosecretary.domain.model.DashboardTask;
