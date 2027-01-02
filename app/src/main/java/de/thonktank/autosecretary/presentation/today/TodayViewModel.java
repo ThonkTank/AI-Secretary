@@ -617,7 +617,15 @@ public final class TodayViewModel extends ViewModel {
 
     private void contentReadFailed(Throwable error) {
         logger.error("TodayViewModel", "Today projection failed", error);
+        boolean calendarFailed = contents.calendarPending();
+        contents.calendarFailed();
         synchronized (stateLock) {
+            if (calendarFailed) {
+                TodayUiModel failed = current.today().withCalendar(Collections.singletonList(
+                        CalendarEventSnapshot.status("calendar-status:error",
+                                texts.text(R.string.calendar_error))));
+                taskList.overviewChanged(failed);
+            }
             TodayRequest request = TodayRequest.feedback(nextRequestId(),
                     TodayRequest.Kind.ERROR, texts.text(R.string.error_dashboard_load));
             publish(current.withLoading(false).withRequests(current.requests.enqueue(request)));

@@ -35,7 +35,7 @@ public final class WidgetPresenter {
         public CycleData(WidgetDashboardUiModel dashboard, CalendarResult.PermissionMissing denied,
                          DayPalette palette) {
             this.dashboard = dashboard;
-            this.calendar = null;
+            this.calendar = nextCalendar(denied, Instant.EPOCH);
             this.palette = palette;
         }
     }

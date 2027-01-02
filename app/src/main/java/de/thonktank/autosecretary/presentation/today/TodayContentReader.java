@@ -40,6 +40,11 @@ final class TodayContentReader {
 
     boolean calendarPending() { return calendarPending; }
 
+    void calendarFailed() {
+        publishedCalendar = null;
+        calendarPending = false;
+    }
+
     void prepare(DayRefresh change) {
         LocalDate date = change.getClock() == null ? currentDate.get() : change.getClock().getDate();
         boolean newDay = !date.equals(preparedDate);
