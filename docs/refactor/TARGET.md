@@ -1090,3 +1090,34 @@ Diese Zeilen sind Nutzervertrag und Prüfziel, keine Produktänderung. Die stati
 | Flow-Wartezeitänderung | `READY_AT` trägt nur Run-/Wait-ID und Zeit. | eigener Flow-Lesestand mit erwarteter Version/Zielzustand; stale Änderung reschedult nicht. | konkurrierende Änderung, Alarm/Boot/Wiederaufnahme, Fehler und Rücknahme. |
 
 Dies ist eine strukturelle Planungsentscheidung, keine Produktänderung. Shared Read-Modelle dürfen keine Schreib-, Widget-, Timer-, Kalender-, Diagnose- oder Upgrade-Schutzgrenzen übernehmen. Pflichtnachweise bleiben offen.
+
+
+## 6 · Y3 – Dashboard-Projektion und unmittelbarer Reorder-Rückweg auf `89c99b2`
+
+**Gelesene Einheit:** `DashboardProjection.java`, `CompletedTaskUiModel.java`, `FocusTaskUiModel.java`, `TimelineTaskUiModel.java`, `DashboardProjectionTest.java`; direkte Today-Abnehmer und der Rückweg über `TodayReducer.applyOpenOrder()` wurden mitgelesen.
+
+Die Projektion hält Row und Detail für dieselbe Ausführung zusammen, bewahrt den Unterschied zwischen sichtbarem Platz und ursprünglichem Aktionsplatz, trennt offene/erledigte Historie und lässt Flow-Ketten über eigene Flow-Targets laufen. Das ist ein sinnvoller gemeinsamer Read-Pfad; ein globaler Coordinator oder ein gemeinsamer Schreibbesitzer folgt daraus nicht.
+
+**Y3-01 · offene Modellinkonsistenz.** `DashboardProjection.focus()` setzt `nextAction` zunächst auf den ersten offenen Schritt. Nach erfolgreicher Umsortierung baut `TodayReducer.applyOpenOrder()` die Schritte neu, übernimmt aber `focus.nextAction` unverändert. Aus `[A,B]` kann damit kurzfristig `[B,A]` mit `nextAction=A` werden. Zwei frische Prüfer bestätigen den Codebefund. Die konkrete sichtbare UI-Auswirkung ist noch nicht vollständig belegt, weil der aktuelle Fokus-Renderer den Wert nicht direkt liest; sie bleibt als Modell-/Zukunftsvertrag offen und darf nicht als bereits nachgewiesener sichtbarer Fehler bezeichnet werden.
+
+### Verbindliche Vergleichszeile
+
+| ID | Nutzerziel | Ausgangslage | Bedienweg | Vorher | Kandidat/Nachher | Fehler/Rücknahme/Neustart | Evidenzart | Entscheidung |
+|---|---|---|---|---|---|---|---|---|
+| Y3 | Offene Schritte in stabiler Reihenfolge sehen und den tatsächlich nächsten Schritt ausführen | Dashboard → Today projiziert Row/Detail; Reorder bestätigt die neue offene Reihenfolge | Today → Fokus → Drag/Accessibility → persistieren → Rückmeldung | Nach A→B kann die neue Schrittfolge B,A mit altem `nextAction=A` zurückkehren; Row/Detail-Identität und sichtbarer/ursprünglicher Platz sind sonst getrennt korrekt | Gemeinsame Ableitung von Schrittfolge und `nextAction` aus dem bestätigten Bestand; keine Änderung an Kalender-, Flow-, Reward-, Room- oder Gerätebesitz | Erfolgs-, Fehler-, stale-command- und Rebind-Fälle; Room/Reload/Neustart; Y4-Kalender-, K-Y1-Filter- und K-Y2-Flow-Fälle separat. Fehlende Nachweise bleiben offen | Frische unabhängige statische Prüfungen am SHA `89c99b2`; vorhandene Tests gelesen, nicht als ausgeführt behauptet | Offen; gezielter A→B-Test und unmittelbare Produktpfadprüfung vor Freigabe |
+
+### Gegenprüfung und Abgrenzung
+
+- Die bestehende `DashboardProjectionTest`-Abdeckung prüft manuelle Reihenfolge, Today/ALL, History und Tageswechsel; sie prüft nicht den Titelwechsel A→B nach einem bestätigten Reorder.
+- `TodayReducerTest` prüft die neue ID-Reihenfolge und Phasen, aber nicht `nextAction` mit unterschiedlichen Schritttiteln.
+- Gleiche Sortierschlüssel in erledigter History haben noch keinen expliziten deterministischen Tie-Break-Nachweis. Dieser Befund bleibt getrennt von Y3-01.
+- Y4-Kalender-Read-Snapshot, K-Y1-Filter-/Platzgleichstand und K-Y2-Flow-/Buchungsnachweis werden nicht als Y3-Nachweis gezählt.
+- Offline, Upgrade, API-37, Gerätewirkung und vollständige CI bleiben unabhängige Pflichtnachweise. Der dokumentationsbeschränkte CI-Lauf am SHA `89c99b2` ersetzt diese nicht.
+
+## 6 · Y9-Reconciliation (nicht nächste Einheit)
+
+Die frische Y9-Gegenprüfung wird als Arbeitsbefund erhalten, ohne die kanonische Reihenfolge vorwegzunehmen:
+
+- **Y9-01:** `TodayReducer.begin()` validiert die kanonische Liste gegen sich selbst statt gegen die aktuellen offenen IDs. Eine fremde Start-ID kann dadurch den lokalen Reorder-Zustand erreichen; der reguläre Renderer liefert sie derzeit nicht, der Vertragsrand schützt sie aber nicht.
+- **Y9-02:** `applyOpenOrder()` übernimmt `nextAction` unverändert; dies ist derselbe interne Konsistenzbefund und wird bei der späteren Y9-Abnahme mit Y8/K-Y3 gemeinsam geprüft.
+- Keine Produktänderung, kein Testabschalten und keine Freigabe aus dieser Reconciliation.
