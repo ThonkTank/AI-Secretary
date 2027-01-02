@@ -66,7 +66,7 @@ Für spätere Elternvergleiche ist S6b an K-S1/K-S2/K-Z3, S1/S4/S5/S6/S11 sowie 
 
 ### Maßgeblicher Phase-6-Referenzstand
 
-Der maßgebliche Vergleichsstand für die weitere Phase-6-Arbeit ist der aktuelle Remote-`main` `2880c7de8def6fcc63fa3a10f6b518cfa053429b` (integriert nach PR #761, 2027-01-02). Ältere Hashes in den Befundüberschriften sind historische Lesestände; vor einer strukturellen Auswahl sind betroffene Produktpfade gegen `80dbfa95bf58f971aeb990a1ad04cf90626b6622` zu revalidieren. Der Vorher-Nachher-Vergleich muss je Szenario genau diesen Bestand als Vorher festhalten.
+Der maßgebliche Vergleichsstand für die weitere Phase-6-Arbeit ist der aktuelle Remote-`main` `fcb32625aec400a13ddef200b0d7f40a68f4ad4b` (integriert nach PR #766, 2027-01-02). Die früheren Hashes in Befundüberschriften sind historische Lesestände; PR #766 änderte ausschließlich `docs/refactor/**`, der Produktcode blieb unverändert. Der Vorher-Nachher-Vergleich muss je Szenario den aktuellen Main als Vorher festhalten; betroffene Produktpfade sind vor Auswahl und Umsetzung trotzdem frisch zu lesen.
 
 ### Verbindliche Vergleichszeile
 
@@ -106,7 +106,7 @@ Vor einer Phase-7-Auswahl bleiben die Pflichtproben offen. Zusätzlich zu den vi
 
 ## Aktuelle Arbeitsgrundlage nach PR #760
 
-Der Remote-Stand `80dbfa95bf58f971aeb990a1ad04cf90626b6622` ist die Vorher-Basis für neue Phase-6-Vergleiche. Gegenüber `98cb7d2bc553767d7cc88a7f38b38df5dda653df` wurden nur die drei Refactor-Arbeitsunterlagen fortgeschrieben; es gibt keinen neuen Produkt- oder Testpfad. Die bisherigen Blatt-, Ketten- und Elternbefunde bleiben Evidenz, müssen aber vor jeder Umsetzung an betroffenen aktuellen Dateien gegen diesen SHA revalidiert werden.
+Der frühere Remote-Stand `80dbfa95bf58f971aeb990a1ad04cf90626b6622` bleibt lediglich historische Vorher-Basis der damaligen Revalidierung. Gegenüber `12740f89845a510c6f28b2c06fefd4c60d305f14` wurden nur die Refactor-Arbeitsunterlagen fortgeschrieben; es gibt keinen neuen Produkt- oder Testpfad. Die bisherigen Blatt-, Ketten- und Elternbefunde bleiben Evidenz, müssen aber vor jeder Umsetzung am aktuellen Main frisch gelesen werden.
 
 Die Wiederaufnahmeprüfung bestätigt: #504 und #519 bleiben offene, ausdrücklich zugeordnete Gegenproben; #533 bleibt eine abgeschlossene Abgrenzung. Fremde offene PRs und nicht ausdrücklich V2-bezogene Issues sind keine Arbeitsaufträge. Die nächste Auswahl muss weiterhin je ID eine Vergleichszeile mit Nutzerziel, Ausgangslage, Bedienweg, Vorher/Nachher, Fehler/Rücknahme/Neustart und Evidenzart liefern. Eine Elternentscheidung darf erst in einen Umbau übergehen, wenn die offenen Kindbefunde, die vier appweiten Änderungsszenarien und die Schutz-/Offline-/Upgrade-/Geräteprüfungen vollständig verknüpft sind.
 
@@ -130,9 +130,9 @@ Der Zielvertrag umfasst `ReadVersion(processToken, generation, readDay, invalida
 Repräsentative Vergleiche: alter Widget-Klick nach Today-Änderung, Management-Drag während Kataloginvalidierung, Flow-Wartezeitänderung von anderer Oberfläche, Prozessneustart mit altem Widget und Management-Reset ohne Zwischenzustand. Pflichtnachweise für Room/Robolectric, Fehler/Rücknahme/Restart, Offline, Upgrade, API 37 und Gerät bleiben offen.
 
 
-## Aktuelle Reconciliation auf `12740f89845a510c6f28b2c06fefd4c60d305f14`
+## Aktuelle Reconciliation auf `fcb32625aec400a13ddef200b0d7f40a68f4ad4b`
 
-Die früheren Basisangaben `25b1e408`, `98cb7d2`, `80dbfa9`, `2880c7de` und `6362521` bleiben historische Prüfstände der jeweiligen PRs. Für neue Phase-6-Befunde ist ausschließlich der integrierte Remote-`main` `12740f89845a510c6f28b2c06fefd4c60d305f14` maßgeblich. PR #765 änderte nur `docs/refactor/**`; der gelesene Produktcode und die Tests blieben unverändert. Die Wiederaufnahmeprüfung ergab keine neue ausdrücklich V2-zugeordnete Nutzervorgabe; #504 und #519 bleiben die zugeordneten Gegenproben. Fremde offene PRs und sonstige Backlog-Aufgaben bleiben außen vor.
+Die früheren Basisangaben `25b1e408`, `98cb7d2`, `80dbfa9`, `2880c7de`, `6362521` und `12740f8` bleiben historische Prüfstände der jeweiligen PRs. Für neue Phase-6-Befunde ist ausschließlich der integrierte Remote-`main` `fcb32625aec400a13ddef200b0d7f40a68f4ad4b` maßgeblich. PR #766 änderte nur `docs/refactor/**`; der gelesene Produktcode und die Tests blieben unverändert. Die Wiederaufnahmeprüfung von #504, #519 und #533 ergab keine neue, dieser V2-Arbeit zuzuordnende Produktentscheidung. Fremde offene PRs und sonstige Backlog-Aufgaben bleiben außen vor.
 
 ### Unabhängige Y3-Gegenprüfung
 
