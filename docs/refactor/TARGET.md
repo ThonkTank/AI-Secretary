@@ -1173,9 +1173,28 @@ Die frische Y9-Gegenprüfung wird als Arbeitsbefund erhalten, ohne die kanonisch
 
 | Szenario | Vorher | Ziel/Nachher |
 | --- | --- | --- |
-| Kalenderberechtigung während Today-Read entzogen | Today und Widget wirken wie bei leerem Kalender; Fehlerursache fehlt. | Snapshot bewahrt mindestens `EMPTY`, `PERMISSION_MISSING`, `PROVIDER_UNAVAILABLE` und `ERROR`; konkrete UI-Rückmeldung wird vor Umsetzung als Vertrag festgelegt. |
+| Kalenderberechtigung während Today-Read entzogen | Today und Widget wirken wie bei leerem Kalender; Fehlerursache fehlt. | Snapshot bewahrt mindestens `EMPTY`, `PERMISSION_MISSING`, `PROVIDER_UNAVAILABLE` und `ERROR`; die konkrete Rückmeldung und der zulässige Rückweg stehen im Y4-Verhaltensvertrag unten. |
 | Termin wird vor bestehendem Termin eingefügt | Kalender wird mehrfach kopiert/sortiert; Compose und Native verwenden unterschiedliche Identitäten. | Ein Snapshot, stabiler Ereignisschlüssel und korrekter Rebind in beiden Renderern; sichtbarer Text, Scrollposition und Accessibility bleiben korrekt. |
 | Mehrere Ausführungen in Today/ALL | Gemeinsamer Positionsindex hält Auswahl und Header-Auflösung zusammen. | Verhalten unverändert; gleiche IDs/Positionen, kein neuer Schreibzugriff und keine Veränderung an Room/Reward/Timer/Reorder. |
+
+### Y4-Verhaltensvertrag (verbindlich für Umsetzung und Abnahme)
+
+Der Kalender-Read veröffentlicht einen von vier Zuständen. Ein nicht erfolgreicher Read wird nie als `EMPTY` umgedeutet; eine vorher erfolgreiche Terminliste wird bei `PERMISSION_MISSING`, `PROVIDER_UNAVAILABLE` oder `ERROR` nicht als aktuell weiterveröffentlicht.
+
+| Zustand | Kalenderzeilen | Today | Widget | Zulässiger Rückweg |
+| --- | --- | --- | --- | --- |
+| `EMPTY` | keine | bestehende leere Kalenderdarstellung ohne Fehlerrückmeldung | bestehende leere Kalenderdarstellung | kein zusätzlicher Schritt |
+| `PERMISSION_MISSING` | keine | statusbezogene Rückmeldung im bestehenden Kalenderbereich und der bestehende Berechtigungs-/Optionsweg | statusbezogene Rückmeldung ohne neuen interaktiven Aktionsweg | Berechtigung erteilen; danach der bestehende normale Read |
+| `PROVIDER_UNAVAILABLE` | keine | „Kalender nicht verfügbar“ im bestehenden Kalenderbereich, kein Berechtigungsdialog | dieselbe Statusklasse ohne alten Kalenderstand | bestehende Invalidierung bzw. der nächste normale Read; keine neue Retry-Schleife |
+| `ERROR` | keine | generische Ladefehler-Rückmeldung im bestehenden Kalenderbereich; Ursache bleibt im Logger | dieselbe Statusklasse ohne alten Kalenderstand | bestehende Invalidierung bzw. der nächste normale Read; keine neue Retry-Schleife |
+
+Today und Widget dürfen die Texte unterschiedlich platzieren, aber nicht den Zustand oder die Terminmenge unterschiedlich deuten. Die Matrix fügt keinen neuen fachlichen Aktionsweg hinzu: nur der bereits vorhandene Berechtigungsweg darf angeboten werden. Bei jedem nicht erfolgreichen Read bleiben die ursprüngliche Fehlerklasse und – für `ERROR` – die Ursache diagnostizierbar.
+
+Der Snapshot erhält außerdem einen gemeinsamen, unveränderlichen Termin-`calendarKey`, den Native und Compose unverändert als Schlüssel verwenden. Der Schlüssel stammt aus der Provider-Instanzidentität einschließlich ihrer zeitlichen Identität; ein Renderer-Index oder eine laufende UI-Duplikatnummer ist kein Schlüssel. Falls ein Provider keine verwertbare Instanzidentität liefert, wird die vollständige deterministische Ereignisidentität samt stabiler Duplikatauflösung am Repository-Rand gebildet. Gleiche lokale Minuten werden deterministisch sortiert, ohne dass das Einfügen eines anderen Termins den Schlüssel, Rebind oder Accessibility-Fokus eines bestehenden Termins ändert.
+
+Der `TaskExecutions`-Positionsindex bleibt unverändert und ist eine getrennte Ausführungs-Teilfolge. Kalenderzeilen dürfen ihn weder verschieben noch als Schlüssel verwenden; Auswahl, ALL-only-Öffnen, Header-Auflösung und Mehrfachkennzeichen bleiben damit bei eingefügten Kalenderterminen unverändert.
+
+Der belegte Y4-01-Nutzen wird zunächst nur strukturell behauptet: ein sortierter, unveränderlicher Read-Snapshot und keine nachgelagerte zweite Sortierung/Kopie. Eine Laufzeitbeschleunigung wird erst nach vergleichbarer Messung behauptet. Die Abnahme muss deshalb neben Wert- und Statusparität auch den tatsächlichen Nutzerstand, die Schlüsselparität beider Renderer, wiederholtes `withCalendar()` und das Ausbleiben einer zusätzlichen Providerabfrage prüfen.
 
 Vor einer Umsetzung sind JVM-/Robolectric-Proben für leeren Kalender, PermissionMissing, ProviderUnavailable und Error, gleiche Minuten/Duplikate, DST/Zeitzonen/Mitternacht, wiederholtes `withCalendar()`, verzögerten Read, Providerinvalidierung, Policy-/Berechtigungswechsel sowie Today/ALL mit hidden/additional Ausführungen erforderlich. Native und Compose werden beim Einfügen/Rebind direkt verglichen; Widgetgrößen, ContentObserver, API 37, echtes Gerät, Offline-/Provider-Ausfall und CI bleiben getrennte Nachweise. Y4 darf keine alten Termine bei einem Fehler als aktuell veröffentlichen.
 
