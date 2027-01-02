@@ -8,6 +8,7 @@ import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.model.FlowStepDemand;
 import de.thonktank.autosecretary.domain.model.FlowTileGraph;
 import de.thonktank.autosecretary.domain.model.FlowGraphEdit;
+import de.thonktank.autosecretary.domain.model.FlowGraphBaseline;
 import de.thonktank.autosecretary.domain.model.TaskStepDefinition;
 import de.thonktank.autosecretary.domain.model.TaskTitle;
 import de.thonktank.autosecretary.domain.model.StepActivationKind;
@@ -29,11 +30,20 @@ public final class FlowEditorDraft {
     public final FlowEditorCapacities capacities;
     public final Map<String, Boolean> releaseAfterWait;
     public final int nextIdentity;
+    public final FlowGraphBaseline baseline;
 
     public FlowEditorDraft(String taskId, String name, List<EditorStepState> steps,
                            FlowTileGraph graph, Map<String, FlowDelayPolicy> waits,
                            FlowEditorCapacities capacities, Map<String, Boolean> releaseAfterWait,
                            int nextIdentity) {
+        this(taskId, name, steps, graph, waits, capacities, releaseAfterWait, nextIdentity, null);
+    }
+
+    private FlowEditorDraft(String taskId, String name, List<EditorStepState> steps,
+                            FlowTileGraph graph, Map<String, FlowDelayPolicy> waits,
+                            FlowEditorCapacities capacities, Map<String, Boolean> releaseAfterWait,
+                            int nextIdentity, FlowGraphBaseline baseline) {
+        this.baseline = baseline;
         this.taskId = taskId;
         this.name = Objects.requireNonNull(name, "name");
         this.steps = Collections.unmodifiableList(new ArrayList<>(steps));
@@ -58,7 +68,9 @@ public final class FlowEditorDraft {
     public static FlowEditorDraft from(LoadFlowGraph.Setup setup) {
         List<FlowGraphEdit.Resource> resources = new ArrayList<>();
         for (CapacityResource resource : setup.resources) resources.add(new FlowGraphEdit.Resource(resource.id, resource.id, resource.name, resource.capacity, false));
-        if (setup.task == null) return empty().withCapacities(new FlowEditorCapacities(resources, Collections.emptyList(), 1, 1));
+        FlowGraphBaseline baseline = FlowGraphBaseline.capture(setup.task, setup.steps, setup.definition, setup.resources);
+        if (setup.task == null) return empty().withCapacities(new FlowEditorCapacities(resources, Collections.emptyList(), 1, 1))
+                .withBaseline(baseline);
         List<EditorStepState> steps = new ArrayList<>();
         for (de.thonktank.autosecretary.domain.model.TaskStepTemplate step : setup.steps) steps.add(EditorStepState.from(step));
         Map<String, FlowDelayPolicy> waits = new LinkedHashMap<>();
@@ -70,7 +82,7 @@ public final class FlowEditorDraft {
             releases.put(lease.id, lease.releaseAfterWait);
         }
         return new FlowEditorDraft(setup.task.id.value, setup.task.title, steps, setup.definition.graph, waits,
-                new FlowEditorCapacities(resources, leases, 1, 1), releases, 1);
+                new FlowEditorCapacities(resources, leases, 1, 1), releases, 1, baseline);
     }
 
     /** Canonical save input; temporary keys resolve once, inside the save transaction. */
@@ -82,7 +94,7 @@ public final class FlowEditorDraft {
         List<FlowGraphEdit.Binding> bindings = new ArrayList<>();
         for (FlowGraphEdit.Lease lease : capacities.leases)
             bindings.add(new FlowGraphEdit.Binding(lease, releaseAfterWait.getOrDefault(lease.key, false)));
-        return new FlowGraphEdit(taskId == null ? null : TaskId.of(taskId), name, graph, definitions, waits, capacities.resources, bindings);
+        return new FlowGraphEdit(taskId == null ? null : TaskId.of(taskId), name, graph, definitions, waits, capacities.resources, bindings, baseline);
     }
 
     public EditorStepState step(String id) {
@@ -215,6 +227,7 @@ public final class FlowEditorDraft {
         Bundle bundle = new Bundle();
         bundle.putString("task", taskId); bundle.putString("name", name);
         bundle.putInt("next", nextIdentity);
+        if (baseline != null) bundle.putBundle("baseline", baselineBundle());
         ArrayList<Bundle> nodes = new ArrayList<>();
         for (EditorStepState step : steps) {
             Bundle value = step.toBundle();
@@ -259,13 +272,46 @@ public final class FlowEditorDraft {
         if (releases != null) for (String id : releases.keySet()) release.put(id, releases.getBoolean(id));
         return new FlowEditorDraft(bundle.getString("task"), bundle.getString("name", ""), steps,
                 new FlowTileGraph(ids, links), waits, FlowEditorCapacities.fromBundle(bundle.getBundle("capacities")),
-                release, bundle.getInt("next", 1));
+                release, bundle.getInt("next", 1), baselineFromBundle(bundle.getBundle("baseline")));
     }
 
     private FlowEditorDraft copy(String name, List<EditorStepState> steps, FlowTileGraph graph,
                                  Map<String, FlowDelayPolicy> waits, FlowEditorCapacities capacities,
                                  Map<String, Boolean> release, int next) {
-        return new FlowEditorDraft(taskId, name, steps, graph, waits, capacities, release, next);
+        return new FlowEditorDraft(taskId, name, steps, graph, waits, capacities, release, next, baseline);
+    }
+
+    /** The loaded save boundary survives every edit and undo; legacy drafts deliberately have none. */
+    FlowEditorDraft withBaseline(FlowGraphBaseline value) {
+        return new FlowEditorDraft(taskId, name, steps, graph, waits, capacities, releaseAfterWait,
+                nextIdentity, value);
+    }
+
+    Bundle baselineBundle() {
+        if (baseline == null) return null;
+        Bundle value = new Bundle();
+        value.putString("definition", baseline.definition);
+        ArrayList<Bundle> resources = new ArrayList<>();
+        for (CapacityResource resource : baseline.resources.values()) {
+            Bundle entry = new Bundle();
+            entry.putString("id", resource.id);
+            entry.putString("name", resource.name);
+            entry.putInt("capacity", resource.capacity);
+            resources.add(entry);
+        }
+        value.putParcelableArrayList("resources", resources);
+        return value;
+    }
+
+    @SuppressWarnings("deprecation")
+    static FlowGraphBaseline baselineFromBundle(Bundle value) {
+        if (value == null) return null;
+        List<CapacityResource> resources = new ArrayList<>();
+        ArrayList<Bundle> entries = value.getParcelableArrayList("resources");
+        if (entries == null) throw new IllegalArgumentException("Ausgangsstand der Kapazitäten fehlt.");
+        for (Bundle entry : entries)
+            resources.add(new CapacityResource(entry.getString("id"), entry.getString("name"), entry.getInt("capacity")));
+        return new FlowGraphBaseline(value.getString("definition"), resources);
     }
 
     private static void validateName(String value) {

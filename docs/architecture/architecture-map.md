@@ -187,6 +187,15 @@ Weitere Einstiege: [Assistent](../assistant.md),
 [Bildvergleiche](teststrategie.md#bildabweichungen-prüfen-und-einzeln-übernehmen),
 [Release und Updates](../releasing.md).
 
+Der Ablaufeditor trägt den beim Öffnen transaktional gelesenen semantischen Ausgangsstand
+bis zum Speichern und durch die Prozesswiederherstellung mit. `SaveFlowGraph` prüft ihn
+innerhalb der Schreibtransaktion; eine bereits gespeicherte Anfrage wird zuerst quittiert.
+Gemeinsame Kapazitäten werden nur auf konkurrierende Änderungen geprüft, wenn der Entwurf
+sie selbst bearbeitet. Laufnotizen, Mengenvorgaben und gemerkte Wartezeiten bleiben bei ihren
+bestehenden Besitzern. Der Sitzungs-Checkpoint speichert den Ausgangsstand einmal für alle
+Undo-Stände. Alte Sitzungen ohne Ausgangsstand bleiben lesbar; unquittierte Änderungen an
+bestehenden Definitionen benötigen ein erneutes Öffnen.
+
 ## Zustandsbesitz der Oberflächen
 
 | Zustand | Owner |

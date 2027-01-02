@@ -10,7 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 
 final class LaundryFlowFixture {
-    static FlowGraphEdit graph(Task task, List<TaskStepDefinition> steps, int dryingCapacity) {
+    static FlowGraphEdit graph(Task task, List<TaskStepDefinition> steps, int dryingCapacity, RoomRepositoryFixture repository) {
         var links = new ArrayList<FlowTileGraph.Link>();
         var waits = new LinkedHashMap<String, FlowDelayPolicy>();
         var bindings = new ArrayList<FlowGraphEdit.Binding>();
@@ -28,7 +28,9 @@ final class LaundryFlowFixture {
         return new FlowGraphEdit(task.id, task.title,
                 new FlowTileGraph(steps.stream().map(step -> step.id).toList(), links),
                 steps, waits, List.of(new FlowGraphEdit.Resource("washer", null, "Waschmaschine", 1, true),
-                        new FlowGraphEdit.Resource("dry", null, "Trockenplatz", dryingCapacity, true)), bindings);
+                        new FlowGraphEdit.Resource("dry", null, "Trockenplatz", dryingCapacity, true)), bindings,
+                de.thonktank.autosecretary.domain.model.FlowGraphBaseline.capture(task,
+                        repository.stepTemplates.templates(task.id), null, repository.capacities.capacityResources()));
     }
 
     private static FlowGraphEdit.Binding binding(String resource, String acquire, String release) {

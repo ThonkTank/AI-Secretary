@@ -62,7 +62,7 @@ public final class StepFlowMaterializationRobolectricTest {
     @Test public void fourDueSeedsBecomeIdempotentCandidatesWithoutRuntimeSnapshots() {
         app.catalog.definitions.create(laundryTask());
         Task task = repository.catalog.allTasks().get(0);
-        app.flows.saveGraph.execute(LaundryFlowFixture.graph(task, laundryTask().steps, 2));
+        app.flows.saveGraph.execute(LaundryFlowFixture.graph(task, laundryTask().steps, 2, repository));
         MaterializeDueOccurrences materialize = app.today.materializeDue;
 
         assertTrue(materialize.execute());
@@ -86,7 +86,7 @@ public final class StepFlowMaterializationRobolectricTest {
         new ApplicationUseCaseComposition(database, startedEarlier, ids, ComboPolicySource.defaults())
                 .catalog.definitions.create(laundryTask());
         Task task = repository.catalog.allTasks().get(0);
-        app.flows.saveGraph.execute(LaundryFlowFixture.graph(task, laundryTask().steps, 2));
+        app.flows.saveGraph.execute(LaundryFlowFixture.graph(task, laundryTask().steps, 2, repository));
 
         MaterializeDueOccurrences materialize = app.today.materializeDue;
 

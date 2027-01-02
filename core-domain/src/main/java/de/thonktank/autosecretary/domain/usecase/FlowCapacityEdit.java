@@ -28,6 +28,14 @@ final class FlowCapacityEdit {
             var old = live.get(draft.persistedId);
             if (draft.persistedId != null && old == null)
                 throw new FlowGraphEditProblem("resource", draft.key, "Kapazität existiert nicht mehr: " + draft.name);
+            if (draft.changed && draft.persistedId != null) {
+                CapacityResource original = edit.baseline == null ? null : edit.baseline.resources.get(draft.persistedId);
+                CapacityResource desired = new CapacityResource(draft.persistedId, draft.name, draft.capacity);
+                if (original == null || (!old.equals(original) && !old.equals(desired)))
+                    throw new FlowGraphEditProblem("conflict", draft.key,
+                            "Die Kapazität wurde inzwischen geändert oder ihr Ausgangsstand fehlt. "
+                                    + "Deine Eingaben bleiben erhalten. Bitte schließen und den Ablauf erneut öffnen.");
+            }
             CapacityResource value = old;
             if (old == null || draft.changed)
                 value = new CapacityResource(old == null ? ids.nextId() : old.id, draft.name, draft.capacity);

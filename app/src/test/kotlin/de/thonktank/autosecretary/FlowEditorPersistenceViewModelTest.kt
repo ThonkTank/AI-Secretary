@@ -8,6 +8,7 @@ import android.os.Parcel
 import androidx.test.core.app.ApplicationProvider
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStore
+import de.thonktank.autosecretary.domain.model.FlowGraphBaseline
 import de.thonktank.autosecretary.domain.model.FlowDelayPolicy
 import de.thonktank.autosecretary.domain.model.FlowGraphEditProblem
 import org.junit.Assert.*
@@ -169,6 +170,34 @@ class FlowEditorPersistenceViewModelTest {
         assertEquals(gateway.requestKeys[0], gateway.requestKeys[1])
         assertEquals("saved-task", vm.state.value.savedTaskId)
         clear(vm)
+    }
+
+    @Test fun restoredConflictingSaveKeepsInputAndAllowsExplicitDiscardWithoutReloading() {
+        val baseline = FlowGraphBaseline("original graph", emptyList())
+        val gateway = MemoryGateway().apply { draft = draft.withBaseline(baseline) }
+        val worker = QueuedWorker()
+        val handle = SavedStateHandle()
+        val vm = FlowEditorViewModel(ApplicationProvider.getApplicationContext(), FlowEditorDraft.empty(), handle, gateway, worker)
+        worker.runNext(); idle()
+        vm.rename("Meine ungespeicherten Änderungen")
+        vm.save(); vm.checkpoint()
+        val saved = parcel(handle)
+        clear(vm)
+        gateway.saveFailure = FlowGraphEditProblem("conflict", null, "Bitte schließen und den Ablauf erneut öffnen.")
+        val restartedWorker = QueuedWorker()
+        val restarted = FlowEditorViewModel(ApplicationProvider.getApplicationContext(), FlowEditorDraft.empty(), saved, gateway, restartedWorker)
+        restartedWorker.runNext(); idle() // restore the immutable pending request
+        restartedWorker.runNext(); idle() // reject it at the save boundary
+        assertEquals(0, gateway.writes)
+        assertEquals(1, gateway.loads)
+        assertEquals("Meine ungespeicherten Änderungen", restarted.state.value.draft.name)
+        assertEquals(baseline, restarted.state.value.draft.baseline)
+        assertFalse(restarted.state.value.savePending)
+        assertFalse(restarted.state.value.saving)
+        assertNotNull(restarted.state.value.error)
+        assertTrue(restarted.state.value.canDiscard)
+        assertTrue(restarted.discardSession())
+        clear(restarted)
     }
 
     @Test fun transactionalValidationOpensTheAffectedResourceAndAllowsCorrection() {

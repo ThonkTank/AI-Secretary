@@ -658,7 +658,12 @@ public final class GraphFlowRuntimePersistenceTest {
         assertTrue(projectedStarts().isEmpty());
         assertEquals(GraphFlowRuntime.Status.CAPACITY_UNAVAILABLE, runtime.start(start, null).status);
 
-        var corrected = loaded.withCapacities(loaded.capacities.updateResource(resource, "Plätze", 2));
+        var staleCorrection = loaded.withCapacities(loaded.capacities.updateResource(resource, "Plätze", 2));
+        assertEquals("conflict", assertThrows(FlowGraphEditProblem.class,
+                () -> save.execute(staleCorrection.edit())).kind);
+        assertEquals(1, repository.findCapacityResource(resource).capacity);
+        var refreshed = FlowEditorDraft.from(app.flows.loadGraph.execute(task));
+        var corrected = refreshed.withCapacities(refreshed.capacities.updateResource(resource, "Plätze", 2));
         save.execute(corrected.edit());
         assertEquals(List.of(start), projectedStarts());
         assertEquals(GraphFlowRuntime.Status.CHANGED, runtime.start(start, null).status);
