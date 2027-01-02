@@ -31,11 +31,11 @@ public final class WidgetPresenter {
             this.palette = palette;
         }
 
-        /** A projection without calendar access needs no clock to select an event. */
-        public CycleData(WidgetDashboardUiModel dashboard, CalendarResult.PermissionMissing denied,
+        /** A projection without an explicit clock uses the epoch for status-only selection. */
+        public CycleData(WidgetDashboardUiModel dashboard, CalendarResult calendar,
                          DayPalette palette) {
             this.dashboard = dashboard;
-            this.calendar = nextCalendar(denied, Instant.EPOCH);
+            this.calendar = nextCalendar(calendar, Instant.EPOCH);
             this.palette = palette;
         }
     }
