@@ -1,6 +1,6 @@
 # V2 · Arbeitsstand
 
-Basis `12740f89845a510c6f28b2c06fefd4c60d305f14` (integrierter Remote-`main`, PR #765; Produktcode-Referenz unverändert `89c99b2`). Nächster Themenbranch wird je Phase-6-Einheit neu angelegt; bisherige Phase-6-Arbeit abgeglichen. [Wiederaufnahme](README.md) und [Planung](PLANNING.md). Phasen 0–5 unten sind historische Evidenz. Altplanung ab 6 aufgehoben.
+Basis `fcb32625aec400a13ddef200b0d7f40a68f4ad4b` (integrierter Remote-`main`, PR #766; Produktcode-Referenz unverändert `89c99b2`; PR #766 änderte ausschließlich `docs/refactor/**`). Nächster Themenbranch wird je Phase-6-Einheit neu angelegt; bisherige Phase-6-Arbeit abgeglichen. [Wiederaufnahme](README.md) und [Planung](PLANNING.md). Phasen 0–5 unten sind historische Evidenz. Altplanung ab 6 aufgehoben.
 
 | ID | Entscheidung und Umsetzung | Nachweis am Stand | Status und nächster Schritt |
 | --- | --- | --- | --- |
@@ -31,7 +31,8 @@ Basis `12740f89845a510c6f28b2c06fefd4c60d305f14` (integrierter Remote-`main`, PR
 | 6 Eltern P-Q, P-V, P-Z | [Elternvergleich P-Q/P-V/P-Z](TARGET.md#6--elternvergleich-p-q-p-v-und-p-z-auf-25b1e408) | Drei frische unabhängige Gegenprüfungen am integrierten Stand `25b1e408`; konkrete Nutzerwege, konkurrierende Entwürfe und Schutzgrenzen dokumentiert. Keine Laufzeit-, Room-, Geräte-, Offline- oder Upgradeausführung. | P-Q: enger Fälligkeitsfix plus Read-Snapshot; P-V: gemeinsamer Read-Snapshot mit getrennten Verbrauchern; P-Z: gemeinsamer Timer-Read-Snapshot mit atomarer Post-Commit-Veröffentlichung. Pflichtproben vor Phase 7/Umsetzung offen. |
 | 6 Rest | 196 von 295 Blattentwürfen. Weiter mit den übrigen offenen Blättern. | [Historische Zuordnung](COMPONENTS.md) | 99 Blätter offen. S6b und AA12–AA17 sind abgeschlossen; drei Elternvergleiche ergänzt, übrige Ketten/Gruppen/Bereiche offen. |
 | 6 Y3 | [Dashboard-Projektion und Reorder-Rückweg](TARGET.md#6--y3--dashboard-projektion-und-unmittelbarer-reorder-rückweg-auf-remote-main-12740f89845a510c6f28b2c06fefd4c60d305f14) | Drei frische unabhängige statische Gegenprüfungen am SHA `12740f8`; Produktcode unverändert, keine Tests ausgeführt. | Y3-01 als reale Modellinkonsistenz bestätigt; aktuelle sichtbare UI-Wirkung nicht belegt. A→B-Regressions-, Room-, Rebind-, Neustart-, Offline-, Upgrade- und Geräteproben offen. |
-| 6 Eltern | 4 von 25 Elternprüfungen abgeschlossen; 62 Ketten, 21 Gruppen und 9 Bereiche bleiben zu vergleichen. | [Historische Zuordnung](COMPONENTS.md) | P-Q, P-V und P-Z sind nur Planungsentscheidungen. Weitere Kindbefunde und unabhängige Elternangriffe vor Phase 7 fortführen. |
+
+| 6 Main-Revalidierung nach #766 | [Wiederaufnahme](README.md) und einschlägige V2-Issues (#504, #519, #533) am aktuellen Remote-`main` geprüft. | `12740f8` → `fcb3262`; Vergleich zeigt ausschließlich Änderungen unter `docs/refactor/**`, Produktcode unverändert. | Kein neuer Y3-Start und keine fremde Backlog-Arbeit. Verhaltensvertrag, Planung und Abnahme um die aktuellen Laufregeln ergänzt; mit dem nächsten offenen Phase-6-Blattschnitt fortsetzen. || 6 Eltern | 4 von 25 Elternprüfungen abgeschlossen; 62 Ketten, 21 Gruppen und 9 Bereiche bleiben zu vergleichen. | [Historische Zuordnung](COMPONENTS.md) | P-Q, P-V und P-Z sind nur Planungsentscheidungen. Weitere Kindbefunde und unabhängige Elternangriffe vor Phase 7 fortführen. |
 | 7–12 | Noch offen | [Umbauten](PACKAGES.md) | Keine Produktfreigabe. |
 
 ## Evidenz der Phasen 0–5
