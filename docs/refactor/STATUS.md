@@ -407,3 +407,10 @@ Der nächste Umsetzungsschnitt ist deshalb lokal: Queue-Mutation, Snapshot-Erzeu
 - Entscheidung: atomarer ViewModel-Reward-Abschnitt (P-Y6-R1). Keine Änderung an TodayScreenState, Queue-API, Renderer, Room, Timer, Widget, Kalender oder Upgrade-Schema.
 - Nachweis: statische Quellprüfung und unabhängige Gegenprüfungen angefordert. Deterministischer Interleaving-, Fehler-/Offline-, Rebind-/Neustart-, Geräte-, Installations-, Upgrade- und CI-Nachweis stehen vor Merge offen.
 - Nächster Schritt: unabhängige Gegenprüfungen auswerten, den Interleaving-Regressionsnachweis ergänzen, Pflichtchecks am letzten SHA ausführen und erst bei grünen Checks als eigener V2-PR gegen main squash-mergen.
+
+
+## Remote checkpoint PR #778
+
+- Unabhängige frische Gegenprüfungen bestätigen den lokalen `TodayViewModel`-Schnitt als kleinsten vollständigen Fix; `actionLock` allein wäre wegen Worker-Aufrufen unzureichend. `publishContent()`/LatestReadPipeline bleiben außerhalb dieses konkreten Queue-Races.
+- PR #778 (`AutoSecretary V2 – P-Y6 Reward-Queue atomar veröffentlichen`) ist gegen `main` eröffnet; Head `a0540cf971d17362a3799f060e19883650a578a6`. Der PR-Diff umfasst nur `TodayViewModel.java`, einen FIFO-Acknowledge-Regressionsfall und `docs/refactor/**`.
+- CI: `release_scope`, `verification-policy` und `verification-content` grün; `quality-host` und `quality-android` laufen. Der deterministische echte Interleaving-Test sowie die vollständige Geräte-/Offline-/Installations-/Upgrade-Abnahme sind noch nicht nachgewiesen; daher kein Merge und kein FINAL.
