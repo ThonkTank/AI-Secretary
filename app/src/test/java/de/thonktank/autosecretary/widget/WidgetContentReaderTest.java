@@ -94,8 +94,7 @@ public final class WidgetContentReaderTest {
 
         var data = reader.loadPrepared(DayPalette.at(LocalTime.NOON, DayPalette.Mode.AUTO),
                 Instant.ofEpochMilli(0));
-        assertTrue(data.calendar.displayEvents().get(0).status);
-        assertEquals("Kalender konnte nicht geladen werden",
-                data.calendar.displayEvents().get(0).title);
+        assertTrue(data.calendar.status);
+        assertEquals("Kalender konnte nicht geladen werden", data.calendar.title);
     }
 }
