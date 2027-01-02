@@ -32,6 +32,15 @@ public final class WidgetRemoteViewsFactory {
         forests.setDensity(context.getResources().getDisplayMetrics().density);
     }
 
+    /** Partially clears the calendar leaf while a fresh provider snapshot is pending. */
+    public RemoteViews clearCalendar(WidgetSizeClassifier.Size size) {
+        if (size != WidgetSizeClassifier.Size.TALL && size != WidgetSizeClassifier.Size.LARGE)
+            throw new IllegalArgumentException("Calendar is not present in this widget size");
+        RemoteViews views = new RemoteViews(context.getPackageName(), layout(size));
+        views.setViewVisibility(R.id.widget_calendar_leaf, View.GONE);
+        return views;
+    }
+
     public RemoteViews create(WidgetUiModel model) {
         RemoteViews views = new RemoteViews(context.getPackageName(), layout(model.size));
         bindChrome(views, model);
