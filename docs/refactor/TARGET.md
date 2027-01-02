@@ -1060,3 +1060,8 @@ Die Gegenprüfung bestätigt die folgenden Abnehmer und Pflichtproben als Phase-
 ### Gesamturteil
 
 Die drei Gegenprüfungen bestätigen als dauerhafte Zielstruktur eng begrenzte gemeinsame immutable Lese-/Identitätsprojektionen mit getrennten typisierten Schreibbefehlen und Lebensdauern. Ein globaler Coordinator würde Activity-, Widget-, Worker-, Timer-, Assistant-, Kalender-, Diagnose- oder Persistenzschutz vermischen und ist deshalb verworfen. Die Auswahl ist noch keine Umsetzungsfreigabe: offene Kindbefunde, die vier appweiten Änderungsszenarien, Room/JVM/Robolectric, Offline, Upgrade und Geräte/API-37 müssen vor Phase 7 vollständig verknüpft und unabhängig abgenommen werden.
+
+
+## 6 – Aktueller Remote-main nach PR #760
+
+Der aktuelle integrierte Vergleichsstand ist `80dbfa95bf58f971aeb990a1ad04cf90626b6622`. Der Abgleich seit `98cb7d2bc553767d7cc88a7f38b38df5dda653df` betrifft ausschließlich `docs/refactor/**`; Produktcode, Tests und das beobachtbare Verhalten sind unverändert. Die vier appweiten Änderungsszenarien, Fehler-, Rücknahme-, Neustart-, Offline-, Upgrade- und Gerätepflichten gelten unverändert. Vor Umsetzung sind betroffene Produktpfade gegen diesen SHA zu lesen und die Nachweise am endgültigen Diff zu wiederholen.
