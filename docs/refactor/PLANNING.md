@@ -195,3 +195,18 @@ Die konkrete Produktumsetzung erfolgt erst nach dem dokumentierten Interleaving-
 Die unabhängige Gegenprüfung von PR #777 und der geschlossenen Doppelung #778 bestätigt PR #777 als kleinste vollständige Lösung. Der deterministische Test hält den bestehenden `stateLock`, lässt Enqueue(B) vor der Lock-Grenze blockieren, quittiert A und prüft anschließend ausschließlich B. Damit würde der alte Vorher-Pfad mit stale Snapshot [A,B] fehlschlagen; der neue Pfad bleibt bei [B].
 
 Die Umsetzung ist nach squash-merging integriert. Es wurden keine Zustandsquellen, öffentlichen Screen-State-Verträge, Room-/Reward-Ledger-, Timer-, Widget-, Kalender-, Offline-, Installations- oder Upgradegrenzen verschoben. #778 wird nicht erneut begonnen. Phase 7 ist nicht freigegeben; der nächste Lauf reconciliiert den Push-/Release-Nachweis und wählt erst danach eine neue disjunkte Phase-6-Einheit.
+## Phase 6 — Y4 als nächster Umsetzungsschnitt am `ea3f4d2fe78b71a0a22ee2398f1af0b4fdfa3159`
+
+Die unabhängige Reconciliation wählt Y4 (Kalender und Ausführungen), weil der konkrete Statusverlust zwischen `CalendarResult`, Today und Widget einen Nutzerunterschied erzeugt und die erneute Kalenderkopie/-sortierung belegte Strukturarbeit ist. Y4 ist bereits als Verhaltensvertrag dokumentiert und wird nicht erneut inventarisiert.
+
+### Konkurrierende Umsetzung
+
+- **A — ausgewählt:** `CalendarRepository` erzeugt einen unveränderlichen Snapshot mit Status, sortierter Ereignisliste und stabilen Ereignis-IDs. Today und Widget konsumieren denselben Wert je eigener Lebensdauer. Die Kalenderliste wird nicht erneut sortiert/kopiert.
+- **B — verworfen als unvollständig:** nur `TodayUiModel.withCalendar()` vereinfachen. Das spart Arbeit, lässt aber den beobachtbaren Fehlerstatusverlust und die Renderer-Identitätsabweichung bestehen.
+- **C — verworfen:** globaler Coordinator/Cache für Today, Widget, Worker und Provider. Er würde Prozess-/Lebensdauer-, Offline- und Schutzgrenzen vermischen.
+
+### Von oben bis zum Blatt
+
+Der gemeinsame Kalenderwert endet am bestehenden `CalendarResult`-/UI-Snapshot-Rand. Providerzugriff, Berechtigungsprüfung, ContentObserver und Invalidierung bleiben in `CalendarRepository`; Today/Widget erhalten keine neuen Datenbank-, Reward-, Timer- oder Retry-Verantwortungen. `TaskExecutions` und der Positionsindex werden nicht vom Kalender abhängig gemacht. Die UI erhält nur die bereits vorhandenen Status-/Optionsgrenzen; ein neuer Bedienweg entsteht nicht.
+
+Die Änderung wird in drei Nachweisen getrennt: (1) Status-/Pending-Parität, (2) Identität/Sortierung/keine Doppelprojektion, (3) Lebensdauer-/Rückweggrenzen. Fehler, Rücknahme, Neustart und Offline werden mit denselben Ausgangsdaten verglichen. Die Phase bleibt offen, bis der unabhängige Produktgegenprüfer den finalen Diff und die Pflichtläufe am letzten SHA bestätigt.
