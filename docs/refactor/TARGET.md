@@ -44,6 +44,14 @@ Basis 0c77a1623ceca59ed43ef776bbc88d7f6d3af393. Kürzel verweisen auf [Blätter,
 
 Die Abschnitte 5a–d dokumentieren den Ausgangszustand. Appweit gehen begründete Bedienziele und ausdrücklich zugeordnete Produktentscheidungen vor, auch gegenüber bisherigen Tests und älteren Entwürfen. Abweichungen anhand gleicher Ausgangslagen untersuchen. Verhalten und UI-Details nur bei konkretem Nutzervorteil ändern, Funktionen, Designsprache, Daten und Schutzpflichten bewahren. Bestehende Gerätepflichten gelten weiter. Die Prüfnachweise stehen getrennt im Status.
 
+### 5h · V2-Lauf- und Quellenvertrag
+
+Ab der nächsten Wiederaufnahme werden `AGENTS.md` auf Remote-`main`, eigene „AutoSecretary V2“-PRs, `refactor/v2-*`-Branches und der letzte gesicherte Stand zuerst abgeglichen. Die Projektunterlagen sind die maßgebliche Arbeitsquelle; einschlägige GitHub-Issues werden nur als verlinkte Quelle für ausdrücklich übernommene Nutzervorgaben oder Gegenproben verwendet. Fremde und sonstige Backlog-Aufgaben werden weder übernommen noch abgewartet.
+
+Jede Entscheidung, Umsetzung und Abnahme wiederholt den appweiten Vorher-Nachher-Vergleich über alle betroffenen Bedienwege mit gleicher Ausgangslage: Nutzerziel, erwartetes und tatsächliches Ergebnis, Aufwand, Rückmeldung, Fehler, Rücknahme und – soweit betroffen – Neustart, Offline, Upgrade und Gerätewirkung. Einfacherer Code allein ändert das Verhalten nicht. Bei gleichem Ziel und Schutzbedarf werden Regeln und nötige UI-Details angeglichen, wenn der konkrete Vergleich einen Nutzervorteil zeigt; sinnvolle Unterschiede bleiben verständlich erhalten.
+
+Konkrete Fehlerfälle, fachliche Entscheidungen und Abnahmeszenarien werden ausschließlich in diesen Projektunterlagen gepflegt und mit ihrer maßgeblichen Quelle verknüpft. Funktionen, Designsprache, Daten, Einstellungen, Offlinebetrieb, Neuinstallation, Upgradefähigkeit sowie Schutz- und Gerätepflichten bleiben erhalten. Keine neuen Features und keine manuellen Freigabestufen. Phase 10 setzt begründete Verbesserungen um; Phase 11–12 prüft sie unabhängig am integrierten Endstand. Bei verifiziertem „AutoSecretary V2 FINAL“ wird nur diese Automation pausiert.
+
 ### 5g · Appweiter Vorher-Nachher-Vergleich
 
 Für jede Refactor-Entscheidung werden gleiche Ausgangslage, Nutzerziel, erwartetes Ergebnis, tatsächliches Ergebnis, Aufwand, Rückmeldung, Fehler und Rücknahme vor und nach dem Entwurf nebeneinandergestellt. Gleich oder ähnlich wirkende Aktionen werden über alle Bedienwege und Komponentengrenzen hinweg zusammengeführt; das gilt auch für bereits bearbeitete Entwürfe. Eine Vereinfachung des Codes allein ändert kein Verhalten. Verhalten oder UI wird nur bei belegtem Nutzervorteil angeglichen; Unterschiede bleiben bestehen, wenn Ziel, Kontext oder Schutzbedarf abweichen, und werden sichtbar erklärt. Funktionen, Daten, Einstellungen, Designsprache, Offlinebetrieb, Neuinstallation, Upgrades, Geräte- und Schutzpflichten bleiben erhalten.
