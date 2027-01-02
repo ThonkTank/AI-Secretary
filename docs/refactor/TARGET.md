@@ -57,7 +57,7 @@ Konkrete Fehlerfälle, fachliche Entscheidungen und Abnahmeszenarien werden auss
 | ID | Nutzerziel | Ausgangslage / Bedienweg | Vorher → Zielverhalten | Fehler, Rücknahme, Neustart | Evidenz / Status |
 | --- | --- | --- | --- | --- | --- |
 | Y3-01 | Nach dem Umsortieren den nächsten offenen Schritt ausführen | `[A,B]`, A hinter B; Heute/Native und Compose | `[B,A]` und `nextAction=B` aus demselben bestätigten Bestand; keine sichtbare Fehlaktion behaupten, bevor belegt | stale/Rebind verwerfen; `MOVED`/`NO_CHANGE`; Room-Reload, Neustart, Offline, Upgrade, API 37 und Gerät getrennt prüfen | statisch bestätigt am Produktcode `12740f8`/aktuellen Main `fcb3262`; Regressionen offen |
-| S504-01 | Einzelaufschub darf andere tägliche Fälligkeiten nicht unterdrücken | A–D täglich fällig; nur A auf morgen; B–D heute erledigt; Aufgabe offen | Folgetag A genau einmal sowie B–D erneut ausführbar; kein Abschluss-Umweg; COLLAPSE verdoppelt A nicht | Tageswechsel, Reload, Neustart, Teilfortschritt, Undo, Carry, Transfer/Quelllöschung, Verfall, Migration; keine Doppelvergütung | #504 entschieden; Room-/Laufzeit-/Geräte-/Offline-/Upgradebelege offen |
+| S504-01 | Einzelaufschub darf andere tägliche Fälligkeiten nicht unterdrücken | A–D täglich fällig; nur A auf morgen; B–D heute erledigt; Aufgabe offen; Bedienweg: ungefiltertes Today über Tageswechsel, Neuladen und Neustart | Folgetag A genau einmal sowie B–D erneut ausführbar; kein Abschluss-Umweg; COLLAPSE verdoppelt A nicht | Tageswechsel, Reload, Neustart, Teilfortschritt, Undo, Carry, Transfer/Quelllöschung, Verfall, Migration; keine Doppelvergütung | #504 entschieden; Room-/Laufzeit-/Geräte-/Offline-/Upgradebelege offen |
 | S519-01 | Rückstände eindeutig und höchstens einmal übertragen | mehrere offene ACCUMULATE-Termine im selben Slot, Move/Swap | Quellen/Ziele aus einem Snapshot paaren; jede Seite höchstens einmal; ungepaarte Fälle explizit | gleiche/verschiedene Termine, ungleiche Mengen, Teilwerte, fehlende Gegenstücke, Reload; XP, Timer, Pflichten, Reihenfolge und Undo unverändert für Unbeteiligte | #519; Paarungsschlüssel und Zielverhalten offen, Ist-Heuristik nicht verbindlich |
 
 ### 5g · Appweiter Vorher-Nachher-Vergleich
@@ -1108,7 +1108,7 @@ Diese Zeilen sind Nutzervertrag und Prüfziel, keine Produktänderung. Die stati
 Dies ist eine strukturelle Planungsentscheidung, keine Produktänderung. Shared Read-Modelle dürfen keine Schreib-, Widget-, Timer-, Kalender-, Diagnose- oder Upgrade-Schutzgrenzen übernehmen. Pflichtnachweise bleiben offen.
 
 
-## 6 · Y3 – Dashboard-Projektion und unmittelbarer Reorder-Rückweg auf Remote-main `fd03bd3260c069d2e6a2a2bbd490fbf196cb21bb`
+## 6 · Y3 – Dashboard-Projektion und unmittelbarer Reorder-Rückweg auf historischem Stand `fd03bd3260c069d2e6a2a2bbd490fbf196cb21bb` (aktueller Main: `9120e24f14501f0879dc1d698084de982a44a69d`)
 
 **Gelesene Einheit:** `DashboardProjection.java`, `CompletedTaskUiModel.java`, `FocusTaskUiModel.java`, `TimelineTaskUiModel.java`, `DashboardProjectionTest.java`; außerdem `TodayReducer.applyOpenOrder()`, `TodayFocusProjector`, `TodayViewModel`, native/Compose-Reorderwege, `DashboardPresenter` und `MoveTodayStep` bis zum transaktionalen Persistenzrückweg. Der enthaltene Produktcode bleibt der unveränderte Stand `89c99b2`.
 
@@ -1148,7 +1148,7 @@ Die frische Y9-Gegenprüfung wird als Arbeitsbefund erhalten, ohne die kanonisch
 - Keine Produktänderung, kein Testabschalten und keine Freigabe aus dieser Reconciliation.
 
 
-## 6 · Y4 – Kalender und Ausführungen auf Remote-main `9120e24f14501f0879dc1d698084de982a44a69d`
+## 6 · Y4 – Kalender und Ausführungen am aktuellen Remote-main `9120e24f14501f0879dc1d698084de982a44a69d`
 
 **Gelesene Kette:** `CalendarRepository`/`CalendarResult` → `TodayContentReader` → `TodayViewModel.publishContent()` → `TodayUiModel` sowie Native-, Compose- und Widget-Kalenderdarstellung. `LoadDashboard`, `RoomTodayQueueReader`, `DashboardProjection`, `TaskExecutions` und `TaskListScope` wurden bis zu ihren Testankern und Rückwegen verfolgt. Der Produktcode steht auf `12740f8`; PR #766 änderte ihn nicht.
 
