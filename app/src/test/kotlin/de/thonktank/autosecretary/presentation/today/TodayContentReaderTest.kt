@@ -188,12 +188,14 @@ class TodayContentReaderTest {
             { if (failDashboard) error("dashboard failed") else TodayUiModel.empty() },
             { error("calendar failed") }, { true })
 
-        reader.prepare(DayRefresh.today(PresentationInvalidation(PresentationInvalidationCause.INITIAL)))
+        reader.prepare(DayRefresh.today(PresentationInvalidation(
+            PresentationInvalidationCause.INITIAL, emptySet())))
         try { reader.read() } catch (_: IllegalStateException) { }
         assertTrue(reader.calendarReadStarted())
 
         failDashboard = true
-        reader.prepare(DayRefresh.today(PresentationInvalidation(PresentationInvalidationCause.DATABASE)))
+        reader.prepare(DayRefresh.today(PresentationInvalidation(
+            PresentationInvalidationCause.DATABASE, emptySet())))
         assertFalse(reader.calendarReadStarted())
     }
 }
