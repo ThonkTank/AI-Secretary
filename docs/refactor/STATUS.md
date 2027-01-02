@@ -1,6 +1,6 @@
 # V2 · Arbeitsstand
 
-Basis `80dbfa95bf58f971aeb990a1ad04cf90626b6622` (integrierter Remote-`main`, PR #760). Nächster Themenbranch wird je Phase-6-Einheit neu angelegt; bisherige Phase-6-Arbeit abgeglichen. [Wiederaufnahme](README.md) und [Planung](PLANNING.md). Phasen 0–5 unten sind historische Evidenz. Altplanung ab 6 aufgehoben.
+Basis `2880c7de8def6fcc63fa3a10f6b518cfa053429b` (integrierter Remote-`main`, PR #761). Nächster Themenbranch wird je Phase-6-Einheit neu angelegt; bisherige Phase-6-Arbeit abgeglichen. [Wiederaufnahme](README.md) und [Planung](PLANNING.md). Phasen 0–5 unten sind historische Evidenz. Altplanung ab 6 aufgehoben.
 
 | ID | Entscheidung und Umsetzung | Nachweis am Stand | Status und nächster Schritt |
 | --- | --- | --- | --- |
@@ -289,3 +289,16 @@ Eine weitere frische Prüfung am SHA `80dbfa95bf58f971aeb990a1ad04cf90626b6622` 
 - Die aktuelle CI-Stichprobe war dokumentationsbeschränkt; übersprungene Android-/Upgrade-/Gate-Jobs sind kein Laufzeit-, Geräte-, Offline- oder Upgradebeleg.
 
 Kleinste nächste Einheit: **Y9 allein** (`TodayCoordinator`, `TodayFeatureState`, `TodayReducer` und zugehörige Tests). Y9 wird am aktuellen main gegen Y8 und K-Y3 bis zum Nutzerergebnis verfolgt und erhält genau eine vollständige Vergleichszeile. Danach wird angehalten, bevor K-Y3, die Y-Gruppe oder ein Elternentwurf erweitert wird.
+
+
+## P-V-Gegenprüfung am integrierten Stand `2880c7de`
+
+Eine frische, unabhängige Prüfung von P-V verfolgt Today/ALL/Verwaltung, Flow Runs und Widget bis zu Room, Prozessgrenze und Rückweg. Drei Entwürfe wurden verglichen:
+
+- **A ausgewählt:** unveränderlicher gemeinsamer Aufgaben-Lesestand für Today/ALL/Verwaltung, getrennte Lesestände für Flow Runs und Widget, typisierte Schreibbefehle mit beobachteter Version.
+- **B verworfen:** globaler Coordinator für alle Oberflächen; vermischt Activity-, Widget-, Worker-, Timer- und Prozesslebensdauern sowie Schutzgrenzen.
+- **C verworfen:** alle Projektionen unabhängig lassen; erhält doppelte Filter-/Sortierarbeit und schützt alte Drag-/Widget-Ziele nicht ausreichend.
+
+Der konkrete Vertrag ist noch Planungsarbeit: `ReadVersion(processToken, generation, readDay, invalidationCause, changedTables, targetFingerprint)`; erfolgreiche Veröffentlichung erhöht genau einmal die Generation. Schreibtransaktionen lesen den Zielstand erneut und liefern explizit `APPLIED`, `STALE_PROCESS`, `STALE_GENERATION`, `STALE_TARGET`, `TARGET_MISSING`, fachliche Ablehnung oder Fehler. Stale-Ergebnisse schreiben weder Room noch Reward/Timer/Receipt und lösen eine neue Lesung aus. Reset veröffentlicht einen fachlichen Endzustand statt zweier sichtbarer Zwischenstände.
+
+Betroffene IDs/Anker: T1/T2, Y1/Y2/Y4, V1–V12, K-Y1, K-V1–K-V3, K-W, K-F2; `TaskListProjection`, `TaskManagementViewModel`, `TodayViewModel`, `FlowRunsViewModel`, `WidgetRemoteViewsFactory`, `TaskActionHandler`, `LatestReadPipeline`, `RoomTransactionRunner`. Statische Gegenprüfung; keine Produktänderung und kein Room-/Geräte-/Offline-/Upgrade-Nachweis. P-V bleibt bis zur Pflichtabnahme offen.
