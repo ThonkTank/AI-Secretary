@@ -1,6 +1,6 @@
 # V2 · Arbeitsstand
 
-Basis `6ec6ac5a2e50c4b678e65bf49e281a841c6c9692` (aktueller integrierter Remote-`main`, PR #771/#772; Produktcode-Referenz unverändert `89c99b2`; beide PRs änderten ausschließlich `docs/refactor/**`). Die Y4-Lektüre bleibt am Produktcode-Stand `12740f8` verankert. Nächster Themenbranch wird je Phase-6-Einheit neu angelegt; bisherige Phase-6-Arbeit abgeglichen. [Wiederaufnahme](README.md) und [Planung](PLANNING.md). Phasen 0–5 unten sind historische Evidenz. Altplanung ab 6 aufgehoben.
+Basis `fcfbd988502fe96aa83e32b77adc2f7c3067fcd0` (aktueller integrierter Remote-`main`, PR #771/#772; Produktcode-Referenz unverändert `89c99b2`; beide PRs änderten ausschließlich `docs/refactor/**`). Die Y4-Lektüre bleibt am Produktcode-Stand `12740f8` verankert. Nächster Themenbranch wird je Phase-6-Einheit neu angelegt; bisherige Phase-6-Arbeit abgeglichen. [Wiederaufnahme](README.md) und [Planung](PLANNING.md). Phasen 0–5 unten sind historische Evidenz. Altplanung ab 6 aufgehoben.
 
 | ID | Entscheidung und Umsetzung | Nachweis am Stand | Status und nächster Schritt |
 | --- | --- | --- | --- |
@@ -367,3 +367,12 @@ Betroffene IDs/Anker: T1/T2, Y1/Y2/Y4, V1–V12, K-Y1, K-V1–K-V3, K-W, K-F2; `
 Y3-01 ist dreifach unabhängig bestätigt: Nach `[A,B] → [B,A]` übernimmt `TodayReducer.applyOpenOrder()` die neue Schrittfolge, aber `FocusTaskUiModel.nextAction` bleibt zunächst `A`. Das ist ein echter Modell-/Vertragsbruch. Native und Compose zeigen die Schrittfolge und ID-gebundenen Aktionen; `nextAction` wird im geprüften UI-Pfad nicht direkt gerendert. Eine aktuelle sichtbare Fehlanzeige ist deshalb nicht belegt.
 
 Die Arbeitsunterlage hält als Ziel die gemeinsame Ableitung von Schrittfolge und `nextAction` fest, ohne Room-, Reward-, Timer-, Widget-, Offline-, Upgrade- oder Gerätebesitz zu verschieben. Ein lokaler Reducer-Fix und ein späterer gemeinsamer Focus-/Row-Projektionsschritt bleiben getrennte Entwürfe; vollständiges Re-Read und globaler Coordinator sind für Y3 verworfen. Keine Produktänderung, kein abgeschwächter Test und keine Freigabe aus diesem Befund.
+
+
+## Reconciliation nach PR #773 und Blattabschluss Y10
+
+Remote-`main` ist nach dem Squash-Merge von PR #773 `fcfbd988502fe96aa83e32b77adc2f7c3067fcd0`; es gibt keine offene eigene V2-PR und keinen Nachweis für `AutoSecretary V2 FINAL`. PR #773 änderte nur `docs/refactor/**` und schloss Y6 als statische Planung. Y4 und Y6 werden deshalb nicht erneut gestartet.
+
+Y10 ist als nächster offener Blattbefund vollständig geprüft: `today-core/build.gradle.kts` und `today-core/src/testFixtures/java/de/thonktank/autosecretary/FocusTaskFixtures.java`, einschließlich des `app`-Consumers. Die bestehende Java-17-/core-domain-API-/JUnit-/Test-Fixture-Grenze ist die einfachste vollständige Lösung; keine Produktänderung ist aus Y10 begründet. Unabhängige Y10-Gegenprüfungen und die abschließende Remote-Diff-/CI-Prüfung bleiben vor dem PR-Abschluss nachzuführen.
+
+| 6 Y10 | [Modulgrenze und Fokus-Testdaten](TARGET.md#6--y10--modulgrenze-und-fokus-testdaten-am-integrierten-main-fcfbd988502fe96aa83e32b77adc2f7c3067fcd0) | `today-core`-Modul, Fixture und `app`-Testverbraucher vollständig gelesen; keine Produkt-, Room-, Geräte-, Offline- oder Upgradewirkung | Blattbefund geschlossen; keine Produktumsetzung aus Y10 allein. Die Gegenprüfungen und der Remote-PR-Nachweis sind offen. |
