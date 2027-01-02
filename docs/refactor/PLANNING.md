@@ -25,6 +25,8 @@ Vor einer Kettenauswahl sind für diesen Schnitt mindestens folgende Wege mit gl
 
 ### Nächster eigenständiger Phase-6-Schnitt: Y4
 
+Y4-02 ist vor der Umsetzung als beobachtbarer Vertrag geschlossen: `EMPTY` bleibt echte Leere; `PERMISSION_MISSING`, `PROVIDER_UNAVAILABLE` und `ERROR` bleiben unterscheidbar, veröffentlichen keine alten Termine und verwenden nur den bestehenden Berechtigungsweg bzw. normalen Invalidierungs-Read. Today und Widget dürfen unterschiedlich layouten, müssen den Zustand aber gleich deuten. Native und Compose verwenden denselben am Repository-Rand erzeugten `calendarKey`; `TaskExecutions` bleibt eine getrennte Ausführungs-Teilfolge und darf durch Kalenderzeilen nicht verschoben werden. Y4-01 wird nur als vermiedene doppelte Sortierung/Kopie behauptet, nicht als gemessene Beschleunigung.
+
 Nach Y3 wird Y4 „Kalender und Ausführungen“ vollständig gelesen und bis zu Today, Widget, Native/Compose und Rückwegen verfolgt. Y9 bleibt die dokumentierte Reconciliation und wird nicht vorgezogen. Y4 vergleicht den kanonischen `CalendarSnapshot` mit einem Boundary-Fix und verwirft einen globalen Coordinator wegen unterschiedlicher Prozess-/Schutzgrenzen. Der gemeinsame `TaskExecutions`-Positionsindex bleibt erhalten. Der konkrete Nutzervorteil ist die Bewahrung von Kalenderfehlerstatus und die Entfernung belegter doppelter Sortier-/Kopierarbeit; UI-Angleichung wird erst nach dem Vorher-Nachher-Vergleich und den getrennten Geräte-/Offline-/Upgrade-Nachweisen festgelegt.
 
 ## 7 · Vergleich
