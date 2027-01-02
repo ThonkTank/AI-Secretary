@@ -66,15 +66,16 @@ class TodayComposeHostRobolectricTest {
         }
     }
 
-    @Test fun projectedKeysSurviveAnInsertedAppointmentAndDistinguishDuplicates() {
+    @Test fun projectedKeysSurviveAnInsertedAppointmentWithCanonicalIdentities() {
         val task = TodayUiModel.OpenTask(DashboardFixtures.simpleTask())
         val day = TodayUiModel.overview(XpProgress(0), emptyList(), emptyList(), listOf(task),
             emptyList(), emptyList())
-        val event = CalendarEventSnapshot("Ganztägig", "Termin", null)
+        val event = CalendarEventSnapshot("calendar:termin", "Ganztägig", "Termin", null)
+        val duplicate = CalendarEventSnapshot("calendar:termin:duplicate:0", "Ganztägig", "Termin", null)
         fun keys(events: List<CalendarEventSnapshot>) = rowKeys(
             TaskListProjection(day.withCalendar(events), TaskListCatalog.empty(), false).rows)
-        val before = keys(listOf(event, event))
-        val after = keys(listOf(CalendarEventSnapshot("Ganztägig", "Anderer Termin", null), event, event))
+        val before = keys(listOf(event, duplicate))
+        val after = keys(listOf(CalendarEventSnapshot("calendar:other", "Ganztägig", "Anderer Termin", null), event, duplicate))
         assertEquals(3, before.distinct().size)
         assertTrue(before.contains(task.key()))
         assertEquals(before, after.filter { it in before })

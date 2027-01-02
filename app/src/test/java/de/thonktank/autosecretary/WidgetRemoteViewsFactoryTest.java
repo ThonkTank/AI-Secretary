@@ -177,6 +177,24 @@ public final class WidgetRemoteViewsFactoryTest {
     }
 
     @Test @Config(sdk = 35)
+    public void calendarStatusUsesStatusSubtitleInsteadOfAppointmentMetadata() {
+        WidgetPresenter presenter = new WidgetPresenter(context);
+        for (WidgetSizeClassifier.Size size : new WidgetSizeClassifier.Size[]{
+                WidgetSizeClassifier.Size.TALL, WidgetSizeClassifier.Size.LARGE}) {
+            WidgetUiModel model = presenter.present(new WidgetPresenter.CycleData(
+                            DashboardFixtures.widgetDashboard(),
+                            new CalendarResult.Error(new Exception(), "Kalender nicht verfügbar"),
+                            DayPalette.at(LocalTime.NOON, DayPalette.Mode.AUTO)), size);
+
+            View applied = new WidgetRemoteViewsFactory(context, new WidgetForestCache())
+                    .create(model).apply(context, new FrameLayout(context));
+
+            assertEquals("Kalenderstatus", ((TextView) applied.findViewById(
+                    R.id.widget_calendar_subtitle)).getText().toString());
+        }
+    }
+
+    @Test @Config(sdk = 35)
     public void forestRenderCacheIsBoundedBySizeAndPalette() {
         WidgetForestCache cache = new WidgetForestCache();
         DayPalette day = DayPalette.at(LocalTime.NOON, DayPalette.Mode.LIGHT);

@@ -15,10 +15,20 @@ public final class WidgetUiModel {
     public static final class CalendarItem {
         public final String time;
         public final String title;
+        /** Stable identity for the selected provider instance. */
+        public final String key;
+        /** True only for a provider-status row, not for an all-day appointment. */
+        public final boolean status;
 
         CalendarItem(String time, String title) {
+            this("", time, title, false);
+        }
+
+        CalendarItem(String key, String time, String title, boolean status) {
+            this.key = key;
             this.time = time;
             this.title = title;
+            this.status = status;
         }
     }
 

@@ -46,18 +46,9 @@ import java.util.Locale
 
 private const val HEADER = "list:calendar-sheet"
 
-/** Only appointments lack a stable projection key. Preserve duplicate appointments too. */
+/** Calendar identities are materialized at the repository boundary. */
 internal fun rowKeys(rows: List<TaskListProjection.Row>): List<String> {
-    val occurrences = mutableMapOf<String, Int>()
-    return rows.map { row ->
-        row.key ?: run {
-            val event = (row as TaskListProjection.Calendar).event
-            val base = "event:" + (event.start ?: event.time) + ":" + event.title
-            val index = occurrences.getOrDefault(base, 0)
-            occurrences[base] = index + 1
-            base + ":" + index
-        }
-    }
+    return rows.map { requireNotNull(it.key) { "Task-list row identity is required" } }
 }
 
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)

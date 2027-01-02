@@ -13,6 +13,7 @@ import de.thonktank.autosecretary.CalendarRepository;
 import de.thonktank.autosecretary.Clock;
 import de.thonktank.autosecretary.DayPalette;
 import de.thonktank.autosecretary.RecordingCalendarProvider;
+import de.thonktank.autosecretary.R;
 import de.thonktank.autosecretary.calendar.CalendarPolicy;
 import de.thonktank.autosecretary.domain.model.Dashboard;
 import de.thonktank.autosecretary.domain.model.DashboardTask;
@@ -64,7 +65,8 @@ public final class WidgetCalendarRecoveryTest {
         var presenter = new WidgetPresenter(context);
         var palette = DayPalette.at(time, DayPalette.Mode.AUTO);
         reader.prepare(refreshWidgetDashboard(INITIAL), DAY, now().toEpochMilli());
-        assertNull(presenter.present(reader.loadPrepared(palette, now()), TALL).calendar);
+        assertEquals(context.getString(R.string.calendar_provider_unavailable),
+                presenter.present(reader.loadPrepared(palette, now()), TALL).calendar.title);
         assertEquals(1, provider.queries);
         provider.returnNull = false;
         provider.add("Früh", DAY.atTime(9, 5).atZone(zone).toInstant().toEpochMilli(), false);

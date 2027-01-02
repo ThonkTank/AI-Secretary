@@ -30,7 +30,8 @@ public final class TaskListProjection {
         scope = day.scope;
         this.priority = priority;
         rows = rows(day, catalog, priority);
-        taskCount = (int) rows.stream().filter(row -> row.key != null).count();
+        taskCount = (int) rows.stream()
+                .filter(row -> row instanceof Execution || row instanceof Template).count();
     }
 
     /** Resolve menu actions against the filtered list even when the row is outside the viewport. */
@@ -90,8 +91,8 @@ public final class TaskListProjection {
     public static final class Calendar extends Row {
         public final CalendarEventSnapshot event;
 
-        private Calendar(CalendarEventSnapshot event) {
-            super(null, null);
+        private Calendar(CalendarEventSnapshot event, String key) {
+            super(key, null);
             this.event = event;
         }
     }
@@ -106,8 +107,10 @@ public final class TaskListProjection {
         int next = 0;
         for (var item : today.executions) {
             // Preserve manual order. Events precede the first matching or later slot, including ties.
-            while (next < events.size() && events.get(next).minuteOfDay <= item.row.slot.anchorMinute)
-                rows.add(new Calendar(events.get(next++)));
+            while (next < events.size() && events.get(next).minuteOfDay <= item.row.slot.anchorMinute) {
+                CalendarEventSnapshot event = events.get(next++);
+                rows.add(new Calendar(event, event.calendarKey));
+            }
             var target = item.row.actionTarget;
             var definition = catalog.definition(target);
             if (all && definition != null) represented.add(definition);
@@ -116,7 +119,10 @@ public final class TaskListProjection {
                         !all || today.execution(item.key(), TaskListScope.TODAY) != null,
                         today.multipleExecutions(target.taskId)));
         }
-        while (next < events.size()) rows.add(new Calendar(events.get(next++)));
+        while (next < events.size()) {
+            CalendarEventSnapshot event = events.get(next++);
+            rows.add(new Calendar(event, event.calendarKey));
+        }
         if (all) for (var item : catalog.placements) {
             if (!represented.contains(item)) rows.add(new Template(item));
         }

@@ -99,7 +99,7 @@ public final class TodayUiModel {
                          List<CalendarEventSnapshot> calendar) {
         this.scope = java.util.Objects.requireNonNull(scope);
         this.focus = focus;
-        this.calendar = calendar;
+        this.calendar = Collections.unmodifiableList(java.util.Objects.requireNonNull(calendar));
         xpProgress = source.xpProgress;
         completedToday = source.completedToday;
         flowRuns = source.flowRuns;
@@ -110,10 +110,30 @@ public final class TodayUiModel {
     }
 
     public TodayUiModel withCalendar(List<CalendarEventSnapshot> events) {
+        if (events == calendar) return this;
         if (events.isEmpty() && calendar.isEmpty()) return this;
-        var scheduled = new ArrayList<>(events);
-        scheduled.sort(Comparator.comparingInt(event -> event.minuteOfDay));
-        return new TodayUiModel(this, scope, focus, Collections.unmodifiableList(scheduled));
+        List<CalendarEventSnapshot> scheduled = new ArrayList<>(java.util.Objects.requireNonNull(events));
+        Comparator<CalendarEventSnapshot> order = Comparator.comparingInt(event -> event.minuteOfDay);
+        boolean ordered = true;
+        for (int index = 1; index < scheduled.size(); index++) {
+            if (order.compare(scheduled.get(index - 1), scheduled.get(index)) > 0) {
+                ordered = false;
+                break;
+            }
+        }
+        if (!ordered) scheduled.sort(order);
+        return withCalendarSnapshot(Collections.unmodifiableList(scheduled));
+    }
+
+    /**
+     * Attaches an already immutable, canonically ordered calendar snapshot without copying it.
+     * CalendarResult owns the single defensive copy at the provider boundary.
+     */
+    public TodayUiModel withCalendarSnapshot(List<CalendarEventSnapshot> events) {
+        if (events == calendar) return this;
+        if (events.isEmpty() && calendar.isEmpty()) return this;
+        return new TodayUiModel(this, scope, focus,
+                java.util.Objects.requireNonNull(events));
     }
 
     public TodayUiModel select(String selectedKey) {

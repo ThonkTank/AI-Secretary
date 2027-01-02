@@ -168,7 +168,7 @@ public final class TodayViewModel extends ViewModel {
         DashboardInvalidationRouting routing = new DashboardInvalidationRouting(
                 invalidations, this::loadedDashboardDate, contents::calendarExpired);
         contentReads = DayRefresh.observe(routing.getContentChanges(), DayRefresh::today,
-                worker, collectionExecutor, contents::prepare, ignored -> contents.read(),
+                worker, collectionExecutor, this::prepareContent, ignored -> contents.read(),
                 this::publishContent, this::contentReadFailed);
         appearanceReads = LatestReadPipeline.reading(routing.getTodayPreferenceChanges(), worker,
                 collectionExecutor, this::loadAppearance, this::publishAppearance,
@@ -583,9 +583,20 @@ public final class TodayViewModel extends ViewModel {
         }
     }
 
+    private void prepareContent(DayRefresh refresh) {
+        contents.prepare(refresh);
+        if (!contents.calendarPending()) return;
+        synchronized (stateLock) {
+            TodayUiModel today = current.today();
+            if (!today.calendar.isEmpty())
+                taskList.overviewChanged(today.withCalendar(Collections.emptyList()));
+        }
+    }
+
     private void publishContent(TodayContentReader.Content content) {
         contents.published(content);
-        TodayUiModel composed = content.dashboard.withCalendar(content.calendar.events());
+        TodayUiModel composed = content.dashboard.withCalendarSnapshot(
+                content.calendar.displayEvents());
         synchronized (stateLock) { loadedDate = content.date; }
         if (flowDeadlines != null) flowDeadlines.update(composed.flowRuns);
         taskList.overviewChanged(composed);
@@ -607,7 +618,16 @@ public final class TodayViewModel extends ViewModel {
 
     private void contentReadFailed(Throwable error) {
         logger.error("TodayViewModel", "Today projection failed", error);
+        boolean calendarFailed = contents.calendarPending() && contents.calendarReadStarted();
+        if (calendarFailed) contents.calendarFailed();
+        else contents.calendarReadSkipped();
         synchronized (stateLock) {
+            if (calendarFailed) {
+                TodayUiModel failed = current.today().withCalendar(Collections.singletonList(
+                        CalendarEventSnapshot.status("calendar-status:error",
+                                texts.text(R.string.calendar_error))));
+                taskList.overviewChanged(failed);
+            }
             TodayRequest request = TodayRequest.feedback(nextRequestId(),
                     TodayRequest.Kind.ERROR, texts.text(R.string.error_dashboard_load));
             publish(current.withLoading(false).withRequests(current.requests.enqueue(request)));

@@ -1,6 +1,7 @@
 package de.thonktank.autosecretary.widget;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 import static de.thonktank.autosecretary.presentation.observable.DayRefresh.refreshWidgetDashboard;
 import static de.thonktank.autosecretary.presentation.observable.PresentationInvalidationCause.*;
 
@@ -81,5 +82,19 @@ public final class WidgetContentReaderTest {
         assertEquals(4, preparations.get());
         assertEquals(4, reads.get());
         assertEquals(35, calendars.get());
+    }
+    @Test public void thrownCalendarReadBecomesAVisibleStatusSnapshot() {
+        LocalDate day = LocalDate.of(2026, 8, 21);
+        var reader = new WidgetContentReader(() -> day,
+                date -> new TodayAgenda.Focus(date, null, null, null),
+                () -> { throw new IllegalStateException("provider failed"); },
+                new WidgetDashboardMapper((id, args) -> ""),
+                "Kalender konnte nicht geladen werden");
+        reader.prepare(refreshWidgetDashboard(INITIAL), day, 0L);
+
+        var data = reader.loadPrepared(DayPalette.at(LocalTime.NOON, DayPalette.Mode.AUTO),
+                Instant.ofEpochMilli(0));
+        assertTrue(data.calendar.status);
+        assertEquals("Kalender konnte nicht geladen werden", data.calendar.title);
     }
 }

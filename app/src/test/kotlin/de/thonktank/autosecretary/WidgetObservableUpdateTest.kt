@@ -156,10 +156,12 @@ class WidgetObservableUpdateTest {
         val fixture = Fixture(loader = { error("database unavailable") })
         try {
             fixture.host.ids = intArrayOf(1)
+            fixture.host.sizes = mapOf(1 to WidgetSizeClassifierTest.options(250, 300))
             val completions = AtomicInteger()
             fixture.coordinator.update(null, fixture.host.ids, completions::incrementAndGet)
             await { completions.get() == 1 }
             assertEquals(0, fixture.host.updates.get())
+            assertEquals(1, fixture.host.clears.get())
             assertEquals(1, fixture.logger.errors.get())
         } finally {
             fixture.close()
@@ -336,9 +338,13 @@ class WidgetObservableUpdateTest {
         override fun installedIds(): IntArray = ids.copyOf()
         var sizes = emptyMap<Int, Bundle>()
         override fun options(widgetId: Int) = sizes[widgetId] ?: Bundle()
+        val clears = AtomicInteger()
         override fun update(widgetId: Int, views: RemoteViews) {
             updates.incrementAndGet()
             onUpdate(widgetId)
+        }
+        override fun clearCalendar(widgetId: Int, size: WidgetSizeClassifier.Size) {
+            clears.incrementAndGet()
         }
     }
 

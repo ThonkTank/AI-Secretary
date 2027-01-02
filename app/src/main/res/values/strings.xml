@@ -82,6 +82,7 @@
     <string name="next_mark_done">Als erledigt markieren</string>
     <string name="next_all_done">Alles erledigt</string>
     <string name="calendar_fixed">im Kalender, fest</string>
+    <string name="calendar_status">Kalenderstatus</string>
     <string name="calendar_all_day">ganztägig</string>
     <string name="calendar_untitled">Termin</string>
     <string name="empty_title">Gerade ist nichts offen. Das ist auch gut.</string>

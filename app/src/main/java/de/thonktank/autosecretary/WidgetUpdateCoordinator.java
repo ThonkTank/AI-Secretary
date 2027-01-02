@@ -33,6 +33,7 @@ public final class WidgetUpdateCoordinator {
         int[] installedIds();
         Bundle options(int widgetId);
         void update(int widgetId, RemoteViews views);
+        void clearCalendar(int widgetId, WidgetSizeClassifier.Size size);
     }
     interface Invalidations {
         Flow<PresentationInvalidation> changes();
@@ -94,6 +95,9 @@ public final class WidgetUpdateCoordinator {
             }
             @Override public void update(int widgetId, RemoteViews views) {
                 manager.updateAppWidget(widgetId, views);
+            }
+            @Override public void clearCalendar(int widgetId, WidgetSizeClassifier.Size size) {
+                manager.partiallyUpdateAppWidget(widgetId, factory.clearCalendar(size));
             }
         };
         PresentationInvalidationSource source = container.presentationInvalidations;
@@ -197,7 +201,22 @@ public final class WidgetUpdateCoordinator {
             synchronized (lifecycleLock) {
                 preparedCount = pending.size();
             }
+            clearCalendarLeaves();
             preparation.accept(event);
+        }
+
+        private void clearCalendarLeaves() {
+            try {
+                int[] ids = installedHost.installedIds();
+                if (ids == null) return;
+                for (int widgetId : ids) {
+                    WidgetSizeClassifier.Size size = sizes.classify(installedHost.options(widgetId));
+                    if (size == WidgetSizeClassifier.Size.TALL || size == WidgetSizeClassifier.Size.LARGE)
+                        installedHost.clearCalendar(widgetId, size);
+                }
+            } catch (RuntimeException error) {
+                logger.error("WidgetUpdate", "Could not clear pending widget calendar", error);
+            }
         }
 
         private void publish(WidgetPresenter.CycleData data) {

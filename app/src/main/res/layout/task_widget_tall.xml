@@ -44,7 +44,7 @@
                         android:fontFamily="@font/newsreader" android:includeFontPadding="false"
                         android:maxLines="1" android:textColor="#8FBACB" android:textSize="21sp" />
                 </LinearLayout>
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                <TextView android:id="@+id/widget_calendar_subtitle" android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:fontFamily="@font/newsreader_italic" android:fontVariationSettings="'wght' 300"
                     android:includeFontPadding="false"
                     android:text="@string/calendar_fixed" android:textColor="#7096A6" android:textSize="14sp" />

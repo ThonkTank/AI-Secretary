@@ -32,6 +32,15 @@ public final class WidgetRemoteViewsFactory {
         forests.setDensity(context.getResources().getDisplayMetrics().density);
     }
 
+    /** Partially clears the calendar leaf while a fresh provider snapshot is pending. */
+    public RemoteViews clearCalendar(WidgetSizeClassifier.Size size) {
+        if (size != WidgetSizeClassifier.Size.TALL && size != WidgetSizeClassifier.Size.LARGE)
+            throw new IllegalArgumentException("Calendar is not present in this widget size");
+        RemoteViews views = new RemoteViews(context.getPackageName(), layout(size));
+        views.setViewVisibility(R.id.widget_calendar_leaf, View.GONE);
+        return views;
+    }
+
     public RemoteViews create(WidgetUiModel model) {
         RemoteViews views = new RemoteViews(context.getPackageName(), layout(model.size));
         bindChrome(views, model);
@@ -173,6 +182,12 @@ public final class WidgetRemoteViewsFactory {
         if (!show) return;
         views.setTextViewText(R.id.widget_calendar_time, model.calendar.time);
         views.setTextViewText(R.id.widget_calendar_title, model.calendar.title);
+        views.setTextViewText(R.id.widget_calendar_subtitle,
+                context.getString(model.calendar.status ? R.string.calendar_status
+                        : R.string.calendar_fixed));
+        views.setContentDescription(R.id.widget_calendar_leaf,
+                model.calendar.status ? context.getString(R.string.calendar_status) + ": "
+                        + model.calendar.title : model.calendar.title);
         views.setTextColor(R.id.widget_calendar_time, model.palette.calendarInk);
         views.setTextColor(R.id.widget_calendar_title, model.palette.calendarInk);
         int width = model.size == WidgetSizeClassifier.Size.TALL ? 230 : 286;

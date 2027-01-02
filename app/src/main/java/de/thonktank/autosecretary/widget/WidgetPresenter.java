@@ -31,11 +31,11 @@ public final class WidgetPresenter {
             this.palette = palette;
         }
 
-        /** A projection without calendar access needs no clock to select an event. */
-        public CycleData(WidgetDashboardUiModel dashboard, CalendarResult.PermissionMissing denied,
+        /** A projection without an explicit clock uses the epoch for status-only selection. */
+        public CycleData(WidgetDashboardUiModel dashboard, CalendarResult calendar,
                          DayPalette palette) {
             this.dashboard = dashboard;
-            this.calendar = null;
+            this.calendar = nextCalendar(calendar, Instant.EPOCH);
             this.palette = palette;
         }
     }
@@ -49,7 +49,8 @@ public final class WidgetPresenter {
         this.container = container;
         contents = container == null ? null : new WidgetContentReader(container.currentDay::prepareDate,
                 container.today.loadDashboard::focus, container.calendar::loadToday,
-                new WidgetDashboardMapper(container.texts));
+                new WidgetDashboardMapper(container.texts),
+                context.getString(R.string.calendar_error));
     }
 
     public WidgetPresenter(Context context) {
@@ -73,7 +74,9 @@ public final class WidgetPresenter {
 
     public WidgetUiModel present(CycleData data, WidgetSizeClassifier.Size size) {
         WidgetTaskUiModel focus = data.dashboard.focus;
-        if (focus == null) return empty(data.palette, size);
+        if (focus == null) return empty(data.palette, size,
+                supportsCalendar(size) && data.calendar != null && data.calendar.status
+                        ? data.calendar : null);
         List<WidgetStepUiModel> steps = new ArrayList<>();
         if (size != WidgetSizeClassifier.Size.SMALL) {
             for (int i = 0; i < Math.min(3, focus.steps.size()); i++) {
@@ -101,10 +104,11 @@ public final class WidgetPresenter {
                 size == WidgetSizeClassifier.Size.LARGE, focus.title);
     }
 
-    private WidgetUiModel empty(DayPalette palette, WidgetSizeClassifier.Size size) {
+    private WidgetUiModel empty(DayPalette palette, WidgetSizeClassifier.Size size,
+                                WidgetUiModel.CalendarItem calendar) {
         return new WidgetUiModel(size, palette, context.getString(R.string.nav_today),
                 context.getString(R.string.widget_empty_title), false, true,
-                Collections.emptyList(), Collections.emptyList(), 0, null, null,
+                Collections.emptyList(), Collections.emptyList(), 0, null, calendar,
                 size == WidgetSizeClassifier.Size.LARGE ? WidgetUiModel.PrimaryAction.NONE
                         : WidgetUiModel.PrimaryAction.OPEN_EDITOR,
                 null, size == WidgetSizeClassifier.Size.LARGE ? null
@@ -119,7 +123,7 @@ public final class WidgetPresenter {
     private static WidgetUiModel.CalendarItem nextCalendar(CalendarResult result, Instant now) {
         Instant minute = now.truncatedTo(ChronoUnit.MINUTES);
         CalendarEventSnapshot next = null;
-        for (CalendarEventSnapshot event : result.events()) {
+        for (CalendarEventSnapshot event : result.displayEvents()) {
             if (event.start == null) {
                 if (next == null) next = event;
                 break;
@@ -128,6 +132,7 @@ public final class WidgetPresenter {
             // Local timeline order can differ from instant order when clocks fall back.
             if (next == null || event.start.isBefore(next.start)) next = event;
         }
-        return next == null ? null : new WidgetUiModel.CalendarItem(next.time, next.title);
+        return next == null ? null : new WidgetUiModel.CalendarItem(next.calendarKey, next.time,
+                next.title, next.status);
     }
 }

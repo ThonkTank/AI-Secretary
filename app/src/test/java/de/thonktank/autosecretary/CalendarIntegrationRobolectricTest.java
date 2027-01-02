@@ -33,6 +33,8 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.util.Collections;
+import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -63,6 +65,8 @@ public final class CalendarIntegrationRobolectricTest {
         CalendarResult result = repository(ZoneId.of("Europe/Berlin")).loadToday();
 
         assertTrue(result instanceof CalendarResult.PermissionMissing);
+        assertEquals(1, result.displayEvents().size());
+        assertEquals(context.getString(R.string.calendar_missing), result.displayEvents().get(0).title);
         assertEquals(0, provider.queries);
     }
 
@@ -99,6 +103,8 @@ public final class CalendarIntegrationRobolectricTest {
         assertEquals("ganztägig", result.events().get(0).time);
         assertEquals(0, result.events().get(0).minuteOfDay);
         assertEquals("08:30", result.events().get(1).time);
+        assertTrue(!result.events().get(0).calendarKey.isEmpty());
+        assertTrue(!result.events().get(0).calendarKey.equals(result.events().get(1).calendarKey));
         assertTrue(!provider.selection.contains(CalendarContract.Calendars.ACCOUNT_TYPE));
         assertNull(provider.selectionArgs);
     }
@@ -113,6 +119,30 @@ public final class CalendarIntegrationRobolectricTest {
         assertEquals(0, events.get(1).minuteOfDay);
         assertEquals(midnight, events.get(0).start);
         assertNull(events.get(1).start);
+    }
+
+    @Test public void snapshotKeysAndTieOrderAreStableWithoutProviderOrder() {
+        long begin = DAY.atTime(12, 0).atZone(ZoneId.of("UTC")).toInstant().toEpochMilli();
+        provider.add("Zulu", begin, false);
+        provider.add("Alpha", begin, false);
+        provider.addWithoutIds("Doppelt", begin + 60_000, false);
+        provider.addWithoutIds("Doppelt", begin + 60_000, false);
+        provider.addWithoutIds("Plan", begin + 120_000, false);
+        provider.addWithoutIds("PLAN", begin + 120_000, false);
+
+        CalendarRepository repository = repository(ZoneId.of("UTC"));
+        CalendarResult first = repository.loadToday();
+        List<String> keys = first.events().stream().map(event -> event.calendarKey).toList();
+        assertEquals(List.of("Alpha", "Zulu", "Doppelt", "Doppelt", "PLAN", "Plan"),
+                first.events().stream().map(event -> event.title).toList());
+        assertEquals(6, keys.stream().distinct().count());
+
+        Collections.reverse(provider.rows);
+        context.getContentResolver().notifyChange(CalendarContract.Events.CONTENT_URI, null);
+        CalendarResult second = repository.loadToday();
+        assertEquals(keys, second.events().stream().map(event -> event.calendarKey).toList());
+        assertEquals(List.of("Alpha", "Zulu", "Doppelt", "Doppelt", "PLAN", "Plan"),
+                second.events().stream().map(event -> event.title).toList());
     }
 
     @Test public void changingDayDuringQueryDiscardsOldStartsAndReusesTheNewDay() {
@@ -202,8 +232,9 @@ public final class CalendarIntegrationRobolectricTest {
 
     @Test public void unavailableProviderAndUnexpectedErrorStayDistinguishable() {
         provider.returnNull = true;
-        assertTrue(repository(ZoneId.of("UTC")).loadToday()
-                instanceof CalendarResult.ProviderUnavailable);
+        CalendarResult unavailable = repository(ZoneId.of("UTC")).loadToday();
+        assertTrue(unavailable instanceof CalendarResult.ProviderUnavailable);
+        assertEquals(1, unavailable.displayEvents().size());
 
         provider.returnNull = false;
         provider.failure = new IllegalStateException("broken provider");
