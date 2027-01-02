@@ -1272,3 +1272,32 @@ Y6 darf keine Reward-Menge, Repetition, Quittung, Undo-Semantik, Room-Schreibgre
 Zwei frische Gegenprüfungen bestätigen die Modulgrenze und den fehlenden Nutzerverhaltenswechsel, schließen Y10 aber noch nicht ab. Es fehlen der ausführbare Nachweis `:today-core:compileTestFixturesJava`/App-Testauflösung sowie die Prüfung, ob alle tatsächlich verwendeten Fixture-Felder treu modelliert werden. Die Fixture rekonstruiert offene Schritte derzeit mit vereinfachten Aktionen und setzt bei der Standarderzeugung insbesondere `noteTargetId`, `grainLevel` und `plannedXp` nicht aus einem vollständigen Eingabemodell fort. Vor einer Entscheidung „unverändert behalten“ sind die konkreten Consumer und die betroffenen Felder gegen die Testabsicht zu lesen.
 
 Damit konkurrieren für Y10 zwei begrenzte Entwürfe: (A) die bestehende Fixture unverändert behalten, wenn Consumer und Testziele die Defaults vollständig tragen; (B) die Fixture als benannte Testdatenfabrik ergänzen, sodass nur tatsächlich benötigte Identitäten/Felder verlustfrei übernommen werden. Eine neue Produktionsabstraktion, JPMS-Modulbeschreibung oder App-Testbibliothek ist nicht gerechtfertigt, solange kein konkreter Abnehmer sie verlangt. Die Entscheidung bleibt bei Y10; sie eröffnet keinen Produktumbau.
+
+## 6 · Y6-Elternprüfung – Publikationsordnung am integrierten main 9714c2aff1efd70552283c94399c8533566b584a
+
+Gelesene Einheit: TodayViewModel.publishContent(), publishRewards(), TodayScreenState, TodayContentReader, TaskListStateOwner, RewardEffectQueue und der MainActivity-Acknowledge-Rückweg. Y6 bleibt selbst Präsentationsprojektion; die Publikationsordnung gehört dem Elternvertrag von Today-/Reward-State.
+
+### Befund
+
+- publishRewards() verändert den atomaren TodayScreenState-Snapshot unter stateLock; der Renderer quittiert den Effekt erst nach der Animation.
+- publishContent() übernimmt den ContentReader-Stand und ruft taskList.overviewChanged() auf; dieser Rückweg besitzt keine gemeinsame Publikationsgeneration mit dem Reward-Snapshot.
+- Ein Read kann vor einer Reward-Aktion begonnen und danach fertig werden. Reine Ankunftsreihenfolge schützt deshalb nicht davor, dass ein älterer Dashboard-Stand nach einer neueren sichtbaren Aktion wieder veröffentlicht wird.
+- Persistenz, RewardReceipt, Undo, Timer/Wake, Widget, Kalenderstatus und Prozess-/Upgrade-Recovery sind keine Besitzer dieses UI-Publikationsvertrags und bleiben getrennte Grenzen.
+
+### Konkurrierende Elternentwürfe
+
+| Entwurf | Zielstruktur | Vorteil | Nachteil/Risiko | Entscheidung |
+|---|---|---|---|---|
+| A · gemeinsamer serialisierter Kanal | Content-Reads und Reward-/UI-Publikationen werden in einer Ankunfts-/Executor-Reihe abgearbeitet | Wenige Zustandsquellen und leichtes lineares Ablaufmodell | Ohne Herkunftsordnung wird ein älterer Read nach einer neueren Aktion weiterhin zuletzt sichtbar; ein einziger Kanal kann außerdem Nutzeraktionen hinter Provider-I/O warten lassen | verworfen als alleiniger Schutz; nur als Ausführungsmechanik zulässig |
+| B · generationsgebundene Elternpublikation | Jede Content-Veröffentlichung trägt eine monotone Read-/Commit-Generation; relevante UI-/Reward-Aktionen erhöhen den Commitstand. Ein Content-Ergebnis wird nur übernommen, wenn seine Generation noch aktuell ist; stale Ergebnisse ändern weder Today-/ALL-Projektion noch Reward-/Timerzustand | Schützt den konkreten Race-Fall ohne Provider-I/O im UI-Lock; lässt getrennte Lebensdauern und Nutzeraktionen erhalten | Erfordert einen eindeutigen Besitzer, eine atomare Commitstelle und neue Stale-/Rebind-Tests | **ausgewählt für die weitere Planung** |
+| C · globale App-Koordination | Today, Widget, Flow Runs, Kalender und Chat teilen einen globalen Versions-/Coordinatorpfad | scheinbar vollständige Zentralisierung | vermischt Lebensdauern, Offline-/Diagnose-/Schutzgrenzen und erzeugt neue Kopplung ohne konkreten Nutzervorteil | verworfen |
+
+### Verbindliche Vergleichszeile
+
+| ID | Nutzerziel | Ausgangslage | Bedienweg | Vorher | Kandidat/Nachher | Fehler/Rücknahme/Neustart | Evidenzart | Entscheidung |
+|---|---|---|---|---|---|---|---|---|
+| P-Y6 | Nach einer Änderung den aktuellen Tagesstand und die Reward-Rückmeldung sehen | Content-Read [A,B] läuft; danach wird A abgeschlossen, Reward-Effekt quittiert und [B] sichtbar; der alte Read trifft verspätet ein | Today/ALL → Schritt-/Flow-Aktion → Reward-Animation/Acknowledge → Rückkehr bzw. Rebind; angrenzend Flow Runs/Compose als Vergleichsweg | publishRewards() und taskList.overviewChanged() besitzen getrennte Rückwege; der verspätete Read kann den alten Projektionsstand zuletzt veröffentlichen | Parent-Commit mit monotone Generation: verspätete Content-Generation wird als stale verworfen; [B] und der Reward-Zustand bleiben sichtbar. Gleiche Nutzeraktion, keine zusätzliche Bestätigung | Fehler/Offline im neuen Read erhalten den alten gültigen Stand und melden den bestehenden Fehler; Stale-Ergebnis erzeugt keine Room-/Reward-/Timer-Wirkung; Prozessneustart beginnt mit neuem Prozess-/Read-Token und materialisiert nur gespeicherten Zustand; Rücknahme/Acknowledge bleibt ID-genau | Statische Aufrufer-/Rückwegverfolgung; unabhängige Elternprüfung; danach JVM/Robolectric-Race, Today/ALL-Rebind, Flow-/Runs-Parität, Offline-/Fehler-, Neustart-, Upgrade-, Geräte- und CI-Nachweise | Elternvertrag B ausgewählt; Produktumsetzung bleibt bis zur konkreten Besitzer-/Dateiliste und Pflichtproben gesperrt |
+
+### Umsetzungsgrenze und Abnahme
+
+Die nächste Planung muss den minimalen Besitzer der Generation festlegen und TodayContentReader.Content/den Content-Read-Eintrag, TodayViewModel/TaskList-Rückweg und TodayScreenState nur soweit erweitern, wie der Race-Nachweis es verlangt. Keine Generation wird in Room, Reward-Ledger, Widget oder globale App-Zustände kopiert. Vor Produktcode sind ein deterministischer verzögerter-Read-Race, eine erfolgreiche Normalfolge, ein stale-Fehler ohne Schreibwirkung, Acknowledge/Rücknahme, Prozessneustart und Offline nach derselben Vorher-Nachher-Methode zu prüfen.
