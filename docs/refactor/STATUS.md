@@ -385,3 +385,11 @@ Die offene Elternentscheidung liegt oberhalb von Y6: `TodayViewModel.publishCont
 ### Y10-Prüfurteil
 
 Die unabhängigen Gegenprüfungen bestätigen die Java-17-/core-domain-API-/JUnit-/Test-Fixture-Grenze und keine direkte Nutzerwirkung. Sie schließen Y10 jedoch nicht ab: `:today-core:compileTestFixturesJava` und App-Testauflösung müssen ausgeführt bzw. am PR nachgewiesen werden; die konkreten Fixture-Consumer müssen auf verlorene Aktionsarten, Verzögerungen, `noteTargetId`, `grainLevel` und `plannedXp` geprüft werden. Bis dahin bleibt Y10 ein dokumentierter, aber offener Blattbefund. Der nächste strukturelle V2-Schritt bleibt die unabhängige Y6-Elternprüfung der Publikationsordnung.
+
+## Aktueller Phase-6-Elternstand: P-Y6
+
+Am integrierten main 9714c2aff1efd70552283c94399c8533566b584a wurde der Y6-Elternvertrag unabhängig bis zu TodayViewModel, TaskListStateOwner, TodayScreenState, RewardEffectQueue und MainActivity verfolgt. Der dokumentierte Race-Fall ist: älterer Content-Read [A,B] beginnt vor der neueren Reward-/UI-Aktion, trifft aber danach ein und darf den bereits sichtbaren Stand [B] nicht zurücksetzen.
+
+Ein reiner serialisierter Ankunftskanal wurde als unzureichend verworfen, weil er Herkunftsordnung nicht beweist und Provider-I/O hinter Nutzeraktionen schieben kann. Eine globale Koordination wurde wegen vermischter Lebensdauern und Schutzgrenzen verworfen. Für die weitere Planung ist eine generationsgebundene Elternpublikation ausgewählt: stale Content wird an einer atomaren Eltern-Commitstelle verworfen; Room, Reward-Ledger, Timer/Wake, Widget, Kalender und Prozess-/Upgrade-Recovery bleiben getrennt.
+
+Die konkrete Besitzer-/Dateiliste und die Pflichtproben sind noch offen. Es gibt keine Produktänderung und keine Phase-7-Freigabe.
