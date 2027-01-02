@@ -180,6 +180,29 @@ class TodayContentReaderTest {
         }
     }
 
+
+    @Test
+    fun dashboardFailureDoesNotDiscardAValidCalendarSnapshot() {
+        var calendarReads = 0
+        val reader = TodayContentReader({ LocalDate.of(2026, 8, 24) },
+            { LocalDate.of(2026, 8, 24) },
+            { TodayUiModel.empty() },
+            {
+                calendarReads++
+                CalendarResult.Success(listOf(CalendarEventSnapshot("calendar:1", "12:00", "Termin", null)))
+            }, { true })
+
+        reader.prepare(DayRefresh.today(PresentationInvalidation(
+            PresentationInvalidationCause.INITIAL, emptySet())))
+        reader.published(reader.read())
+        reader.prepare(DayRefresh.today(PresentationInvalidation(
+            PresentationInvalidationCause.DATABASE, emptySet())))
+        reader.calendarReadSkipped()
+
+        assertEquals("Termin", reader.read().calendar.events().single().title)
+        assertEquals(1, calendarReads)
+    }
+
     @Test
     fun aNewPreparationClearsThePreviousCalendarReadMarker() {
         var failDashboard = false
