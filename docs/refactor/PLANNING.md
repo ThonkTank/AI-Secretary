@@ -23,6 +23,10 @@ Auf `main` `3979e750` wurden Y5, Y7, Y8, Q2, Q7 und Q8 vollständig verfolgt. Di
 
 Vor einer Kettenauswahl sind für diesen Schnitt mindestens folgende Wege mit gleicher Ausgangslage zu vergleichen: Heute/Alle und Flow-Projektion, Dashboard/Prototyp/Widget/Dialog-Aktion, A→B mit Quittung zwischen beiden Zuständen, Schritt-Neuanlage nach verlorener Antwort sowie neuer Satz gegen Korrektur bei laufender Pause. Statische Ableitung, isolierte JVM-/SQLite-Probe, Room/Robolectric, Geräte-, Offline- und Upgrade-Nachweis getrennt ausweisen.
 
+### Nächster eigenständiger Phase-6-Schnitt: Y4
+
+Nach Y3 wird Y4 „Kalender und Ausführungen“ vollständig gelesen und bis zu Today, Widget, Native/Compose und Rückwegen verfolgt. Y9 bleibt die dokumentierte Reconciliation und wird nicht vorgezogen. Y4 vergleicht den kanonischen `CalendarSnapshot` mit einem Boundary-Fix und verwirft einen globalen Coordinator wegen unterschiedlicher Prozess-/Schutzgrenzen. Der gemeinsame `TaskExecutions`-Positionsindex bleibt erhalten. Der konkrete Nutzervorteil ist die Bewahrung von Kalenderfehlerstatus und die Entfernung belegter doppelter Sortier-/Kopierarbeit; UI-Angleichung wird erst nach dem Vorher-Nachher-Vergleich und den getrennten Geräte-/Offline-/Upgrade-Nachweisen festgelegt.
+
 ## 7 · Vergleich
 
 Mehrere Gesamtentwürfe aus den Einzelentscheidungen zusammensetzen und unabhängig angreifen. Zuerst Wartbarkeit, Verständlichkeit, Effizienz, Kopplung, KISS, DRY und YAGNI vergleichen. Migration gesondert kalkulieren. Für Bestand und Kandidaten dieselbe mehrteilige UI-Änderung, persistentes Aufgabenfeld, Sortierung und Wiederanlauf durchspielen. Eingriffsdateien von bloßen Prüfstellen trennen. Entscheidungen, Zustandsquellen, Übergaben und doppelte Berechnung ausweisen. Schätzungen markieren. Bei ähnlichem Aufwand neu entwerfen oder konkret belegen, weshalb weitere Vereinfachung schadet.
