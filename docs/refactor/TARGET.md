@@ -1079,3 +1079,14 @@ Diese Ergänzung präzisiert den bestehenden Verhaltensvertrag für die nächste
 | Lesestand ist veraltet | Sichtbare Daten bleiben konsistent; ein veralteter Schreibbefehl verändert keinen fremden neueren Stand und meldet das bestehende fachliche Ergebnis. | Snapshot-Felder, Besitzer, Generation, Invalidierung, stale-command-Ergebnis sowie Today/ALL/SORT-Grenzen müssen in P-V unabhängig verglichen werden. |
 
 Diese Zeilen sind Nutzervertrag und Prüfziel, keine Produktänderung. Die statische Gegenprüfung am Remote-`main` `80dbfa95bf58f971aeb990a1ad04cf90626b6622` hat die erforderlichen Room-, Prozessneustart-, Offline-, Upgrade- und Gerätebelege noch nicht erbracht.
+
+
+## 6 – P-V-Lesestand und stale Schreibbefehle
+
+| Vergleich | Vorher | Zielvertrag | Abnahme |
+| --- | --- | --- | --- |
+| Today/ALL/Verwaltung | Mehrere Projektionen und Objektidentität als implizite Frische; Reset kann zwei sichtbare Zwischenstände veröffentlichen. | Ein vollständiger unveränderlicher Aufgaben-Lesestand mit stabilen IDs; lokaler UI-Zustand bleibt getrennt; Reset veröffentlicht genau einen Endzustand. | gleiche Ausgangslage über Today, ALL und Verwaltung; Auswahl/Filter/Sortierung, Fehler, Rücknahme und Reload vergleichen. |
+| Alter Widget-Klick | PendingIntent trägt rohe ID; eine alte Ansicht kann den aktuellen Datensatz treffen. | `processToken`, Generation und Ziel-Fingerprint; stale Ergebnis ohne Room-/Reward-/Timer-Wirkung, danach Widget-Neulesung. | alte Ansicht nach Today-Änderung und nach Prozessneustart, online/offline und Gerätepfad. |
+| Flow-Wartezeitänderung | `READY_AT` trägt nur Run-/Wait-ID und Zeit. | eigener Flow-Lesestand mit erwarteter Version/Zielzustand; stale Änderung reschedult nicht. | konkurrierende Änderung, Alarm/Boot/Wiederaufnahme, Fehler und Rücknahme. |
+
+Dies ist eine strukturelle Planungsentscheidung, keine Produktänderung. Shared Read-Modelle dürfen keine Schreib-, Widget-, Timer-, Kalender-, Diagnose- oder Upgrade-Schutzgrenzen übernehmen. Pflichtnachweise bleiben offen.

@@ -59,7 +59,7 @@ Für spätere Elternvergleiche ist S6b an K-S1/K-S2/K-Z3, S1/S4/S5/S6/S11 sowie 
 
 ### Maßgeblicher Phase-6-Referenzstand
 
-Der maßgebliche Vergleichsstand für die weitere Phase-6-Arbeit ist der aktuelle Remote-`main` `80dbfa95bf58f971aeb990a1ad04cf90626b6622` (integriert nach PR #760, 2027-01-01). Ältere Hashes in den Befundüberschriften sind historische Lesestände; vor einer strukturellen Auswahl sind betroffene Produktpfade gegen `80dbfa95bf58f971aeb990a1ad04cf90626b6622` zu revalidieren. Der Vorher-Nachher-Vergleich muss je Szenario genau diesen Bestand als Vorher festhalten.
+Der maßgebliche Vergleichsstand für die weitere Phase-6-Arbeit ist der aktuelle Remote-`main` `2880c7de8def6fcc63fa3a10f6b518cfa053429b` (integriert nach PR #761, 2027-01-02). Ältere Hashes in den Befundüberschriften sind historische Lesestände; vor einer strukturellen Auswahl sind betroffene Produktpfade gegen `80dbfa95bf58f971aeb990a1ad04cf90626b6622` zu revalidieren. Der Vorher-Nachher-Vergleich muss je Szenario genau diesen Bestand als Vorher festhalten.
 
 ### Verbindliche Vergleichszeile
 
@@ -112,3 +112,12 @@ Vor einer Phase-7-Auswahl werden die drei konkreten Lücken geschlossen: (1) ein
 ## Nächste abgegrenzte Phase-6-Einheit: Y9
 
 Nach dem aktuellen Vollständigkeitsabgleich wird nur Blatt Y9 bearbeitet: `today-core/src/main/java/de/thonktank/autosecretary/presentation/today/TodayCoordinator.java`, `TodayFeatureState.java`, `TodayReducer.java` und die zugehörigen Tests. Der Aufrufer-/Rückweg wird gegen Y8 und K-Y3 verfolgt; Nutzerziel, Ausgangslage, Bedienweg, Vorher/Nachher, Fehler, Rücknahme, Neustart und Evidenzart erhalten eine vollständige Vergleichszeile. Y9 bleibt offen, bis die Dateien am aktuellen SHA gelesen und unabhängig gegengeprüft sind. Keine Ausweitung auf Ketten, Gruppen, Eltern oder Produktumbau in derselben Einheit.
+
+
+## P-V: unveränderlicher Lesestand mit getrennten Verbrauchern
+
+Die unabhängige Gegenprüfung vergleicht (A) einen unveränderlichen gemeinsamen Aufgaben-Lesestand mit getrennten Flow-/Widget-Lebensdauern, (B) einen globalen Coordinator und (C) vollständig unabhängige Projektionen. A ist ausgewählt, weil sie doppelte Read-/Identitätsberechnung reduziert, ohne Activity-, Widget-, Worker-, Timer-, Kalender-, Offline- oder Diagnosegrenzen zu verschmelzen. B vermischt Schutz und Lebensdauer; C schützt stale Ziele nicht zuverlässig.
+
+Der Zielvertrag umfasst `ReadVersion(processToken, generation, readDay, invalidationCause, changedTables, targetFingerprint)`, stabile Ausführungs-/Vorlagen-/Schedule-IDs und typed commands mit beobachteter Version. Generation steigt nur bei erfolgreicher vollständiger Veröffentlichung; Room validiert Ziel-Fingerprint und Fachzustand erneut. Ergebnisse sind `APPLIED`, `STALE_PROCESS`, `STALE_GENERATION`, `STALE_TARGET`, `TARGET_MISSING`, fachliche Ablehnung oder Fehler. Stale-Befehle haben keine Schreib-, Reward-, Timer- oder Receipt-Wirkung und fordern eine neue Lesung an. Widget und Flow Runs teilen diese Semantik, aber nicht ihre Zustandsquelle oder Lebensdauer.
+
+Repräsentative Vergleiche: alter Widget-Klick nach Today-Änderung, Management-Drag während Kataloginvalidierung, Flow-Wartezeitänderung von anderer Oberfläche, Prozessneustart mit altem Widget und Management-Reset ohne Zwischenzustand. Pflichtnachweise für Room/Robolectric, Fehler/Rücknahme/Restart, Offline, Upgrade, API 37 und Gerät bleiben offen.
