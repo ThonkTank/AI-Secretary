@@ -45,6 +45,24 @@ Basis `9120e24f14501f0879dc1d698084de982a44a69d` (aktueller integrierter Remote-
 
 Die Wiederaufnahme hat den aktuellen Remote-`main` gegen `AGENTS.md`, eigene V2-PRs/Branches und die einschlägigen V2-Issues geprüft. Es gibt keinen anderen offenen eigenen PR mit dem Titelpräfix „AutoSecretary V2“; der aktuelle Reconciliation-PR #771 (`refactor/v2-06-status-reconciliation-9120`) ist der einzige V2-Arbeitsstand und wird nach dem Gate nicht als abgeschlossene Phase gezählt. Fremde offene PRs bleiben unverändert. Die Projektzählung ist noch nicht abnahmefähig: `COMPONENTS.md` enthält 295 Blätter (292 reguläre Blatt-IDs plus T1, T2 und S6b), davon 197 dokumentiert und 98 offen; 68 Ketten, 25 Eltern-/Gruppenprüfungen und 9 atomare Inventurbereiche (ohne die zusammenfassende Überschrift „Gesamtsystem“) sind nicht mit einer vollständigen Abschlussmatrix reconciliiert. „Dokumentiert“ bedeutet hier: statischer Befund/Entwurf in den Arbeitsunterlagen; „offen“ bedeutet: keine solche Zuordnung oder Gegenprüfung am maßgeblichen Stand; „abgenommen“ bedeutet: unabhängig am endgültigen integrierten Stand verifiziert und ist für die bisherige Zählung nicht mit „dokumentiert“ gleichzusetzen. Produktcode-Referenz `12740f8` und Basis `89c99b2` sind außerhalb `docs/refactor/**` inhaltsgleich; `12740f8` bezeichnet den gelesenen Produktpfad, `89c99b2` den unveränderten Produktcode-Anker der V2-Basis. Y4 ist als statische Lektüre und Zielentscheidung vorhanden, aber nicht umgesetzt oder abgenommen und darf nicht erneut als Blattprüfung gezählt werden. Der kleinste zulässige nächste Schritt ist deshalb eine reine Dokumentations-Reconciliation: aktueller HEAD, produktgleicher Referenzstand, Zählweise, offene ID-Mengen und die vollständige Y4-Vergleichszeile in den Arbeitsunterlagen synchronisieren. Bis zu deren unabhängiger Gegenprüfung keine Phase-7- oder Produktänderung.
 
+#### Inventurbereiche
+
+Die neun atomaren Inventurbereiche sind die neun nicht aggregierten Bereiche aus COMPONENTS.md. „Inventar vollständig“ bedeutet hier nur: Pfade, Modi und Besitzzuordnung wurden statisch erfasst; es ist keine Produktabnahme.
+
+| Bereich | Inventarstand | Phase-6-/Endabnahme |
+| --- | --- | --- |
+| Android-App | vollständig inventarisiert | offen |
+| Fachlogik | vollständig inventarisiert | offen |
+| Tagesansicht und Listen | vollständig inventarisiert | offen |
+| Assistent | vollständig inventarisiert | offen |
+| Messung | vollständig inventarisiert | offen |
+| Infrastruktur | vollständig inventarisiert | offen |
+| Dokumentation | vollständig inventarisiert | offen |
+| Arbeitsunterlagen | vollständig inventarisiert | offen |
+| Wurzel | vollständig inventarisiert | offen |
+
+Die zusammenfassende Überschrift „Gesamtsystem“ ist kein zehnter Bereich. Blatt-, Ketten- und Elternstatus bleiben separat; die vollständige offene ID-Menge ist weiterhin ein Gate.
+
 ## Evidenz der Phasen 0–5
 
 Basis c3438959e659647c208fe7643bc40a7109910bb1. Vor Einstieg [Ablauf](README.md) lesen. Nur Analyse, keine Produktänderungen. Pilotbasis oben. Aktuelle Messbasis 320ac00d6ef81eef12f1a854357dd6f5b708ba9a.
