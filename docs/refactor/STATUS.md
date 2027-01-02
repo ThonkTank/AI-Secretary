@@ -1,6 +1,6 @@
 # V2 · Arbeitsstand
 
-Basis `80dbfa95bf58f971aeb990a1ad04cf90626b6622` (integrierter Remote-`main`, PR #759). Nächster Themenbranch wird je Phase-6-Einheit neu angelegt; bisherige Phase-6-Arbeit abgeglichen. [Wiederaufnahme](README.md) und [Planung](PLANNING.md). Phasen 0–5 unten sind historische Evidenz. Altplanung ab 6 aufgehoben.
+Basis `80dbfa95bf58f971aeb990a1ad04cf90626b6622` (integrierter Remote-`main`, PR #760). Nächster Themenbranch wird je Phase-6-Einheit neu angelegt; bisherige Phase-6-Arbeit abgeglichen. [Wiederaufnahme](README.md) und [Planung](PLANNING.md). Phasen 0–5 unten sind historische Evidenz. Altplanung ab 6 aufgehoben.
 
 | ID | Entscheidung und Umsetzung | Nachweis am Stand | Status und nächster Schritt |
 | --- | --- | --- | --- |
@@ -257,6 +257,16 @@ M2, M3, M5, M7, M11–M15, U4, U10–U13, U19–U23 sowie D1, D2, D4, D6, D7, D9
 - #504 und #519 sind unverändert offen und ausdrücklich als V2-Gegenproben zugeordnet; #533 bleibt die abgeschlossene Abgrenzung. Es gibt keine neue Nutzervorgabe gegenüber dem bestehenden Verhaltensvertrag.
 - Die bisherige Phase-6-Evidenz und die drei frischen Elterngegenprüfungen werden übernommen. Die Auswahlentscheidungen bleiben Planungsentscheidungen; Phase 7–12 sind offen. Der nächste Schritt ist die unabhängige Vollständigkeitsprüfung von Blatt-, Ketten-, Gruppen- und Elternzuordnung am aktuellen SHA, danach die konkrete Phase-7-Auswahl mit den dokumentierten Pflichtproben.
 
+
+## Frische unabhängige Elterngegenprüfung
+
+Am Referenzstand `98cb7d2bc553767d7cc88a7f38b38df5dda653df` wurden drei disjunkte Bereiche ohne Gesprächsverlauf gegengeprüft; der danach integrierte main enthält nur Dokumentationskorrekturen.
+
+| Gegenprüfung | Umfang | Ergebnis | Nachweisstatus |
+| --- | --- | --- | --- |
+| UI/Flow/Run/Today | E1–E17, I1–I12, O1–O8, Q3, Q5, Q6, Q9–Q13, L1–L12, X1–X13; P-E/P-I/P-O/P-Q/P-L/P-X | Jeweils eng begrenzte gemeinsame Read-/Viewport-/Identitätsprojektion gewählt; globale Koordinatoren verworfen. | Statisch bestätigt; Room, Geräte, Offline, Upgrade und unabhängige Regressionen offen. |
+| Domain/Use-Case/Repository | U1, U4, U7, U10–U13, U19–U23; D1–D17; P-U/P-D | Gemeinsames Übergangs-/Orderprotokoll nur als immutable Vertrag; fachliche Schreib- und Schutzgrenzen getrennt. | #504/#519/#533, Transfer, Carry, Undo, Save/Start und FLOW_STEP-Abgrenzung als Pflichtproben verknüpft; Ausführung offen. |
+| Persistenz/Flow/Assistant/Host/Timer | S1–S17, G1–G7, H1–H10, F1–F17, Z1–Z6; P-S/P-G/P-H/P-F/P-Z | Typisierte Post-Commit-Signale, Read-Snapshots und Host-Gateways; Migration/Recovery, Chat, Kalender, Widget, Timer und Diagnose getrennt. | Commit-/Alarm-/Boot-/Rechte-/Offline-/Upgrade-/API-37-Proben offen. |
 
 ## Phase-6-Gate nach unabhängiger Gegenprüfung auf `80dbfa9`
 
