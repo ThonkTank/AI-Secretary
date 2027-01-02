@@ -256,3 +256,14 @@ M2, M3, M5, M7, M11–M15, U4, U10–U13, U19–U23 sowie D1, D2, D4, D6, D7, D9
 - PR #760 ist integriert; es gibt keinen offenen eigenen PR mit dem Titelpräfix „AutoSecretary V2“. Fremde offene PRs bleiben unverändert und werden weder übernommen noch abgewartet.
 - #504 und #519 sind unverändert offen und ausdrücklich als V2-Gegenproben zugeordnet; #533 bleibt die abgeschlossene Abgrenzung. Es gibt keine neue Nutzervorgabe gegenüber dem bestehenden Verhaltensvertrag.
 - Die bisherige Phase-6-Evidenz und die drei frischen Elterngegenprüfungen werden übernommen. Die Auswahlentscheidungen bleiben Planungsentscheidungen; Phase 7–12 sind offen. Der nächste Schritt ist die unabhängige Vollständigkeitsprüfung von Blatt-, Ketten-, Gruppen- und Elternzuordnung am aktuellen SHA, danach die konkrete Phase-7-Auswahl mit den dokumentierten Pflichtproben.
+
+
+## Phase-6-Gate nach unabhängiger Gegenprüfung auf `80dbfa9`
+
+Die frische Gegenprüfung trennt drei noch nicht erfüllte Voraussetzungen für Phase 7:
+
+- **#504 / U9:** Der beobachtbare Einzelaufschub ist enger als ein allgemeines „Überspringen“. Wird Schritt A auf morgen gelegt, bleiben B–D als eigene offene Schritte für ihre Fälligkeit sichtbar und ausführbar; `TOMORROW`, `SKIPPED_STEP`, erledigt, übertragen, neu fällig und wiedereröffnet dürfen nicht dieselbe Zustandsbedeutung erhalten. Dafür fehlt noch eine verbindliche Zustands-/Ledger-Matrix bis Room, Tageswechsel, Rücknahme und Reward.
+- **#519 / Transfer:** Die Paarungsregel für mehrere offene Ausführungen ist nicht entschieden. Vor Umsetzung müssen Schlüssel, stabiler Tie-Break, 1:1-Belegung, Verhalten ungepaarter Seiten, Teilwerte, Quelllöschung, XP/Timer/Obligationen und Rücknahme festgelegt und als Room-/Restart-Probe nachgewiesen werden. #533 bleibt nur eine Grenzregression für COLLAPSE und ersetzt #504 nicht.
+- **P-V / gemeinsame Lesestände:** Die drei jüngsten Elterngegenprüfungen decken P-Q und P-Z ab, aber P-V nicht als eigenständige Gegenprüfung. Snapshot-Felder, Besitzer, Generation/Invalidierung, stale-command-Ergebnis und die Trennung von Today/ALL/SORT müssen vor Phase 7 konkret verglichen werden.
+
+Alle bisherigen Evidenzen bleiben statisch. Es gibt weiterhin keinen Room-, Laufzeit-, Offline-, Upgrade- oder Gerätenachweis für die ausgewählten Entwürfe. Daher werden keine Produktdateien geändert und Phase 7 nicht begonnen; die nächste Einheit ist die unabhängige P-V- und #504/#519-Gegenprüfung mit anschließender Aktualisierung von TARGET, PLANNING und STATUS.
