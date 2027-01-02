@@ -12,13 +12,20 @@ public final class CalendarEventSnapshot {
     public final int minuteOfDay;
     /** Absent only for all-day events. Local minutes alone cannot identify a start. */
     public final Instant start;
+    /** True only for a provider-status row, never for a real appointment. */
+    public final boolean status;
 
     public CalendarEventSnapshot(String time, String title, ZonedDateTime timedStart) {
-        this(legacyKey(time, title, timedStart), time, title, timedStart);
+        this(legacyKey(time, title, timedStart), time, title, timedStart, false);
     }
 
     public CalendarEventSnapshot(String calendarKey, String time, String title,
                                  ZonedDateTime timedStart) {
+        this(calendarKey, time, title, timedStart, false);
+    }
+
+    private CalendarEventSnapshot(String calendarKey, String time, String title,
+                                  ZonedDateTime timedStart, boolean status) {
         if (calendarKey == null || time == null)
             throw new IllegalArgumentException("Calendar event identity and time are required");
         this.calendarKey = calendarKey;
@@ -26,10 +33,11 @@ public final class CalendarEventSnapshot {
         this.title = title;
         minuteOfDay = timedStart == null ? 0 : timedStart.getHour() * 60 + timedStart.getMinute();
         start = timedStart == null ? null : timedStart.toInstant();
+        this.status = status;
     }
 
     public static CalendarEventSnapshot status(String key, String label) {
-        return new CalendarEventSnapshot(key, "", label, null);
+        return new CalendarEventSnapshot(key, "", label, null, true);
     }
 
     private static String legacyKey(String time, String title, ZonedDateTime timedStart) {
