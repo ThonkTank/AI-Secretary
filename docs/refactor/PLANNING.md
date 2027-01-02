@@ -73,7 +73,7 @@ Für spätere Elternvergleiche ist S6b an K-S1/K-S2/K-Z3, S1/S4/S5/S6/S11 sowie 
 
 ### Maßgeblicher Phase-6-Referenzstand
 
-Der maßgebliche Vergleichsstand für die weitere Phase-6-Arbeit ist der aktuelle Remote-`main` `fd03bd3260c069d2e6a2a2bbd490fbf196cb21bb` (integriert nach PR #767, 2027-01-02). Die früheren Hashes in Befundüberschriften sind historische Lesestände; PR #766 änderte ausschließlich `docs/refactor/**`, der Produktcode blieb unverändert. Der Vorher-Nachher-Vergleich muss je Szenario den aktuellen Main als Vorher festhalten; betroffene Produktpfade sind vor Auswahl und Umsetzung trotzdem frisch zu lesen.
+Der maßgebliche Vergleichsstand für die weitere Phase-6-Arbeit ist der aktuelle Remote-`main` `9120e24f14501f0879dc1d698084de982a44a69d` (integriert nach PR #770, 2027-01-02). Die früheren Hashes in Befundüberschriften sind historische Lesestände; PR #766 änderte ausschließlich `docs/refactor/**`, der Produktcode blieb unverändert. Der Vorher-Nachher-Vergleich muss je Szenario den aktuellen Main als Vorher festhalten; betroffene Produktpfade sind vor Auswahl und Umsetzung trotzdem frisch zu lesen.
 
 ### Verbindliche Vergleichszeile
 
@@ -137,9 +137,9 @@ Der Zielvertrag umfasst `ReadVersion(processToken, generation, readDay, invalida
 Repräsentative Vergleiche: alter Widget-Klick nach Today-Änderung, Management-Drag während Kataloginvalidierung, Flow-Wartezeitänderung von anderer Oberfläche, Prozessneustart mit altem Widget und Management-Reset ohne Zwischenzustand. Pflichtnachweise für Room/Robolectric, Fehler/Rücknahme/Restart, Offline, Upgrade, API 37 und Gerät bleiben offen.
 
 
-## Aktuelle Reconciliation auf `fd03bd3260c069d2e6a2a2bbd490fbf196cb21bb`
+## Aktuelle Reconciliation auf `9120e24f14501f0879dc1d698084de982a44a69d`
 
-Die früheren Basisangaben `25b1e408`, `98cb7d2`, `80dbfa9`, `2880c7de`, `6362521` und `12740f8` bleiben historische Prüfstände der jeweiligen PRs. Für neue Phase-6-Befunde ist ausschließlich der integrierte Remote-`main` `fd03bd3260c069d2e6a2a2bbd490fbf196cb21bb` maßgeblich. PR #767 änderte nur `docs/refactor/**`; der gelesene Produktcode und die Tests blieben unverändert. Die Wiederaufnahmeprüfung von #504, #519 und #533 ergab keine neue, dieser V2-Arbeit zuzuordnende Produktentscheidung. Fremde offene PRs und sonstige Backlog-Aufgaben bleiben außen vor.
+Die früheren Basisangaben `25b1e408`, `98cb7d2`, `80dbfa9`, `2880c7de`, `6362521` und `12740f8` bleiben historische Prüfstände der jeweiligen PRs. Für neue Phase-6-Befunde ist ausschließlich der integrierte Remote-`main` `9120e24f14501f0879dc1d698084de982a44a69d` maßgeblich. PR #767 änderte nur `docs/refactor/**`; der gelesene Produktcode und die Tests blieben unverändert. Die Wiederaufnahmeprüfung von #504, #519 und #533 ergab keine neue, dieser V2-Arbeit zuzuordnende Produktentscheidung. Fremde offene PRs und sonstige Backlog-Aufgaben bleiben außen vor.
 
 ### Unabhängige Y3-Gegenprüfung
 
