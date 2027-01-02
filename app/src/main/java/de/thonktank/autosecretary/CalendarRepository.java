@@ -234,7 +234,7 @@ public final class CalendarRepository implements CalendarDataSource {
             return new CalendarResult.Error(error, texts.text(R.string.calendar_error));
         }
         result.sort(Comparator.comparingInt((CalendarEventSnapshot event) -> event.minuteOfDay)
-                .thenComparing(event -> event.start == null ? Instant.MIN : event.start)
+                .thenComparing(event -> event.start == null ? Instant.MAX : event.start)
                 .thenComparing(event -> event.title.toLowerCase(Locale.ROOT))
                 .thenComparing(event -> event.title)
                 .thenComparing(event -> event.time)
