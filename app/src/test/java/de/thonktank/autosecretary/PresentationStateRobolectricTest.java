@@ -95,7 +95,6 @@ import org.robolectric.annotation.Config;
 import org.robolectric.shadows.ShadowLooper;
 
 import java.time.LocalDate;
-import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.time.LocalTime;
 import java.util.ArrayDeque;
@@ -1381,14 +1380,18 @@ public final class PresentationStateRobolectricTest {
                 new UiCommand(UiCommand.Kind.COMPLETE, "occurrence-a"));
         assertEquals("reward-a", value().rewards.first().id);
 
-        Field stateLockField = TodayViewModel.class.getDeclaredField("stateLock");
+        java.lang.reflect.Field stateLockField = TodayViewModel.class.getDeclaredField("stateLock");
         stateLockField.setAccessible(true);
         Object stateLock = stateLockField.get(viewModel);
         CountDownLatch started = new CountDownLatch(1);
+        CountDownLatch allowInvocation = new CountDownLatch(1);
+        CountDownLatch invocationStarted = new CountDownLatch(1);
         AtomicReference<Throwable> failure = new AtomicReference<>();
         Thread second = new Thread(() -> {
             started.countDown();
             try {
+                allowInvocation.await();
+                invocationStarted.countDown();
                 enqueueReward.invoke(viewModel, rewardReceipt("reward-b"),
                         new UiCommand(UiCommand.Kind.COMPLETE, "occurrence-b"));
             } catch (Throwable error) {
@@ -1396,20 +1399,25 @@ public final class PresentationStateRobolectricTest {
             }
         }, "reward-publication-race");
 
-        synchronized (stateLock) {
-            second.start();
-            assertTrue(started.await(1, TimeUnit.SECONDS));
-            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(1);
-            while (second.getState() != Thread.State.BLOCKED
-                    && System.nanoTime() < deadline) Thread.yield();
-            assertEquals(Thread.State.BLOCKED, second.getState());
-            assertEquals(1, value().rewards.pending.size());
+        try {
+            synchronized (stateLock) {
+                second.start();
+                assertTrue(started.await(1, TimeUnit.SECONDS));
+                allowInvocation.countDown();
+                assertTrue(invocationStarted.await(1, TimeUnit.SECONDS));
+                long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(1);
+                while (second.getState() != Thread.State.BLOCKED
+                        && System.nanoTime() < deadline) Thread.yield();
+                assertEquals(Thread.State.BLOCKED, second.getState());
+                assertEquals(1, value().rewards.pending.size());
 
-            viewModel.dispatch(new TodayAction.AcknowledgeReward("reward-a"));
-            assertNull(value().rewards.first());
+                viewModel.dispatch(new TodayAction.AcknowledgeReward("reward-a"));
+                assertNull(value().rewards.first());
+            }
+        } finally {
+            second.join(TimeUnit.SECONDS.toMillis(1));
         }
 
-        second.join(TimeUnit.SECONDS.toMillis(1));
         assertFalse(second.isAlive());
         if (failure.get() != null) throw new AssertionError(failure.get());
         assertEquals(1, value().rewards.pending.size());
