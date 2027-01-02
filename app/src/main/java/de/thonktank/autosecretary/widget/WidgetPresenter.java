@@ -74,7 +74,8 @@ public final class WidgetPresenter {
     public WidgetUiModel present(CycleData data, WidgetSizeClassifier.Size size) {
         WidgetTaskUiModel focus = data.dashboard.focus;
         if (focus == null) return empty(data.palette, size,
-                supportsCalendar(size) ? data.calendar : null);
+                supportsCalendar(size) && data.calendar != null && data.calendar.status
+                        ? data.calendar : null);
         List<WidgetStepUiModel> steps = new ArrayList<>();
         if (size != WidgetSizeClassifier.Size.SMALL) {
             for (int i = 0; i < Math.min(3, focus.steps.size()); i++) {
@@ -130,6 +131,7 @@ public final class WidgetPresenter {
             // Local timeline order can differ from instant order when clocks fall back.
             if (next == null || event.start.isBefore(next.start)) next = event;
         }
-        return next == null ? null : new WidgetUiModel.CalendarItem(next.time, next.title);
+        return next == null ? null : new WidgetUiModel.CalendarItem(next.time, next.title,
+                next.start == null && next.time.isEmpty());
     }
 }

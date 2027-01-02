@@ -1255,7 +1255,8 @@ public final class PresentationStateRobolectricTest {
         CalendarRepository calendar = new CalendarRepository(context, clock, new SystemZoneIdProvider(),
                 preferences::calendarPolicy, logger, new AndroidUiTextProvider(context));
         viewModel = newViewModel(new SavedStateHandle(), new DirectExecutor(), calendar);
-        assertTrue(value().today().calendar.isEmpty());
+        assertEquals(context.getString(R.string.calendar_provider_unavailable),
+                value().today().calendar.get(0).title);
         assertEquals(1, provider.queries);
         trace.clear();
         provider.returnNull = false;

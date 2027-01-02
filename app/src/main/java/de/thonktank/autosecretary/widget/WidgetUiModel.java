@@ -15,10 +15,17 @@ public final class WidgetUiModel {
     public static final class CalendarItem {
         public final String time;
         public final String title;
+        /** True only for a provider-status row, not for an all-day appointment. */
+        public final boolean status;
 
         CalendarItem(String time, String title) {
+            this(time, title, false);
+        }
+
+        CalendarItem(String time, String title, boolean status) {
             this.time = time;
             this.title = title;
+            this.status = status;
         }
     }
 

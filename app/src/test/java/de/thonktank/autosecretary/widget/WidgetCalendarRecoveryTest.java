@@ -64,7 +64,8 @@ public final class WidgetCalendarRecoveryTest {
         var presenter = new WidgetPresenter(context);
         var palette = DayPalette.at(time, DayPalette.Mode.AUTO);
         reader.prepare(refreshWidgetDashboard(INITIAL), DAY, now().toEpochMilli());
-        assertNull(presenter.present(reader.loadPrepared(palette, now()), TALL).calendar);
+        assertEquals(context.getString(R.string.calendar_provider_unavailable),
+                presenter.present(reader.loadPrepared(palette, now()), TALL).calendar.title);
         assertEquals(1, provider.queries);
         provider.returnNull = false;
         provider.add("Früh", DAY.atTime(9, 5).atZone(zone).toInstant().toEpochMilli(), false);

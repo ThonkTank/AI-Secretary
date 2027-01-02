@@ -9,8 +9,10 @@ import de.thonktank.autosecretary.presentation.today.TimelineTaskUiModel;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /** One ordered snapshot for list rendering and drag. Selection only changes the expanded detail. */
@@ -90,10 +92,18 @@ public final class TaskListProjection {
     public static final class Calendar extends Row {
         public final CalendarEventSnapshot event;
 
-        private Calendar(CalendarEventSnapshot event) {
-            super(event.calendarKey, null);
+        private Calendar(CalendarEventSnapshot event, String key) {
+            super(key, null);
             this.event = event;
         }
+    }
+
+    private static String calendarRowKey(CalendarEventSnapshot event,
+                                         Map<String, Integer> occurrences) {
+        String base = event.calendarKey;
+        int occurrence = occurrences.getOrDefault(base, 0);
+        occurrences.put(base, occurrence + 1);
+        return occurrence == 0 ? base : base + ":" + occurrence;
     }
 
     public static List<Row> rows(TodayUiModel today, TaskListCatalog catalog, boolean priority) {
@@ -104,10 +114,13 @@ public final class TaskListProjection {
         List<CalendarEventSnapshot> events = showsCalendar(catalog, today.scope, priority)
                 ? today.calendar : Collections.emptyList();
         int next = 0;
+        Map<String, Integer> calendarOccurrences = new HashMap<>();
         for (var item : today.executions) {
             // Preserve manual order. Events precede the first matching or later slot, including ties.
-            while (next < events.size() && events.get(next).minuteOfDay <= item.row.slot.anchorMinute)
-                rows.add(new Calendar(events.get(next++)));
+            while (next < events.size() && events.get(next).minuteOfDay <= item.row.slot.anchorMinute) {
+                CalendarEventSnapshot event = events.get(next++);
+                rows.add(new Calendar(event, calendarRowKey(event, calendarOccurrences)));
+            }
             var target = item.row.actionTarget;
             var definition = catalog.definition(target);
             if (all && definition != null) represented.add(definition);
@@ -116,7 +129,10 @@ public final class TaskListProjection {
                         !all || today.execution(item.key(), TaskListScope.TODAY) != null,
                         today.multipleExecutions(target.taskId)));
         }
-        while (next < events.size()) rows.add(new Calendar(events.get(next++)));
+        while (next < events.size()) {
+            CalendarEventSnapshot event = events.get(next++);
+            rows.add(new Calendar(event, calendarRowKey(event, calendarOccurrences)));
+        }
         if (all) for (var item : catalog.placements) {
             if (!represented.contains(item)) rows.add(new Template(item));
         }
