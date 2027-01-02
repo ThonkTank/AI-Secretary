@@ -3,6 +3,7 @@ package de.thonktank.autosecretary.presentation.today;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 
 import de.thonktank.autosecretary.domain.model.TaskSlot;
@@ -112,6 +113,8 @@ public final class TodayUiModel {
         if (events == calendar) return this;
         if (events.isEmpty() && calendar.isEmpty()) return this;
         List<CalendarEventSnapshot> scheduled = new ArrayList<>(java.util.Objects.requireNonNull(events));
+        scheduled.sort(Comparator.comparingInt((CalendarEventSnapshot event) -> event.minuteOfDay)
+                .thenComparing(event -> event.calendarKey));
         return new TodayUiModel(this, scope, focus,
                 Collections.unmodifiableList(scheduled));
     }
