@@ -156,7 +156,7 @@ public final class FlowDeadlineIntegrationTest {
         tick[0].run();
         assertEquals(List.of(next, last), prepared);
         assertEquals(initialReads + 1, calendar.reads);
-        assertEquals(context.getString(R.string.calendar_error),
+        assertEquals(host.get().getString(R.string.calendar_error),
                 model.state().getValue().today().calendar.get(0).title);
         TodayRequest error = model.state().getValue().firstRequest();
         assertNotNull(error);
