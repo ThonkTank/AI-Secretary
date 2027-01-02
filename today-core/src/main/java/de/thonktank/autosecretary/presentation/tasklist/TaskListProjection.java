@@ -91,7 +91,7 @@ public final class TaskListProjection {
         public final CalendarEventSnapshot event;
 
         private Calendar(CalendarEventSnapshot event) {
-            super(null, null);
+            super(event.calendarKey, null);
             this.event = event;
         }
     }

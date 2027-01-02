@@ -73,7 +73,8 @@ public final class WidgetPresenter {
 
     public WidgetUiModel present(CycleData data, WidgetSizeClassifier.Size size) {
         WidgetTaskUiModel focus = data.dashboard.focus;
-        if (focus == null) return empty(data.palette, size);
+        if (focus == null) return empty(data.palette, size,
+                supportsCalendar(size) ? data.calendar : null);
         List<WidgetStepUiModel> steps = new ArrayList<>();
         if (size != WidgetSizeClassifier.Size.SMALL) {
             for (int i = 0; i < Math.min(3, focus.steps.size()); i++) {
@@ -101,10 +102,11 @@ public final class WidgetPresenter {
                 size == WidgetSizeClassifier.Size.LARGE, focus.title);
     }
 
-    private WidgetUiModel empty(DayPalette palette, WidgetSizeClassifier.Size size) {
+    private WidgetUiModel empty(DayPalette palette, WidgetSizeClassifier.Size size,
+                                WidgetUiModel.CalendarItem calendar) {
         return new WidgetUiModel(size, palette, context.getString(R.string.nav_today),
                 context.getString(R.string.widget_empty_title), false, true,
-                Collections.emptyList(), Collections.emptyList(), 0, null, null,
+                Collections.emptyList(), Collections.emptyList(), 0, null, calendar,
                 size == WidgetSizeClassifier.Size.LARGE ? WidgetUiModel.PrimaryAction.NONE
                         : WidgetUiModel.PrimaryAction.OPEN_EDITOR,
                 null, size == WidgetSizeClassifier.Size.LARGE ? null

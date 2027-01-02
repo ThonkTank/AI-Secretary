@@ -141,7 +141,7 @@ public final class TodayOverviewView extends LinearLayout {
             public String key(int index) {
                 if (items.isEmpty()) return "empty";
                 String key = items.get(index).key;
-                return key == null ? "calendar:" + calendar.event.calendarKey : key;
+                return key == null ? "calendar:" + index : key;
             }
             public View bind(int index, View previous) {
                 View row = items.isEmpty() ? emptyRow(previous)
