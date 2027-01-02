@@ -52,6 +52,14 @@ Jede Entscheidung, Umsetzung und Abnahme wiederholt den appweiten Vorher-Nachher
 
 Konkrete Fehlerfälle, fachliche Entscheidungen und Abnahmeszenarien werden ausschließlich in diesen Projektunterlagen gepflegt und mit ihrer maßgeblichen Quelle verknüpft. Funktionen, Designsprache, Daten, Einstellungen, Offlinebetrieb, Neuinstallation, Upgradefähigkeit sowie Schutz- und Gerätepflichten bleiben erhalten. Keine neuen Features und keine manuellen Freigabestufen. Phase 10 setzt begründete Verbesserungen um; Phase 11–12 prüft sie unabhängig am integrierten Endstand. Bei verifiziertem „AutoSecretary V2 FINAL“ wird nur diese Automation pausiert.
 
+#### Kanonische Phase-6-Abnahmematrix
+
+| ID | Nutzerziel | Ausgangslage / Bedienweg | Vorher → Zielverhalten | Fehler, Rücknahme, Neustart | Evidenz / Status |
+| --- | --- | --- | --- | --- | --- |
+| Y3-01 | Nach dem Umsortieren den nächsten offenen Schritt ausführen | `[A,B]`, A hinter B; Heute/Native und Compose | `[B,A]` und `nextAction=B` aus demselben bestätigten Bestand; keine sichtbare Fehlaktion behaupten, bevor belegt | stale/Rebind verwerfen; `MOVED`/`NO_CHANGE`; Room-Reload, Neustart, Offline, Upgrade, API 37 und Gerät getrennt prüfen | statisch bestätigt am Produktcode `12740f8`/aktuellen Main `fcb3262`; Regressionen offen |
+| S504-01 | Einzelaufschub darf andere tägliche Fälligkeiten nicht unterdrücken | A–D täglich fällig; nur A auf morgen; B–D heute erledigt; Aufgabe offen | Folgetag A genau einmal sowie B–D erneut ausführbar; kein Abschluss-Umweg; COLLAPSE verdoppelt A nicht | Tageswechsel, Reload, Neustart, Teilfortschritt, Undo, Carry, Transfer/Quelllöschung, Verfall, Migration; keine Doppelvergütung | #504 entschieden; Room-/Laufzeit-/Geräte-/Offline-/Upgradebelege offen |
+| S519-01 | Rückstände eindeutig und höchstens einmal übertragen | mehrere offene ACCUMULATE-Termine im selben Slot, Move/Swap | Quellen/Ziele aus einem Snapshot paaren; jede Seite höchstens einmal; ungepaarte Fälle explizit | gleiche/verschiedene Termine, ungleiche Mengen, Teilwerte, fehlende Gegenstücke, Reload; XP, Timer, Pflichten, Reihenfolge und Undo unverändert für Unbeteiligte | #519; Paarungsschlüssel und Zielverhalten offen, Ist-Heuristik nicht verbindlich |
+
 ### 5g · Appweiter Vorher-Nachher-Vergleich
 
 Für jede Refactor-Entscheidung werden gleiche Ausgangslage, Nutzerziel, erwartetes Ergebnis, tatsächliches Ergebnis, Aufwand, Rückmeldung, Fehler und Rücknahme vor und nach dem Entwurf nebeneinandergestellt. Gleich oder ähnlich wirkende Aktionen werden über alle Bedienwege und Komponentengrenzen hinweg zusammengeführt; das gilt auch für bereits bearbeitete Entwürfe. Eine Vereinfachung des Codes allein ändert kein Verhalten. Verhalten oder UI wird nur bei belegtem Nutzervorteil angeglichen; Unterschiede bleiben bestehen, wenn Ziel, Kontext oder Schutzbedarf abweichen, und werden sichtbar erklärt. Funktionen, Daten, Einstellungen, Designsprache, Offlinebetrieb, Neuinstallation, Upgrades, Geräte- und Schutzpflichten bleiben erhalten.
@@ -299,7 +307,7 @@ Aktivität möglichst vor dem Laden beider Slotlisten prüfen, sofern dadurch ke
 
 ### U6 · Transferfolgen im selben Plan entscheiden
 
-V8 → V6 → V1 → D8 TransferTaskSteps 28–80 und StepTransferPlan 52–185 → StepTransferRepository und StepRewardTransfer → R6 StepTransferDao 15–44 und R8 RewardDao 57–60. Vorlagen dicht ordnen, bei ONCE Maske und Intervall zurücksetzen. Offene Nicht-Flow-Folgen einschließlich leerer Ziele prüfen. Innerhalb der Aufgabe alle betroffenen Ausführungen nachordnen, beim Wechsel je Slot zum ältesten offenen Ziel, Tauschpartner einmal. Bei Konflikt gemeinsam zurückrollen. INFO über V2 nur bei DEFINITION_ONLY_FOR_FUTURE.
+V8 → V6 → V1 → D8 TransferTaskSteps 28–80 und StepTransferPlan 52–185 → StepTransferRepository und StepRewardTransfer → R6 StepTransferDao 15–44 und R8 RewardDao 57–60. Vorlagen dicht ordnen, bei ONCE Maske und Intervall zurücksetzen. Offene Nicht-Flow-Folgen einschließlich leerer Ziele prüfen. Innerhalb der Aufgabe alle betroffenen Ausführungen nachordnen. Die heutige Zuordnung „je Slot zum ältesten offenen Ziel“ ist bis zur Entscheidung aus #519 ausschließlich als Ist-Verhalten zu behandeln; der Zielvertrag muss Paarungsschlüssel, stabilen Tie-Break, 1:1-Belegung, ungepaarte Seiten, leeres Ziel versus fehlendes Gegenstück und Teilwerte festlegen. Bei Konflikt gemeinsam zurückrollen. INFO über V2 nur bei DEFINITION_ONLY_FOR_FUTURE.
 
 Statt vollständiger Aufgaben und mehrfach gelesener Platzdaten nur entscheidungsrelevante Felder beziehen. Im bereits vorhandenen Plan zusätzlich Kontozuordnung und effektive Buchungsziele ausweisen. Die zweite Entscheidung im Schreibweg kann entfallen, wenn getrennte Schreibrechte, Fehlervorrang und atomare Ausführung erhalten bleiben. Beim lokalen Verschieben mit geänderten Vorlagen kann der bedingte Kontozugriff eine alte Fehlzuordnung reparieren, beim lokalen Tausch fehlt er. Erst nach Prüfung der Altbestände streichen. Nur wirklich übertragene Ausführungsschritte ändern Buchungsziele. V9 450–513, 645–671, 746–766 mit beidseitigen Buchungen, Saldo und Herkunft, Rücktransfer, fehlendem gegenüber leerem Ziel, Positionslücke in weiterer geladener Folge und spätem Fehler prüfen.
 
@@ -307,7 +315,7 @@ Statt vollständiger Aufgaben und mehrfach gelesener Platzdaten nur entscheidung
 
 [Produktentscheidung zum Einzelaufschub in #504](https://github.com/ThonkTank/AI-Secretary/issues/504) und [Produktziele](../produktziele.md). [#533](https://github.com/ThonkTank/AI-Secretary/issues/533) betrifft bislang fehlende Vorlagen. Der folgende Fall betrifft bereits erledigte.
 
-An einem Tag mit vier täglich fälligen Schritten A bis D: Nur A auf morgen schieben, B bis D erledigen und die Aufgabe offen lassen. Am Folgetag muss A genau einmal neben erneut ausführbaren B bis D erscheinen. Heute verlangt der gemeldete Zustand einen Umweg über den Abschluss der alten Aufgabe. Ziel ist keine zusätzliche Eingabe.
+An einem Tag mit vier täglich fälligen Schritten A bis D: Nur A auf morgen schieben, B bis D erledigen und die Aufgabe offen lassen. Am Folgetag muss A genau einmal neben erneut ausführbaren B bis D erscheinen. B–D sind dabei nicht als übersprungen zu behandeln; „übersprungen“ bezeichnet nur tatsächlich nicht bearbeitete Restschritte eines bestätigten Tagesabschlusses. Heute verlangt der gemeldete Zustand einen Umweg über den Abschluss der alten Aufgabe. Ziel ist keine zusätzliche Eingabe.
 
 U13 MoveTodayItem.tomorrow setzt den Marker. R7 TodayPlacementDao 50–68 schützt die offene Ausführung auch nach der Rückkehr. U16 spart sie bei der Teilabrechnung aus. U8 MaterializeDueOccurrences 113–145 übergibt den Bestand an OccurrenceRollover 32–39, 61–69. ExecutionStepDao 54–56 liefert für das erhaltene Ziel alle Vorlagen ohne Abschlussstatus. OccurrencePlanner 94–125 nimmt jede als vertreten, bindet aber in 171–177 neue Pflichten. Y5 DashboardSteps 33–54 und Y8 TodayFocusProjector 18–41 bieten für erledigte Zeilen keine neue Aktion.
 
@@ -1100,7 +1108,7 @@ Diese Zeilen sind Nutzervertrag und Prüfziel, keine Produktänderung. Die stati
 Dies ist eine strukturelle Planungsentscheidung, keine Produktänderung. Shared Read-Modelle dürfen keine Schreib-, Widget-, Timer-, Kalender-, Diagnose- oder Upgrade-Schutzgrenzen übernehmen. Pflichtnachweise bleiben offen.
 
 
-## 6 · Y3 – Dashboard-Projektion und unmittelbarer Reorder-Rückweg auf Remote-main `12740f89845a510c6f28b2c06fefd4c60d305f14`
+## 6 · Y3 – Dashboard-Projektion und unmittelbarer Reorder-Rückweg auf Remote-main `fcb32625aec400a13ddef200b0d7f40a68f4ad4b`
 
 **Gelesene Einheit:** `DashboardProjection.java`, `CompletedTaskUiModel.java`, `FocusTaskUiModel.java`, `TimelineTaskUiModel.java`, `DashboardProjectionTest.java`; außerdem `TodayReducer.applyOpenOrder()`, `TodayFocusProjector`, `TodayViewModel`, native/Compose-Reorderwege, `DashboardPresenter` und `MoveTodayStep` bis zum transaktionalen Persistenzrückweg. Der enthaltene Produktcode bleibt der unveränderte Stand `89c99b2`.
 
