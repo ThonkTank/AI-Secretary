@@ -3,6 +3,7 @@
 ## Laufregel ab der nächsten Wiederaufnahme
 
 - Vor jedem Lauf: `AGENTS.md` von Remote-`main`, eigene PRs mit Titelpräfix „AutoSecretary V2“ und eigene `refactor/v2-*`-Branches gegen `main` sowie den letzten gesicherten Stand abgleichen.
+- **Reconciliation-Gate nach PR #770 (`main` `9120e24f14501f0879dc1d698084de982a44a69d`):** Die Phase-6-Zählung ist vor einer weiteren Blatt-/Elternentscheidung zu normalisieren. `COMPONENTS.md` führt 295 Blätter (197 dokumentiert, 98 offen), 68 Ketten und 25 Eltern-/Gruppenprüfungen; `STATUS.md` muss die vollständige offene ID-Menge, die 9 atomaren Inventurbereiche (ohne „Gesamtsystem“) und die Abschlussbedeutung getrennt ausweisen; der aktuelle Gate-PR #771 ist dabei als laufender Arbeitsstand, nicht als abgeschlossen zu zählen. Y4 ist statisch gelesen und als Zielstruktur dokumentiert, aber nicht umgesetzt/abgenommen und nicht erneut zu starten. Bis zur unabhängigen Gegenprüfung dieses Gates bleiben Phase 7 und Produktänderungen gesperrt.
 - Konkrete Aufgaben, Fehlerfälle, fachliche Entscheidungen und Abnahmeszenarien werden ausschließlich hier bzw. in den verknüpften Projektunterlagen gepflegt; maßgebliche GitHub-Issues dienen nur als verlinkte Quelle. Fremde und nicht ausdrücklich V2-zugeordnete Backlog-Arbeit bleibt außen vor.
 - Der appweite Vorher-Nachher-Vergleich gilt für jede Planungs-, Umsetzungs- und Abnahmeentscheidung: gleiche Ausgangslage, Nutzerziel, Erwartung, Ergebnis, Aufwand, Rückmeldung, Fehler und Rücknahme über alle betroffenen Bedienwege. Codevereinfachung allein rechtfertigt keine Verhaltensänderung.
 - Funktionen, Designsprache, Daten, Einstellungen, Offlinebetrieb, Neuinstallation, Upgrades sowie Schutz- und Gerätepflichten bleiben erhalten. Es gibt keine neuen Features und keine manuellen Freigabestufen. Unabhängige frische Gegenprüfungen erhalten diese Regeln ohne Gesprächsverlauf.
@@ -72,7 +73,7 @@ Für spätere Elternvergleiche ist S6b an K-S1/K-S2/K-Z3, S1/S4/S5/S6/S11 sowie 
 
 ### Maßgeblicher Phase-6-Referenzstand
 
-Der maßgebliche Vergleichsstand für die weitere Phase-6-Arbeit ist der aktuelle Remote-`main` `fd03bd3260c069d2e6a2a2bbd490fbf196cb21bb` (integriert nach PR #767, 2027-01-02). Die früheren Hashes in Befundüberschriften sind historische Lesestände; PR #766 änderte ausschließlich `docs/refactor/**`, der Produktcode blieb unverändert. Der Vorher-Nachher-Vergleich muss je Szenario den aktuellen Main als Vorher festhalten; betroffene Produktpfade sind vor Auswahl und Umsetzung trotzdem frisch zu lesen.
+Der maßgebliche Vergleichsstand für die weitere Phase-6-Arbeit ist der aktuelle Remote-`main` `9120e24f14501f0879dc1d698084de982a44a69d` (integriert nach PR #770, 2027-01-02). Die früheren Hashes in Befundüberschriften sind historische Lesestände; PR #766 änderte ausschließlich `docs/refactor/**`, der Produktcode blieb unverändert. Der Vorher-Nachher-Vergleich muss je Szenario den aktuellen Main als Vorher festhalten; betroffene Produktpfade sind vor Auswahl und Umsetzung trotzdem frisch zu lesen.
 
 ### Verbindliche Vergleichszeile
 
@@ -136,9 +137,9 @@ Der Zielvertrag umfasst `ReadVersion(processToken, generation, readDay, invalida
 Repräsentative Vergleiche: alter Widget-Klick nach Today-Änderung, Management-Drag während Kataloginvalidierung, Flow-Wartezeitänderung von anderer Oberfläche, Prozessneustart mit altem Widget und Management-Reset ohne Zwischenzustand. Pflichtnachweise für Room/Robolectric, Fehler/Rücknahme/Restart, Offline, Upgrade, API 37 und Gerät bleiben offen.
 
 
-## Aktuelle Reconciliation auf `fd03bd3260c069d2e6a2a2bbd490fbf196cb21bb`
+## Aktuelle Reconciliation auf `9120e24f14501f0879dc1d698084de982a44a69d`
 
-Die früheren Basisangaben `25b1e408`, `98cb7d2`, `80dbfa9`, `2880c7de`, `6362521` und `12740f8` bleiben historische Prüfstände der jeweiligen PRs. Für neue Phase-6-Befunde ist ausschließlich der integrierte Remote-`main` `fd03bd3260c069d2e6a2a2bbd490fbf196cb21bb` maßgeblich. PR #767 änderte nur `docs/refactor/**`; der gelesene Produktcode und die Tests blieben unverändert. Die Wiederaufnahmeprüfung von #504, #519 und #533 ergab keine neue, dieser V2-Arbeit zuzuordnende Produktentscheidung. Fremde offene PRs und sonstige Backlog-Aufgaben bleiben außen vor.
+Die früheren Basisangaben `25b1e408`, `98cb7d2`, `80dbfa9`, `2880c7de`, `6362521` und `12740f8` bleiben historische Prüfstände der jeweiligen PRs. Für neue Phase-6-Befunde ist ausschließlich der integrierte Remote-`main` `9120e24f14501f0879dc1d698084de982a44a69d` maßgeblich. PR #767 änderte nur `docs/refactor/**`; der gelesene Produktcode und die Tests blieben unverändert. Die Wiederaufnahmeprüfung von #504, #519 und #533 ergab keine neue, dieser V2-Arbeit zuzuordnende Produktentscheidung. Fremde offene PRs und sonstige Backlog-Aufgaben bleiben außen vor.
 
 ### Unabhängige Y3-Gegenprüfung
 

@@ -1,6 +1,6 @@
 # V2 · Arbeitsstand
 
-Basis `d49023b4cab87084e9d2d5ba9d30608ef11b410e` (integrierter Remote-`main`, PR #769; Produktcode-Referenz unverändert `89c99b2`; PR #769 änderte ausschließlich `docs/refactor/**`). Die Y4-Lektüre bleibt am Produktcode-Stand `12740f8` verankert. Nächster Themenbranch wird je Phase-6-Einheit neu angelegt; bisherige Phase-6-Arbeit abgeglichen. [Wiederaufnahme](README.md) und [Planung](PLANNING.md). Phasen 0–5 unten sind historische Evidenz. Altplanung ab 6 aufgehoben.
+Basis `9120e24f14501f0879dc1d698084de982a44a69d` (aktueller integrierter Remote-`main`, PR #770; Produktcode-Referenz unverändert `89c99b2`; PR #770 änderte ausschließlich `docs/refactor/**`). Die Y4-Lektüre bleibt am Produktcode-Stand `12740f8` verankert. Nächster Themenbranch wird je Phase-6-Einheit neu angelegt; bisherige Phase-6-Arbeit abgeglichen. [Wiederaufnahme](README.md) und [Planung](PLANNING.md). Phasen 0–5 unten sind historische Evidenz. Altplanung ab 6 aufgehoben.
 
 | ID | Entscheidung und Umsetzung | Nachweis am Stand | Status und nächster Schritt |
 | --- | --- | --- | --- |
@@ -36,9 +36,32 @@ Basis `d49023b4cab87084e9d2d5ba9d30608ef11b410e` (integrierter Remote-`main`, PR
 | 6 Main-Reconciliation nach #767 | PR #767 nach Squash-Merge am aktuellen Remote-`main` verifiziert. | `fcb3262` → `fd03bd3`; Vergleich zeigt ausschließlich Änderungen unter `docs/refactor/**`, Produktcode und Tests unverändert. | Kein neuer Y4-Start und keine Phase-7-Freigabe; Y4 bleibt der nächste offene Umsetzungsschnitt. |
 | 6 Main-Reconciliation nach #768 | PR #768 nach Squash-Merge am aktuellen Remote-`main` verifiziert; keine offene eigene V2-PR und kein Nachweis für `AutoSecretary V2 FINAL`. | `fd03bd3` → `9a095ff`; Vergleich zeigt ausschließlich Änderungen unter `docs/refactor/**`, Produktcode und Tests unverändert. | Y4 nicht doppelt gestartet. Der nächste Lauf führt die offene Phase-6-Blatt-/Elternprüfung am aktualisierten Main fort; keine fremde Backlog-Arbeit. |
 | 6 Main-Reconciliation nach #769 | PR #769 nach Squash-Merge am aktuellen Remote-`main` verifiziert; der Y4-Verhaltensvertrag ist integriert, kein Nachweis für `AutoSecretary V2 FINAL`. | `9a095ff` → `d49023b`; Vergleich zeigt ausschließlich Änderungen unter `docs/refactor/**`, Produktcode und Tests unverändert. | Y4 nicht doppelt gestartet und weiterhin nicht umgesetzt/abgenommen. Nächster Lauf führt die offene Phase-6-Blatt-/Elternprüfung am aktuellen Main fort; keine fremde Backlog-Arbeit. |
-| 6 Y4 | [Kalender und Ausführungen](TARGET.md#6--y4--kalender-und-ausführungen-auf-remote-main-fd03bd3260c069d2e6a2a2bbd490fbf196cb21bb) | Relevante Kalender-, Today-, Widget-, Native-, Compose-, Room-Lese- und Testpfade am Produktcode `12740f8` vollständig verfolgt; frischer Entwurf mit konkurrierenden Strukturen und Vorher/Nachher-Szenarien. | Y4-02 bestätigt Statusverlust (Fehler wird zu leerem Kalender) und stale Kalenderzeilen bis zum nächsten Read; Status-/UI-Matrix, Pending-Leerung, gemeinsamer `calendarKey` als Zielvertrag und getrennte `TaskExecutions`-Teilfolge jetzt verbindlich dokumentiert. Die Provider-Identität fehlt im aktuellen Snapshot noch und bleibt Umsetzungsvorbehalt. Y4-01 bleibt als strukturelle Arbeitseinsparung ohne Laufzeitbehauptung. Snapshot-Entwurf ausgewählt; Umsetzung sowie JVM/Room/Robolectric-, Native/Compose-, Widget-, Geräte-, Offline-, Upgrade- und CI-Nachweise offen. |
+| 6 Main-Reconciliation nach #770 | PR #770 nach Squash-Merge verifiziert; kein offener eigener V2-PR und kein Nachweis für `AutoSecretary V2 FINAL`. | `d49023b` → `9120e24`; Vergleich: ausschließlich `docs/refactor/STATUS.md`, Produktcode und Tests unverändert; Main-CI grün (Run 1689). | Y4 bleibt statisch geplant, formal/offen für Nachweise und Umsetzung; nicht doppelt starten. Vor dem nächsten Blatt: ID-/Zähl-Reconciliation und vollständige Y4-Vergleichszeile als Dokumentationsgate. |
+| 6 Y4 | [Kalender und Ausführungen](TARGET.md#6--y4--kalender-und-ausführungen-auf-remote-main-9120e24f14501f0879dc1d698084de982a44a69d) | Relevante Kalender-, Today-, Widget-, Native-, Compose-, Room-Lese- und Testpfade am Produktcode `12740f8` vollständig verfolgt; frischer Entwurf mit konkurrierenden Strukturen und Vorher/Nachher-Szenarien. | Y4-02 bestätigt Statusverlust (Fehler wird zu leerem Kalender) und stale Kalenderzeilen bis zum nächsten Read; Status-/UI-Matrix, Pending-Leerung, gemeinsamer `calendarKey` als Zielvertrag und getrennte `TaskExecutions`-Teilfolge jetzt verbindlich dokumentiert. Die Provider-Identität fehlt im aktuellen Snapshot noch und bleibt Umsetzungsvorbehalt. Y4-01 bleibt als strukturelle Arbeitseinsparung ohne Laufzeitbehauptung. Snapshot-Entwurf ausgewählt; Umsetzung sowie JVM/Room/Robolectric-, Native/Compose-, Widget-, Geräte-, Offline-, Upgrade- und CI-Nachweise offen. |
 | 6 Eltern | 4 von 25 Elternprüfungen abgeschlossen; 62 Ketten, 21 Gruppen und 9 Bereiche bleiben zu vergleichen. | [Historische Zuordnung](COMPONENTS.md) | P-Q, P-V und P-Z sind nur Planungsentscheidungen. Weitere Kindbefunde und unabhängige Elternangriffe vor Phase 7 fortführen. |
 | 7–12 | Noch offen | [Umbauten](PACKAGES.md) | Keine Produktfreigabe. |
+
+### Aktueller Phase-6-Reconciliation-Gate auf `9120e24f14501f0879dc1d698084de982a44a69d`
+
+Die Wiederaufnahme hat den aktuellen Remote-`main` gegen `AGENTS.md`, eigene V2-PRs/Branches und die einschlägigen V2-Issues geprüft. Es gibt keinen anderen offenen eigenen PR mit dem Titelpräfix „AutoSecretary V2“; der aktuelle Reconciliation-PR #771 (`refactor/v2-06-status-reconciliation-9120`) ist der einzige V2-Arbeitsstand und wird nach dem Gate nicht als abgeschlossene Phase gezählt. Fremde offene PRs bleiben unverändert. Die Projektzählung ist noch nicht abnahmefähig: `COMPONENTS.md` enthält 295 Blätter (292 reguläre Blatt-IDs plus T1, T2 und S6b), davon 197 dokumentiert und 98 offen; 68 Ketten, 25 Eltern-/Gruppenprüfungen und 9 atomare Inventurbereiche (ohne die zusammenfassende Überschrift „Gesamt“) sind nicht mit einer vollständigen Abschlussmatrix reconciliiert. „Dokumentiert“ bedeutet hier: statischer Befund/Entwurf in den Arbeitsunterlagen; „offen“ bedeutet: keine solche Zuordnung oder Gegenprüfung am maßgeblichen Stand; „abgenommen“ bedeutet: unabhängig am endgültigen integrierten Stand verifiziert und ist für die bisherige Zählung nicht mit „dokumentiert“ gleichzusetzen. Produktcode-Referenz `12740f8` und Basis `89c99b2` sind außerhalb `docs/refactor/**` inhaltsgleich; `12740f8` bezeichnet den gelesenen Produktpfad, `89c99b2` den unveränderten Produktcode-Anker der V2-Basis. Y4 ist als statische Lektüre und Zielentscheidung vorhanden, aber nicht umgesetzt oder abgenommen und darf nicht erneut als Blattprüfung gezählt werden. Der kleinste zulässige nächste Schritt ist deshalb eine reine Dokumentations-Reconciliation: aktueller HEAD, produktgleicher Referenzstand, Zählweise, offene ID-Mengen und die vollständige Y4-Vergleichszeile in den Arbeitsunterlagen synchronisieren. Bis zu deren unabhängiger Gegenprüfung keine Phase-7- oder Produktänderung.
+
+#### Inventurbereiche
+
+Die neun atomaren Inventurbereiche sind die neun nicht aggregierten Bereiche aus COMPONENTS.md. „Inventar vollständig“ bedeutet hier nur: Pfade, Modi und Besitzzuordnung wurden statisch erfasst; es ist keine Produktabnahme.
+
+| Bereich | Inventarstand | Phase-6-/Endabnahme |
+| --- | --- | --- |
+| Android-App | vollständig inventarisiert | offen |
+| Fachlogik | vollständig inventarisiert | offen |
+| Tagesansicht und Listen | vollständig inventarisiert | offen |
+| Assistent | vollständig inventarisiert | offen |
+| Messung | vollständig inventarisiert | offen |
+| Infrastruktur | vollständig inventarisiert | offen |
+| Dokumentation | vollständig inventarisiert | offen |
+| Arbeitsunterlagen | vollständig inventarisiert | offen |
+| Wurzel | vollständig inventarisiert | offen |
+
+Die zusammenfassende Überschrift „Gesamt“ ist kein zehnter Bereich. Blatt-, Ketten- und Elternstatus bleiben separat; die vollständige offene ID-Menge ist weiterhin ein Gate.
 
 ## Evidenz der Phasen 0–5
 
@@ -205,7 +228,7 @@ App 794 = P-A bis P-AA plus T2 genau einmal bei V/Q. Fachlogik 220 = P-M/U/D. F�
 
 **Unabhängige Kontrolle** am 650a6c50 gegen den Abschluss der Phase 2 (9cb64bee). Beide rekursiven Git Trees ungekürzt. Alle Besitzmuster erneut expandiert. 1.212 unterschiedliche Dateien, kein Mehrfachbesitz, jede Einzelzahl korrekt, beide Differenzen leer. Pfade und Modi unverändert, nur COMPONENTS und STATUS mit neuen Blob-IDs. A/B/C für 294 Blätter, 68 Ketten und 25 Gruppen in Listenfolge, sechs zusätzliche Bereichsprüfungen und drei deckungsgleiche Bereiche. Nachkontrolle von App, Fachlogik und Infrastruktur am selben Stand. Simulator für den Benchmark-Parser und isolierte Git-Probe zur Wurzel bestätigen die Testgrenzen.
 
-Gesamtsystem am f09adec4 untersucht, an 0fff68b3 unabhängig am Code geprüft. Bei der Wiederholung eines alten Löschvorschlags den Worker abwarten und die Tagesfolge frisch laden. Statische Analyse mit Testvorschlägen. Keine Aussage über die Ausführung der Android-, Upgrade- oder physischen Geräteprüfungen.
+Gesamt am f09adec4 untersucht, an 0fff68b3 unabhängig am Code geprüft. Bei der Wiederholung eines alten Löschvorschlags den Worker abwarten und die Tagesfolge frisch laden. Statische Analyse mit Testvorschlägen. Keine Aussage über die Ausführung der Android-, Upgrade- oder physischen Geräteprüfungen.
 
 ## Kontrolle zu Phase 4
 
@@ -256,7 +279,7 @@ A1–A8, W1–W3 und C1–C3 wurden am aktuellen main ohne vorherigen Gesprächs
 M2, M3, M5, M7, M11–M15, U4, U10–U13, U19–U23 sowie D1, D2, D4, D6, D7, D9–D17 wurden ohne vorherigen Gesprächsverlauf am aktuellen main gelesen. Die sechs überlappenden Blätter M8–M10/U1–U3 wurden nicht erneut gezählt. Keine Laufzeit-, Geräte-, Offline- oder Upgradebehauptung.
 
 
-## Wiederaufnahme am aktuellen Remote-main `80dbfa95bf58f971aeb990a1ad04cf90626b6622`
+## Historische Wiederaufnahme am Remote-main `80dbfa95bf58f971aeb990a1ad04cf90626b6622` (aktueller Main: `9120e24f14501f0879dc1d698084de982a44a69d`)
 
 - `AGENTS.md` wurde auf dem aktuellen Remote-`main` erneut gelesen (Blob `b626ad3d96c09750bea13b7725250cf2001758e6`).
 - Der Abgleich `98cb7d2` → `80dbfa9` umfasst vier integrierte eigene V2-PRs (#757–#760) und ausschließlich `docs/refactor/PLANNING.md`, `docs/refactor/STATUS.md` und `docs/refactor/TARGET.md`; Produktcode und Tests sind unverändert.
@@ -275,7 +298,7 @@ Am Referenzstand `98cb7d2bc553767d7cc88a7f38b38df5dda653df` wurden drei disjunkt
 | Domain/Use-Case/Repository | U1, U4, U7, U10–U13, U19–U23; D1–D17; P-U/P-D | Gemeinsames Übergangs-/Orderprotokoll nur als immutable Vertrag; fachliche Schreib- und Schutzgrenzen getrennt. | #504/#519/#533, Transfer, Carry, Undo, Save/Start und FLOW_STEP-Abgrenzung als Pflichtproben verknüpft; Ausführung offen. |
 | Persistenz/Flow/Assistant/Host/Timer | S1–S17, G1–G7, H1–H10, F1–F17, Z1–Z6; P-S/P-G/P-H/P-F/P-Z | Typisierte Post-Commit-Signale, Read-Snapshots und Host-Gateways; Migration/Recovery, Chat, Kalender, Widget, Timer und Diagnose getrennt. | Commit-/Alarm-/Boot-/Rechte-/Offline-/Upgrade-/API-37-Proben offen. |
 
-## Phase-6-Gate nach unabhängiger Gegenprüfung auf `80dbfa9`
+## Historisches Phase-6-Gate nach unabhängiger Gegenprüfung auf `80dbfa9`
 
 Die frische Gegenprüfung trennt drei noch nicht erfüllte Voraussetzungen für Phase 7:
 
@@ -288,7 +311,7 @@ Alle bisherigen Evidenzen bleiben statisch. Es gibt weiterhin keinen Room-, Lauf
 
 ## Unabhängiger Vollständigkeitsabgleich
 
-Eine weitere frische Prüfung am SHA `80dbfa95bf58f971aeb990a1ad04cf90626b6622` bestätigt, dass Phase 6 nicht abgeschlossen ist:
+Eine weitere frische Prüfung am historischen SHA `80dbfa95bf58f971aeb990a1ad04cf90626b6622` bestätigt, dass Phase 6 nicht abgeschlossen ist:
 
 - 100 von 295 Blättern, 62 von 68 Ketten, 21 von 25 Gruppen, 9 Inventarbereiche und nur 3 von 24 Elternprüfungen sind im Statusregister noch offen.
 - `COMPONENTS.md` führt 25 `P-*`-Elternüberschriften, während `STATUS.md` mit 24 rechnet. Diese Zählung ist vor Phase 7 zu reconciliieren.

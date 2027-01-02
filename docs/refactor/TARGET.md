@@ -57,7 +57,7 @@ Konkrete Fehlerfälle, fachliche Entscheidungen und Abnahmeszenarien werden auss
 | ID | Nutzerziel | Ausgangslage / Bedienweg | Vorher → Zielverhalten | Fehler, Rücknahme, Neustart | Evidenz / Status |
 | --- | --- | --- | --- | --- | --- |
 | Y3-01 | Nach dem Umsortieren den nächsten offenen Schritt ausführen | `[A,B]`, A hinter B; Heute/Native und Compose | `[B,A]` und `nextAction=B` aus demselben bestätigten Bestand; keine sichtbare Fehlaktion behaupten, bevor belegt | stale/Rebind verwerfen; `MOVED`/`NO_CHANGE`; Room-Reload, Neustart, Offline, Upgrade, API 37 und Gerät getrennt prüfen | statisch bestätigt am Produktcode `12740f8`/aktuellen Main `fcb3262`; Regressionen offen |
-| S504-01 | Einzelaufschub darf andere tägliche Fälligkeiten nicht unterdrücken | A–D täglich fällig; nur A auf morgen; B–D heute erledigt; Aufgabe offen | Folgetag A genau einmal sowie B–D erneut ausführbar; kein Abschluss-Umweg; COLLAPSE verdoppelt A nicht | Tageswechsel, Reload, Neustart, Teilfortschritt, Undo, Carry, Transfer/Quelllöschung, Verfall, Migration; keine Doppelvergütung | #504 entschieden; Room-/Laufzeit-/Geräte-/Offline-/Upgradebelege offen |
+| S504-01 | Einzelaufschub darf andere tägliche Fälligkeiten nicht unterdrücken | A–D täglich fällig; nur A auf morgen; B–D heute erledigt; Aufgabe offen; Bedienweg: ungefiltertes Today über Tageswechsel, Neuladen und Neustart | Folgetag A genau einmal sowie B–D erneut ausführbar; kein Abschluss-Umweg; COLLAPSE verdoppelt A nicht | Tageswechsel, Reload, Neustart, Teilfortschritt, Undo, Carry, Transfer/Quelllöschung, Verfall, Migration; keine Doppelvergütung | #504 entschieden; Room-/Laufzeit-/Geräte-/Offline-/Upgradebelege offen |
 | S519-01 | Rückstände eindeutig und höchstens einmal übertragen | mehrere offene ACCUMULATE-Termine im selben Slot, Move/Swap | Quellen/Ziele aus einem Snapshot paaren; jede Seite höchstens einmal; ungepaarte Fälle explizit | gleiche/verschiedene Termine, ungleiche Mengen, Teilwerte, fehlende Gegenstücke, Reload; XP, Timer, Pflichten, Reihenfolge und Undo unverändert für Unbeteiligte | #519; Paarungsschlüssel und Zielverhalten offen, Ist-Heuristik nicht verbindlich |
 
 ### 5g · Appweiter Vorher-Nachher-Vergleich
@@ -1080,7 +1080,7 @@ Die drei Gegenprüfungen bestätigen als dauerhafte Zielstruktur eng begrenzte g
 
 ## 6 – Aktueller Remote-main nach PR #760
 
-Der aktuelle integrierte Vergleichsstand ist `80dbfa95bf58f971aeb990a1ad04cf90626b6622`. Der Abgleich seit `98cb7d2bc553767d7cc88a7f38b38df5dda653df` betrifft ausschließlich `docs/refactor/**`; Produktcode, Tests und das beobachtbare Verhalten sind unverändert. Die vier appweiten Änderungsszenarien, Fehler-, Rücknahme-, Neustart-, Offline-, Upgrade- und Gerätepflichten gelten unverändert. Vor Umsetzung sind betroffene Produktpfade gegen diesen SHA zu lesen und die Nachweise am endgültigen Diff zu wiederholen.
+Der historische integrierte Vergleichsstand war `80dbfa95bf58f971aeb990a1ad04cf90626b6622`. Der Abgleich seit `98cb7d2bc553767d7cc88a7f38b38df5dda653df` betrifft ausschließlich `docs/refactor/**`; Produktcode, Tests und das beobachtbare Verhalten sind unverändert. Die vier appweiten Änderungsszenarien, Fehler-, Rücknahme-, Neustart-, Offline-, Upgrade- und Gerätepflichten gelten unverändert. Vor Umsetzung sind betroffene Produktpfade gegen den aktuellen Main `9120e24f14501f0879dc1d698084de982a44a69d` zu lesen und die Nachweise am endgültigen Diff zu wiederholen.
 
 
 ## 6 – Phase-6-Gate: Einzelaufschub, Transfer und Lesestand
@@ -1094,7 +1094,7 @@ Diese Ergänzung präzisiert den bestehenden Verhaltensvertrag für die nächste
 | Mehrere offene Ausführungen werden übertragen | Jede Quelle wird höchstens einmal mit höchstens einem Ziel gepaart; ungepaarte Ausführungen bleiben explizit und werden nicht still verschmolzen. | Paarungsschlüssel, Tie-Break, Teilwerte, Quelllöschung, Timer und Rücknahme werden vor Umsetzung festgelegt und in Room geprüft. |
 | Lesestand ist veraltet | Sichtbare Daten bleiben konsistent; ein veralteter Schreibbefehl verändert keinen fremden neueren Stand und meldet das bestehende fachliche Ergebnis. | Snapshot-Felder, Besitzer, Generation, Invalidierung, stale-command-Ergebnis sowie Today/ALL/SORT-Grenzen müssen in P-V unabhängig verglichen werden. |
 
-Diese Zeilen sind Nutzervertrag und Prüfziel, keine Produktänderung. Die statische Gegenprüfung am Remote-`main` `80dbfa95bf58f971aeb990a1ad04cf90626b6622` hat die erforderlichen Room-, Prozessneustart-, Offline-, Upgrade- und Gerätebelege noch nicht erbracht.
+Diese Zeilen sind Nutzervertrag und Prüfziel, keine Produktänderung. Die statische Gegenprüfung am historischen Remote-`main` `80dbfa95bf58f971aeb990a1ad04cf90626b6622` hat die erforderlichen Room-, Prozessneustart-, Offline-, Upgrade- und Gerätebelege noch nicht erbracht.
 
 
 ## 6 – P-V-Lesestand und stale Schreibbefehle
@@ -1108,7 +1108,7 @@ Diese Zeilen sind Nutzervertrag und Prüfziel, keine Produktänderung. Die stati
 Dies ist eine strukturelle Planungsentscheidung, keine Produktänderung. Shared Read-Modelle dürfen keine Schreib-, Widget-, Timer-, Kalender-, Diagnose- oder Upgrade-Schutzgrenzen übernehmen. Pflichtnachweise bleiben offen.
 
 
-## 6 · Y3 – Dashboard-Projektion und unmittelbarer Reorder-Rückweg auf Remote-main `fd03bd3260c069d2e6a2a2bbd490fbf196cb21bb`
+## 6 · Y3 – Dashboard-Projektion und unmittelbarer Reorder-Rückweg auf historischem Stand `fd03bd3260c069d2e6a2a2bbd490fbf196cb21bb` (aktueller Main: `9120e24f14501f0879dc1d698084de982a44a69d`)
 
 **Gelesene Einheit:** `DashboardProjection.java`, `CompletedTaskUiModel.java`, `FocusTaskUiModel.java`, `TimelineTaskUiModel.java`, `DashboardProjectionTest.java`; außerdem `TodayReducer.applyOpenOrder()`, `TodayFocusProjector`, `TodayViewModel`, native/Compose-Reorderwege, `DashboardPresenter` und `MoveTodayStep` bis zum transaktionalen Persistenzrückweg. Der enthaltene Produktcode bleibt der unveränderte Stand `89c99b2`.
 
@@ -1148,7 +1148,7 @@ Die frische Y9-Gegenprüfung wird als Arbeitsbefund erhalten, ohne die kanonisch
 - Keine Produktänderung, kein Testabschalten und keine Freigabe aus dieser Reconciliation.
 
 
-## 6 · Y4 – Kalender und Ausführungen auf Remote-main `fd03bd3260c069d2e6a2a2bbd490fbf196cb21bb`
+## 6 · Y4 – Kalender und Ausführungen am aktuellen Remote-main `9120e24f14501f0879dc1d698084de982a44a69d`
 
 **Gelesene Kette:** `CalendarRepository`/`CalendarResult` → `TodayContentReader` → `TodayViewModel.publishContent()` → `TodayUiModel` sowie Native-, Compose- und Widget-Kalenderdarstellung. `LoadDashboard`, `RoomTodayQueueReader`, `DashboardProjection`, `TaskExecutions` und `TaskListScope` wurden bis zu ihren Testankern und Rückwegen verfolgt. Der Produktcode steht auf `12740f8`; PR #766 änderte ihn nicht.
 
@@ -1178,6 +1178,12 @@ Die frische Y9-Gegenprüfung wird als Arbeitsbefund erhalten, ohne die kanonisch
 | Mehrere Ausführungen in Today/ALL | Gemeinsamer Positionsindex hält Auswahl und Header-Auflösung zusammen. | Verhalten unverändert; gleiche IDs/Positionen, kein neuer Schreibzugriff und keine Veränderung an Room/Reward/Timer/Reorder. |
 
 ### Y4-Verhaltensvertrag (verbindlich für Umsetzung und Abnahme)
+
+#### Y4-02 · vollständige Vergleichszeile für die Reconciliation
+
+| ID | Nutzerziel | Ausgangslage | Bedienweg | Vorher | Kandidat/Nachher | Fehler/Rücknahme/Neustart | Evidenzart | Entscheidung |
+|---|---|---|---|---|---|---|---|---|
+| Y4-02 | Einen korrekten Kalenderstand sehen und zwischen leer, fehlender Berechtigung, nicht verfügbarem Provider und Fehler unterscheiden | Erfolgreicher Kalenderstand; anschließend Invalidierung bzw. verzögerter Read; Today, Widget sowie Native/Compose erhalten denselben Read | ungefiltertes Today, Widget-Größen mit Kalender, Native- und Compose-Listen, Provider-/Berechtigungsrückkehr | `CalendarResult.events()` macht drei Fehlerklassen zur leeren Liste; Today übernimmt nur die Liste; Widget rendert ebenfalls nur `events()`; alte Projektionen bleiben bis zur nächsten Veröffentlichung; Native nutzt `calendar:<index>`, Compose einen abgeleiteten Text-/Zeit-/Duplikatschlüssel | Ein unveränderlicher Snapshot trägt Zustand, Fehlerursache, sortierte Ereignisse und stabilen `calendarKey`; Pending leert alte Kalenderzeilen vor dem nächsten Ergebnis; beide Renderer verwenden denselben Schlüssel; `TaskExecutions`/Positionsindex bleibt unverändert | `EMPTY` bleibt leer; Fehler werden nicht als leer veröffentlicht; nur der bestehende Berechtigungsweg bleibt zulässig; nach Fehler, Rücknahme, Prozessneustart und erneutem Read keine alten Zeilen; bei eingefügten/gleichen/duplizierten Terminen keine Schlüssel- oder Fokusverschiebung | Statische Lektüre am Produktcode `12740f8`, aktueller Main `9120e24f`; drei frische unabhängige Gegenprüfungen; keine JVM/Room/Robolectric-, Geräte-, Offline-, Upgrade- oder CI-Produktprobe | Als Verhaltens- und Planungsvertrag geschlossen; Y4 nicht doppelt starten. Umsetzung bleibt bis zum Phase-6-Reconciliation-Gate und den unabhängigen Pflichtproben offen. |
 
 Der Kalender-Read veröffentlicht einen von vier Abschlusszuständen. Zwischen Invalidierung und dem nächsten Ergebnis gibt es nur einen transienten, nicht persistierten Pending-Zustand: alte Kalenderzeilen werden vor der erneuten Veröffentlichung aus Today und Widget entfernt und dürfen nicht weiter als aktuell erscheinen. Ein nicht erfolgreicher Read wird nie als `EMPTY` umgedeutet; eine vorher erfolgreiche Terminliste wird bei `PERMISSION_MISSING`, `PROVIDER_UNAVAILABLE` oder `ERROR` nicht als aktuell weiterveröffentlicht. Der erfolgreiche Read darf die Zeilen erst danach wieder veröffentlichen.
 
