@@ -434,7 +434,7 @@ Der nächste Umsetzungsschnitt ist deshalb lokal: Queue-Mutation, Snapshot-Erzeu
 ## Y4 · Gegenprüfung und Korrekturen am fortgeschriebenen PR #783
 
 - Letzter Arbeitsstand wird nach jeder Korrektur neu geprüft; keine fremden PRs oder sonstige Backlog-Aufgaben übernommen.
-- Behoben: kanonische Kalender-Sortierung nur in `CalendarResult.Success`; `TodayUiModel.withCalendar()` behält ausschließlich die defensive Besitzkopie. Dashboard-/Room-Fehler werden nicht mehr als Kalenderfehler ausgewiesen, weil `calendarReadStarted` den tatsächlichen Providerzugriff abgrenzt.
+- Behoben: kanonische Kalender-Sortierung nur in `TodayUiModel.withCalendar()` an der gemeinsamen UI-Snapshot-Grenze; `CalendarRepository` und `CalendarResult.Success` sortieren nicht zusätzlich. Dashboard-/Room-Fehler werden nicht mehr als Kalenderfehler ausgewiesen, weil `calendarReadStarted` den tatsächlichen Providerzugriff abgrenzt.
 - Behoben: bestehende Widget-Kalenderblätter werden vor jedem neuen Read per `RemoteViews`-Teilupdate geleert. Statuszeilen sind in Native und Widget als Kalenderstatus gekennzeichnet; Compose/Native/Widget verwenden denselben `calendarKey`.
 - Behoben: Fallback-Schlüssel hängen nicht mehr von der Providerreihenfolge ab. Vollständig gleiche synthetische Zeilen teilen bewusst eine kanonische Identität; die gemeinsame Listenprojektion trennt nur die sichtbaren Vorkommen.
 - Offen bis zur Endabnahme: Pflicht-CI am letzten SHA, echte Native-/Compose-/Widget-Rebind-/Recovery-Proben sowie Offline-, Upgrade- und Gerätebelege. Kein `AutoSecretary V2 FINAL`, keine Pause.
