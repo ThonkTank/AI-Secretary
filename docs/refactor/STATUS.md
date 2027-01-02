@@ -279,7 +279,7 @@ A1–A8, W1–W3 und C1–C3 wurden am aktuellen main ohne vorherigen Gesprächs
 M2, M3, M5, M7, M11–M15, U4, U10–U13, U19–U23 sowie D1, D2, D4, D6, D7, D9–D17 wurden ohne vorherigen Gesprächsverlauf am aktuellen main gelesen. Die sechs überlappenden Blätter M8–M10/U1–U3 wurden nicht erneut gezählt. Keine Laufzeit-, Geräte-, Offline- oder Upgradebehauptung.
 
 
-## Wiederaufnahme am aktuellen Remote-main `80dbfa95bf58f971aeb990a1ad04cf90626b6622`
+## Historische Wiederaufnahme am Remote-main `80dbfa95bf58f971aeb990a1ad04cf90626b6622` (aktueller Main: `9120e24f14501f0879dc1d698084de982a44a69d`)
 
 - `AGENTS.md` wurde auf dem aktuellen Remote-`main` erneut gelesen (Blob `b626ad3d96c09750bea13b7725250cf2001758e6`).
 - Der Abgleich `98cb7d2` → `80dbfa9` umfasst vier integrierte eigene V2-PRs (#757–#760) und ausschließlich `docs/refactor/PLANNING.md`, `docs/refactor/STATUS.md` und `docs/refactor/TARGET.md`; Produktcode und Tests sind unverändert.
@@ -298,7 +298,7 @@ Am Referenzstand `98cb7d2bc553767d7cc88a7f38b38df5dda653df` wurden drei disjunkt
 | Domain/Use-Case/Repository | U1, U4, U7, U10–U13, U19–U23; D1–D17; P-U/P-D | Gemeinsames Übergangs-/Orderprotokoll nur als immutable Vertrag; fachliche Schreib- und Schutzgrenzen getrennt. | #504/#519/#533, Transfer, Carry, Undo, Save/Start und FLOW_STEP-Abgrenzung als Pflichtproben verknüpft; Ausführung offen. |
 | Persistenz/Flow/Assistant/Host/Timer | S1–S17, G1–G7, H1–H10, F1–F17, Z1–Z6; P-S/P-G/P-H/P-F/P-Z | Typisierte Post-Commit-Signale, Read-Snapshots und Host-Gateways; Migration/Recovery, Chat, Kalender, Widget, Timer und Diagnose getrennt. | Commit-/Alarm-/Boot-/Rechte-/Offline-/Upgrade-/API-37-Proben offen. |
 
-## Phase-6-Gate nach unabhängiger Gegenprüfung auf `80dbfa9`
+## Historisches Phase-6-Gate nach unabhängiger Gegenprüfung auf `80dbfa9`
 
 Die frische Gegenprüfung trennt drei noch nicht erfüllte Voraussetzungen für Phase 7:
 
@@ -311,7 +311,7 @@ Alle bisherigen Evidenzen bleiben statisch. Es gibt weiterhin keinen Room-, Lauf
 
 ## Unabhängiger Vollständigkeitsabgleich
 
-Eine weitere frische Prüfung am SHA `80dbfa95bf58f971aeb990a1ad04cf90626b6622` bestätigt, dass Phase 6 nicht abgeschlossen ist:
+Eine weitere frische Prüfung am historischen SHA `80dbfa95bf58f971aeb990a1ad04cf90626b6622` bestätigt, dass Phase 6 nicht abgeschlossen ist:
 
 - 100 von 295 Blättern, 62 von 68 Ketten, 21 von 25 Gruppen, 9 Inventarbereiche und nur 3 von 24 Elternprüfungen sind im Statusregister noch offen.
 - `COMPONENTS.md` führt 25 `P-*`-Elternüberschriften, während `STATUS.md` mit 24 rechnet. Diese Zählung ist vor Phase 7 zu reconciliieren.
