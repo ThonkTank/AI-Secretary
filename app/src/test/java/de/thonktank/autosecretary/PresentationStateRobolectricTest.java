@@ -58,6 +58,8 @@ import de.thonktank.autosecretary.data.observable.PreferenceInvalidationSource;
 import de.thonktank.autosecretary.data.preferences.UiPreferences;
 import de.thonktank.autosecretary.data.preferences.FocusStepLimit;
 import de.thonktank.autosecretary.data.preferences.UiThemeMode;
+import de.thonktank.autosecretary.domain.model.RewardBooking;
+import de.thonktank.autosecretary.domain.model.RewardReceipt;
 import de.thonktank.autosecretary.domain.model.Recurrence;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.domain.model.ScheduleEntryId;
@@ -93,6 +95,8 @@ import org.robolectric.annotation.Config;
 import org.robolectric.shadows.ShadowLooper;
 
 import java.time.LocalDate;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.time.LocalTime;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -101,7 +105,9 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.AbstractExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 35)
@@ -1365,6 +1371,51 @@ public final class PresentationStateRobolectricTest {
         assertEquals(requestId, value().firstRequest().id);
     }
 
+    @Test public void rewardPublicationCannotExposeAQueueSnapshotCreatedBeforeStateLock() throws Exception {
+        viewModel = newViewModel(new SavedStateHandle(), new DirectExecutor());
+
+        Method enqueueReward = TodayViewModel.class.getDeclaredMethod(
+                "enqueueReward", RewardReceipt.class, UiCommand.class);
+        enqueueReward.setAccessible(true);
+        enqueueReward.invoke(viewModel, rewardReceipt("reward-a"),
+                new UiCommand(UiCommand.Kind.COMPLETE, "occurrence-a"));
+        assertEquals("reward-a", value().rewards.first().id);
+
+        Field stateLockField = TodayViewModel.class.getDeclaredField("stateLock");
+        stateLockField.setAccessible(true);
+        Object stateLock = stateLockField.get(viewModel);
+        CountDownLatch started = new CountDownLatch(1);
+        AtomicReference<Throwable> failure = new AtomicReference<>();
+        Thread second = new Thread(() -> {
+            started.countDown();
+            try {
+                enqueueReward.invoke(viewModel, rewardReceipt("reward-b"),
+                        new UiCommand(UiCommand.Kind.COMPLETE, "occurrence-b"));
+            } catch (Throwable error) {
+                failure.set(error);
+            }
+        }, "reward-publication-race");
+
+        synchronized (stateLock) {
+            second.start();
+            assertTrue(started.await(1, TimeUnit.SECONDS));
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(1);
+            while (second.getState() != Thread.State.BLOCKED
+                    && System.nanoTime() < deadline) Thread.yield();
+            assertEquals(Thread.State.BLOCKED, second.getState());
+            assertEquals(1, value().rewards.pending.size());
+
+            viewModel.dispatch(new TodayAction.AcknowledgeReward("reward-a"));
+            assertNull(value().rewards.first());
+        }
+
+        second.join(TimeUnit.SECONDS.toMillis(1));
+        assertFalse(second.isAlive());
+        if (failure.get() != null) throw new AssertionError(failure.get());
+        assertEquals(1, value().rewards.pending.size());
+        assertEquals("reward-b", value().rewards.first().id);
+    }
+
     @Test public void managementViewModelOwnsCatalogAndRestoresOnlyThroughSavedStateAdapter() {
         SavedStateHandle handle = new SavedStateHandle();
         TaskManagementViewModel management = newTaskManagementViewModel(handle);
@@ -1903,6 +1954,13 @@ public final class PresentationStateRobolectricTest {
         String id = editorValue().navigation.expandedStepId;
         editorInput(TaskEditorAction.changeStep(id, EditorStepChange.title(title)));
         return id;
+    }
+
+    private static RewardReceipt rewardReceipt(String id) {
+        RewardBooking booking = new RewardBooking(id, id, "occurrence-" + id, null,
+                "owner-" + id, RewardBooking.Kind.SINGLE_COMPLETION,
+                RewardBooking.Target.VESSEL, 1, 0, TODAY, null);
+        return RewardReceipt.of(booking);
     }
 
     private static class DirectExecutor extends AbstractExecutorService {
