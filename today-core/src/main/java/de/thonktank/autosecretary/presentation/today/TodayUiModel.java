@@ -113,8 +113,15 @@ public final class TodayUiModel {
         if (events == calendar) return this;
         if (events.isEmpty() && calendar.isEmpty()) return this;
         List<CalendarEventSnapshot> scheduled = new ArrayList<>(java.util.Objects.requireNonNull(events));
-        scheduled.sort(Comparator.comparingInt((CalendarEventSnapshot event) -> event.minuteOfDay)
-                .thenComparing(event -> event.calendarKey));
+        Comparator<CalendarEventSnapshot> order = Comparator.comparingInt(event -> event.minuteOfDay);
+        boolean ordered = true;
+        for (int index = 1; index < scheduled.size(); index++) {
+            if (order.compare(scheduled.get(index - 1), scheduled.get(index)) > 0) {
+                ordered = false;
+                break;
+            }
+        }
+        if (!ordered) scheduled.sort(order);
         return new TodayUiModel(this, scope, focus,
                 Collections.unmodifiableList(scheduled));
     }
