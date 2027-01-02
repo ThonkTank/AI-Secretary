@@ -617,7 +617,7 @@ public final class TodayViewModel extends ViewModel {
 
     private void contentReadFailed(Throwable error) {
         logger.error("TodayViewModel", "Today projection failed", error);
-        boolean calendarFailed = contents.calendarPending();
+        boolean calendarFailed = contents.calendarPending() && contents.calendarReadStarted();
         contents.calendarFailed();
         synchronized (stateLock) {
             if (calendarFailed) {
