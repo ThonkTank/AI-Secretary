@@ -49,6 +49,12 @@ final class TodayContentReader {
         calendarReadStarted = false;
     }
 
+    /** Resets a combined-read failure without discarding an otherwise valid calendar snapshot. */
+    void calendarReadSkipped() {
+        calendarPending = false;
+        calendarReadStarted = false;
+    }
+
     void prepare(DayRefresh change) {
         calendarReadStarted = false;
         LocalDate date = change.getClock() == null ? currentDate.get() : change.getClock().getDate();
