@@ -1,6 +1,6 @@
 # V2 · Arbeitsstand
 
-Basis `89c99b27685344fd637b04cb1f8bb2d6ac91e84d` (integrierter Remote-`main`, PR #762). Nächster Themenbranch wird je Phase-6-Einheit neu angelegt; bisherige Phase-6-Arbeit abgeglichen. [Wiederaufnahme](README.md) und [Planung](PLANNING.md). Phasen 0–5 unten sind historische Evidenz. Altplanung ab 6 aufgehoben.
+Basis `ee6ceed6397b5ba8ccf8fc7e153fd8e1d61d7465d` (integrierter Remote-`main`, PR #763; Produktcode-Referenz unverändert `89c99b2`). Nächster Themenbranch wird je Phase-6-Einheit neu angelegt; bisherige Phase-6-Arbeit abgeglichen. [Wiederaufnahme](README.md) und [Planung](PLANNING.md). Phasen 0–5 unten sind historische Evidenz. Altplanung ab 6 aufgehoben.
 
 | ID | Entscheidung und Umsetzung | Nachweis am Stand | Status und nächster Schritt |
 | --- | --- | --- | --- |
@@ -304,10 +304,10 @@ Der konkrete Vertrag ist noch Planungsarbeit: `ReadVersion(processToken, generat
 Betroffene IDs/Anker: T1/T2, Y1/Y2/Y4, V1–V12, K-Y1, K-V1–K-V3, K-W, K-F2; `TaskListProjection`, `TaskManagementViewModel`, `TodayViewModel`, `FlowRunsViewModel`, `WidgetRemoteViewsFactory`, `TaskActionHandler`, `LatestReadPipeline`, `RoomTransactionRunner`. Statische Gegenprüfung; keine Produktänderung und kein Room-/Geräte-/Offline-/Upgrade-Nachweis. P-V bleibt bis zur Pflichtabnahme offen.
 
 
-## Aktueller V2-Arbeitsstand auf Remote-main `89c99b2` (PR #762)
+## Aktueller V2-Arbeitsstand auf Remote-main `ee6ceed` (PR #763)
 
 - `AGENTS.md` wurde auf dem aktuellen Remote-`main` gelesen (Blob `b626ad3d96c09750bea13b7725250cf2001758e6`).
-- Der aktuelle integrierte Stand ist `89c99b27685344fd637b04cb1f8bb2d6ac91e84d`; PR #762 änderte ausschließlich `docs/refactor/**`. Eigene offene PRs mit Titelpräfix „AutoSecretary V2“ gibt es nicht; fremde offene PRs bleiben unverändert.
+- Der aktuelle integrierte Stand ist `ee6ceed6397b5ba8ccf8fc7e153fd8e1d61d7465d`; PR #763 änderte ausschließlich `docs/refactor/**`. Der für Y3 gelesene Produktcode-Stand `89c99b2` ist unverändert enthalten. Eigene offene PRs mit Titelpräfix „AutoSecretary V2“ gibt es nicht; fremde offene PRs bleiben unverändert.
 - Abgeschlossene Phase-6-Dokumentation: 196/295 Blätter, 62/68 Ketten, 21/25 Gruppen und 4/25 Elternprüfungen. 99 Blätter und 21 Elternprüfungen bleiben offen. Die M/U/D-Zuordnung umfasst 33 Blätter.
 - Die eigene Y9-Lektüre war eine notwendige Reconciliation-Gegenprüfung, zählt nicht als nächste Einheit. Sie bestätigt Y9-01 (Reducer akzeptiert eine fremde Start-ID, weil gegen die eigene Liste geprüft wird) und Y9-02 (nach bestätigtem Reorder kann `nextAction` gegenüber der Schrittfolge veraltet sein). Beide Befunde bleiben bis zur späteren kanonischen Y9-Einheit statisch offen; keine Produktänderung wurde daraus abgeleitet.
 - **Nächste abgegrenzte Einheit: Y3.** Y3 ist am aktuellen SHA vollständig gelesen und unabhängig gegengeprüft. Der Rückweg Dashboard → Today → Reorder wurde verfolgt; die Projektion koppelt Row/Detail-Identität und trennt sichtbaren Platz vom Aktionsplatz. Offener Befund Y3-01: `TodayReducer.applyOpenOrder()` ersetzt die Schrittfolge, übernimmt aber den alten `FocusTaskUiModel.nextAction`. Das ist als interne Modellinkonsistenz belegt; eine konkrete sichtbare Fehlanzeige ist noch nicht ausreichend nachgewiesen.
