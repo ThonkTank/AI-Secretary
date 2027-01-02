@@ -15,16 +15,24 @@ final class WidgetContentReader {
     private final Function<LocalDate, TodayAgenda.Focus> focus;
     private final Supplier<CalendarResult> calendar;
     private final WidgetDashboardMapper mapper;
+    private final String calendarErrorLabel;
     private LocalDate preparedDay;
     private WidgetDashboardUiModel currentDashboard;
     private Long nextDeadline;
 
     WidgetContentReader(Supplier<LocalDate> reconcile, Function<LocalDate, TodayAgenda.Focus> focus,
                         Supplier<CalendarResult> calendar, WidgetDashboardMapper mapper) {
+        this(reconcile, focus, calendar, mapper, "");
+    }
+
+    WidgetContentReader(Supplier<LocalDate> reconcile, Function<LocalDate, TodayAgenda.Focus> focus,
+                        Supplier<CalendarResult> calendar, WidgetDashboardMapper mapper,
+                        String calendarErrorLabel) {
         this.reconcile = reconcile;
         this.focus = focus;
         this.calendar = calendar;
         this.mapper = mapper;
+        this.calendarErrorLabel = calendarErrorLabel;
     }
 
     void prepare(boolean refreshDashboard, LocalDate day, long nowMillis) {
@@ -44,6 +52,12 @@ final class WidgetContentReader {
             nextDeadline = fresh.nextDeadline;
             currentDashboard = mapper.map(fresh);
         }
-        return new WidgetPresenter.CycleData(currentDashboard, calendar.get(), palette, now);
+        CalendarResult currentCalendar;
+        try {
+            currentCalendar = calendar.get();
+        } catch (RuntimeException error) {
+            currentCalendar = new CalendarResult.Error(error, calendarErrorLabel);
+        }
+        return new WidgetPresenter.CycleData(currentDashboard, currentCalendar, palette, now);
     }
 }

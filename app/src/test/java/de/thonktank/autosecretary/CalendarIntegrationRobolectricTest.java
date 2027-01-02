@@ -127,19 +127,21 @@ public final class CalendarIntegrationRobolectricTest {
         provider.add("Alpha", begin, false);
         provider.addWithoutIds("Doppelt", begin + 60_000, false);
         provider.addWithoutIds("Doppelt", begin + 60_000, false);
+        provider.addWithoutIds("Plan", begin + 120_000, false);
+        provider.addWithoutIds("PLAN", begin + 120_000, false);
 
         CalendarRepository repository = repository(ZoneId.of("UTC"));
         CalendarResult first = repository.loadToday();
         List<String> keys = first.events().stream().map(event -> event.calendarKey).toList();
-        assertEquals(List.of("Alpha", "Zulu", "Doppelt", "Doppelt"),
+        assertEquals(List.of("Alpha", "Zulu", "Doppelt", "Doppelt", "PLAN", "Plan"),
                 first.events().stream().map(event -> event.title).toList());
-        assertEquals(4, keys.stream().distinct().count());
+        assertEquals(6, keys.stream().distinct().count());
 
         Collections.reverse(provider.rows);
         context.getContentResolver().notifyChange(CalendarContract.Events.CONTENT_URI, null);
         CalendarResult second = repository.loadToday();
         assertEquals(keys, second.events().stream().map(event -> event.calendarKey).toList());
-        assertEquals(List.of("Alpha", "Zulu", "Doppelt", "Doppelt"),
+        assertEquals(List.of("Alpha", "Zulu", "Doppelt", "Doppelt", "PLAN", "Plan"),
                 second.events().stream().map(event -> event.title).toList());
     }
 

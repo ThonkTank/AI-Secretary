@@ -182,6 +182,9 @@ public final class WidgetRemoteViewsFactory {
         if (!show) return;
         views.setTextViewText(R.id.widget_calendar_time, model.calendar.time);
         views.setTextViewText(R.id.widget_calendar_title, model.calendar.title);
+        views.setTextViewText(R.id.widget_calendar_subtitle,
+                context.getString(model.calendar.status ? R.string.calendar_status
+                        : R.string.calendar_fixed));
         views.setContentDescription(R.id.widget_calendar_leaf,
                 model.calendar.status ? context.getString(R.string.calendar_status) + ": "
                         + model.calendar.title : model.calendar.title);

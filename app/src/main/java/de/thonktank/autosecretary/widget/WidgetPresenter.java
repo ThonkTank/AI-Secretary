@@ -49,7 +49,8 @@ public final class WidgetPresenter {
         this.container = container;
         contents = container == null ? null : new WidgetContentReader(container.currentDay::prepareDate,
                 container.today.loadDashboard::focus, container.calendar::loadToday,
-                new WidgetDashboardMapper(container.texts));
+                new WidgetDashboardMapper(container.texts),
+                context.getString(R.string.calendar_error));
     }
 
     public WidgetPresenter(Context context) {
