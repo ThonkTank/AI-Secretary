@@ -52,7 +52,7 @@ internal fun rowKeys(rows: List<TaskListProjection.Row>): List<String> {
     return rows.map { row ->
         row.key ?: run {
             val event = (row as TaskListProjection.Calendar).event
-            val base = "event:" + (event.start ?: event.time) + ":" + event.title
+            val base = "event:" + event.calendarKey
             val index = occurrences.getOrDefault(base, 0)
             occurrences[base] = index + 1
             base + ":" + index

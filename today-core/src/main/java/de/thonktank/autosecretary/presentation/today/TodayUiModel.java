@@ -99,7 +99,7 @@ public final class TodayUiModel {
                          List<CalendarEventSnapshot> calendar) {
         this.scope = java.util.Objects.requireNonNull(scope);
         this.focus = focus;
-        this.calendar = calendar;
+        this.calendar = Collections.unmodifiableList(java.util.Objects.requireNonNull(calendar));
         xpProgress = source.xpProgress;
         completedToday = source.completedToday;
         flowRuns = source.flowRuns;
@@ -110,10 +110,10 @@ public final class TodayUiModel {
     }
 
     public TodayUiModel withCalendar(List<CalendarEventSnapshot> events) {
+        if (events == calendar) return this;
         if (events.isEmpty() && calendar.isEmpty()) return this;
-        var scheduled = new ArrayList<>(events);
-        scheduled.sort(Comparator.comparingInt(event -> event.minuteOfDay));
-        return new TodayUiModel(this, scope, focus, Collections.unmodifiableList(scheduled));
+        return new TodayUiModel(this, scope, focus,
+                Collections.unmodifiableList(java.util.Objects.requireNonNull(events)));
     }
 
     public TodayUiModel select(String selectedKey) {

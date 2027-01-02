@@ -19,6 +19,7 @@ import java.util.List;
 
 public final class RecordingCalendarProvider extends ContentProvider {
     final List<Object[]> rows = new ArrayList<>();
+    private long nextEventId = 1;
     public int queries;
     String selection;
     String[] selectionArgs;
@@ -38,7 +39,7 @@ public final class RecordingCalendarProvider extends ContentProvider {
     }
 
     public void add(String title, long begin, boolean allDay) {
-        rows.add(new Object[]{title, begin, allDay ? 1 : 0});
+        rows.add(new Object[]{1L, nextEventId++, title, begin, allDay ? 1 : 0});
     }
 
     @Override public boolean onCreate() { return true; }
@@ -49,7 +50,8 @@ public final class RecordingCalendarProvider extends ContentProvider {
         this.selectionArgs = selectionArgs;
         RuntimeException capturedFailure = failure;
         boolean unavailable = returnNull;
-        MatrixCursor cursor = new MatrixCursor(new String[]{CalendarContract.Instances.TITLE,
+        MatrixCursor cursor = new MatrixCursor(new String[]{CalendarContract.Instances.CALENDAR_ID,
+                CalendarContract.Instances.EVENT_ID, CalendarContract.Instances.TITLE,
                 CalendarContract.Instances.BEGIN, CalendarContract.Instances.ALL_DAY});
         for (Object[] row : rows) cursor.addRow(row);
         Runnable pause = afterSnapshot;

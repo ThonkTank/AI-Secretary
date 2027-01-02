@@ -119,7 +119,7 @@ public final class WidgetPresenter {
     private static WidgetUiModel.CalendarItem nextCalendar(CalendarResult result, Instant now) {
         Instant minute = now.truncatedTo(ChronoUnit.MINUTES);
         CalendarEventSnapshot next = null;
-        for (CalendarEventSnapshot event : result.events()) {
+        for (CalendarEventSnapshot event : result.displayEvents()) {
             if (event.start == null) {
                 if (next == null) next = event;
                 break;

@@ -66,7 +66,7 @@ public final class CalendarRepository implements CalendarDataSource {
             this.zone = zone;
             this.policy = policy;
             this.granted = granted;
-            if (!granted) result = new CalendarResult.PermissionMissing();
+            if (!granted) result = new CalendarResult.PermissionMissing(texts.text(R.string.calendar_missing));
         }
 
         boolean reusable(LocalDateTime minute) {
@@ -112,7 +112,8 @@ public final class CalendarRepository implements CalendarDataSource {
             CalendarResult result = retry ? retryExpired(target) : read(target);
             if (result != null) return result;
         }
-        return new CalendarResult.Error(new IllegalStateException("Calendar changed during every read"));
+        return new CalendarResult.Error(new IllegalStateException("Calendar changed during every read"),
+                texts.text(R.string.calendar_error));
     }
 
     // Only retries for this generation wait for each other. A provider notification or
@@ -185,12 +186,14 @@ public final class CalendarRepository implements CalendarDataSource {
 
     private CalendarResult query(LocalDate day, ZoneId zone, CalendarPolicy policy) {
         if (context.checkSelfPermission(Manifest.permission.READ_CALENDAR)
-                != PackageManager.PERMISSION_GRANTED) return new CalendarResult.PermissionMissing();
+                != PackageManager.PERMISSION_GRANTED)
+            return new CalendarResult.PermissionMissing(texts.text(R.string.calendar_missing));
         CalendarDayWindow window = CalendarDayWindow.of(day, zone);
         Uri.Builder builder = CalendarContract.Instances.CONTENT_URI.buildUpon();
         ContentUris.appendId(builder, window.begin.toEpochMilli());
         ContentUris.appendId(builder, window.endExclusive.toEpochMilli());
-        String[] columns = {CalendarContract.Instances.TITLE, CalendarContract.Instances.BEGIN,
+        String[] columns = {CalendarContract.Instances.CALENDAR_ID, CalendarContract.Instances.EVENT_ID,
+                CalendarContract.Instances.TITLE, CalendarContract.Instances.BEGIN,
                 CalendarContract.Instances.ALL_DAY};
         String selection = CalendarContract.Instances.VISIBLE + "=1 AND "
                 + CalendarContract.Instances.STATUS + "!=" + CalendarContract.Events.STATUS_CANCELED + " AND ("
@@ -205,30 +208,41 @@ public final class CalendarRepository implements CalendarDataSource {
         List<CalendarEventSnapshot> result = new ArrayList<>();
         try (Cursor cursor = resolver.query(builder.build(), columns, selection, selectionArgs,
                 CalendarContract.Instances.BEGIN + " ASC")) {
-            if (cursor == null) return new CalendarResult.ProviderUnavailable();
+            if (cursor == null)
+                return new CalendarResult.ProviderUnavailable(texts.text(R.string.calendar_provider_unavailable));
             while (cursor.moveToNext())
-                result.add(toSnapshot(cursor.getString(0), cursor.getLong(1),
-                        cursor.getInt(2) != 0, zone, texts));
+                result.add(toSnapshot(cursor.getLong(0), cursor.getLong(1), cursor.getString(2),
+                        cursor.getLong(3), cursor.getInt(4) != 0, zone, texts));
         } catch (SecurityException error) {
             logger.error(TAG, "Calendar permission disappeared during query", error);
-            return new CalendarResult.PermissionMissing();
+            return new CalendarResult.PermissionMissing(texts.text(R.string.calendar_missing));
         } catch (IllegalArgumentException error) {
             logger.error(TAG, "Calendar provider is unavailable", error);
-            return new CalendarResult.ProviderUnavailable();
+            return new CalendarResult.ProviderUnavailable(texts.text(R.string.calendar_provider_unavailable));
         } catch (RuntimeException error) {
             logger.error(TAG, "Calendar provider query failed", error);
-            return new CalendarResult.Error(error);
+            return new CalendarResult.Error(error, texts.text(R.string.calendar_error));
         }
-        result.sort(Comparator.comparingInt(event -> event.minuteOfDay));
+        result.sort(Comparator.comparingInt((CalendarEventSnapshot event) -> event.minuteOfDay)
+                .thenComparing(event -> event.calendarKey));
         return new CalendarResult.Success(result);
     }
 
     static CalendarEventSnapshot toSnapshot(String title, long start, boolean allDay, ZoneId zone,
                                              UiTextProvider texts) {
+        return toSnapshot(0L, 0L, title, start, allDay, zone, texts);
+    }
+
+    static CalendarEventSnapshot toSnapshot(long calendarId, long eventId, String title, long start,
+                                             boolean allDay, ZoneId zone, UiTextProvider texts) {
         java.time.ZonedDateTime local = Instant.ofEpochMilli(start).atZone(zone);
         String time = allDay ? texts.text(R.string.calendar_all_day)
                 : local.format(DateTimeFormatter.ofPattern("HH:mm", Locale.GERMANY));
-        return new CalendarEventSnapshot(time,
+        String key = calendarId != 0L && eventId != 0L
+                ? "calendar:" + calendarId + ":event:" + eventId + ":start:" + start
+                : "calendar:fallback:" + (title == null ? "" : title.trim().toLowerCase(Locale.ROOT))
+                    + ":start:" + start + ":all-day:" + allDay;
+        return new CalendarEventSnapshot(key, time,
                 title == null || title.trim().isEmpty() ? texts.text(R.string.calendar_untitled) : title,
                 allDay ? null : local);
     }

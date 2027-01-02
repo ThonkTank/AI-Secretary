@@ -63,6 +63,8 @@ public final class CalendarIntegrationRobolectricTest {
         CalendarResult result = repository(ZoneId.of("Europe/Berlin")).loadToday();
 
         assertTrue(result instanceof CalendarResult.PermissionMissing);
+        assertEquals(1, result.displayEvents().size());
+        assertEquals(context.getString(R.string.calendar_missing), result.displayEvents().get(0).title);
         assertEquals(0, provider.queries);
     }
 
@@ -99,6 +101,8 @@ public final class CalendarIntegrationRobolectricTest {
         assertEquals("ganztägig", result.events().get(0).time);
         assertEquals(0, result.events().get(0).minuteOfDay);
         assertEquals("08:30", result.events().get(1).time);
+        assertTrue(!result.events().get(0).calendarKey.isEmpty());
+        assertTrue(!result.events().get(0).calendarKey.equals(result.events().get(1).calendarKey));
         assertTrue(!provider.selection.contains(CalendarContract.Calendars.ACCOUNT_TYPE));
         assertNull(provider.selectionArgs);
     }
@@ -202,8 +206,9 @@ public final class CalendarIntegrationRobolectricTest {
 
     @Test public void unavailableProviderAndUnexpectedErrorStayDistinguishable() {
         provider.returnNull = true;
-        assertTrue(repository(ZoneId.of("UTC")).loadToday()
-                instanceof CalendarResult.ProviderUnavailable);
+        CalendarResult unavailable = repository(ZoneId.of("UTC")).loadToday();
+        assertTrue(unavailable instanceof CalendarResult.ProviderUnavailable);
+        assertEquals(1, unavailable.displayEvents().size());
 
         provider.returnNull = false;
         provider.failure = new IllegalStateException("broken provider");

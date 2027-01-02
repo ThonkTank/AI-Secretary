@@ -585,7 +585,7 @@ public final class TodayViewModel extends ViewModel {
 
     private void publishContent(TodayContentReader.Content content) {
         contents.published(content);
-        TodayUiModel composed = content.dashboard.withCalendar(content.calendar.events());
+        TodayUiModel composed = content.dashboard.withCalendar(content.calendar.displayEvents());
         synchronized (stateLock) { loadedDate = content.date; }
         if (flowDeadlines != null) flowDeadlines.update(composed.flowRuns);
         taskList.overviewChanged(composed);
