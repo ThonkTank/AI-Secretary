@@ -1,5 +1,12 @@
 # V2 · Vom Verhalten zur Struktur
 
+## Laufregel ab der nächsten Wiederaufnahme
+
+- Vor jedem Lauf: `AGENTS.md` von Remote-`main`, eigene PRs mit Titelpräfix „AutoSecretary V2“ und eigene `refactor/v2-*`-Branches gegen `main` sowie den letzten gesicherten Stand abgleichen.
+- Konkrete Aufgaben, Fehlerfälle, fachliche Entscheidungen und Abnahmeszenarien werden ausschließlich hier bzw. in den verknüpften Projektunterlagen gepflegt; maßgebliche GitHub-Issues dienen nur als verlinkte Quelle. Fremde und nicht ausdrücklich V2-zugeordnete Backlog-Arbeit bleibt außen vor.
+- Der appweite Vorher-Nachher-Vergleich gilt für jede Planungs-, Umsetzungs- und Abnahmeentscheidung: gleiche Ausgangslage, Nutzerziel, Erwartung, Ergebnis, Aufwand, Rückmeldung, Fehler und Rücknahme über alle betroffenen Bedienwege. Codevereinfachung allein rechtfertigt keine Verhaltensänderung.
+- Funktionen, Designsprache, Daten, Einstellungen, Offlinebetrieb, Neuinstallation, Upgrades sowie Schutz- und Gerätepflichten bleiben erhalten. Es gibt keine neuen Features und keine manuellen Freigabestufen. Unabhängige frische Gegenprüfungen erhalten diese Regeln ohne Gesprächsverlauf.
+
 ## 6 · Von unten nach oben
 
 Die IDs in [COMPONENTS](COMPONENTS.md) und die Nachträge in [STATUS](STATUS.md) einschließlich S6b bilden die Prüfliste. Zuerst T1 und T2 sowie alle Überschriften der Blattprüfungen, dann Ketten, Gruppen und Inventurbereiche mit Änderungen am aktuellen main abgleichen. Zu große Einheiten nachvollziehbar teilen. Fehlende V2-Einträge sind offen. Keine historische A/B/C-Prüfung zählt als neuer Entwurf.
@@ -15,6 +22,10 @@ Je Kette, Gruppe und Bereich aus den konkreten Kindbefunden unabhängig konkurri
 Auf `main` `3979e750` wurden Y5, Y7, Y8, Q2, Q7 und Q8 vollständig verfolgt. Die Befunde stehen in [TARGET](TARGET.md#6--phase-6-blattbefunde-auf-3979e750) und bleiben bis zum Elternvergleich Arbeitsunterlage. Y5/Y8/Q8 bilden den vorläufigen Projektions-/Fokus-Schnitt: nur defensive Kopien und doppelte Projektion entfernen; die Auswahlregel für „Alle“, Flow-/Vorlagenidentitäten, Header-Aktion und kompakte Aktionen sind beobachtbares Verhalten. Y7 bleibt ein separater typisierter Aktionsvertrag mit allen Produzenten, bis V1 die Übersetzung tatsächlich vereinigt. Q7 bleibt ein separater Dialog-/Receipt-Vertrag; die ID-Zusammenlegung ist unentschieden. Q2 wird nicht isoliert umgesetzt, sondern mit Q9, RewardEffectQueue, MainActivity und den drei heutigen Zustandsbesitzern verglichen. Die Vorgaben aus [#504](https://github.com/ThonkTank/AI-Secretary/issues/504) und [#519](https://github.com/ThonkTank/AI-Secretary/issues/519) gelten für die Rückwege mit.
 
 Vor einer Kettenauswahl sind für diesen Schnitt mindestens folgende Wege mit gleicher Ausgangslage zu vergleichen: Heute/Alle und Flow-Projektion, Dashboard/Prototyp/Widget/Dialog-Aktion, A→B mit Quittung zwischen beiden Zuständen, Schritt-Neuanlage nach verlorener Antwort sowie neuer Satz gegen Korrektur bei laufender Pause. Statische Ableitung, isolierte JVM-/SQLite-Probe, Room/Robolectric, Geräte-, Offline- und Upgrade-Nachweis getrennt ausweisen.
+
+### Nächster eigenständiger Phase-6-Schnitt: Y4
+
+Nach Y3 wird Y4 „Kalender und Ausführungen“ vollständig gelesen und bis zu Today, Widget, Native/Compose und Rückwegen verfolgt. Y9 bleibt die dokumentierte Reconciliation und wird nicht vorgezogen. Y4 vergleicht den kanonischen `CalendarSnapshot` mit einem Boundary-Fix und verwirft einen globalen Coordinator wegen unterschiedlicher Prozess-/Schutzgrenzen. Der gemeinsame `TaskExecutions`-Positionsindex bleibt erhalten. Der konkrete Nutzervorteil ist die Bewahrung von Kalenderfehlerstatus und die Entfernung belegter doppelter Sortier-/Kopierarbeit; UI-Angleichung wird erst nach dem Vorher-Nachher-Vergleich und den getrennten Geräte-/Offline-/Upgrade-Nachweisen festgelegt.
 
 ## 7 · Vergleich
 
@@ -59,7 +70,7 @@ Für spätere Elternvergleiche ist S6b an K-S1/K-S2/K-Z3, S1/S4/S5/S6/S11 sowie 
 
 ### Maßgeblicher Phase-6-Referenzstand
 
-Der maßgebliche Vergleichsstand für die weitere Phase-6-Arbeit ist der aktuelle Remote-`main` `2880c7de8def6fcc63fa3a10f6b518cfa053429b` (integriert nach PR #761, 2027-01-02). Ältere Hashes in den Befundüberschriften sind historische Lesestände; vor einer strukturellen Auswahl sind betroffene Produktpfade gegen `80dbfa95bf58f971aeb990a1ad04cf90626b6622` zu revalidieren. Der Vorher-Nachher-Vergleich muss je Szenario genau diesen Bestand als Vorher festhalten.
+Der maßgebliche Vergleichsstand für die weitere Phase-6-Arbeit ist der aktuelle Remote-`main` `fcb32625aec400a13ddef200b0d7f40a68f4ad4b` (integriert nach PR #766, 2027-01-02). Die früheren Hashes in Befundüberschriften sind historische Lesestände; PR #766 änderte ausschließlich `docs/refactor/**`, der Produktcode blieb unverändert. Der Vorher-Nachher-Vergleich muss je Szenario den aktuellen Main als Vorher festhalten; betroffene Produktpfade sind vor Auswahl und Umsetzung trotzdem frisch zu lesen.
 
 ### Verbindliche Vergleichszeile
 
@@ -99,7 +110,7 @@ Vor einer Phase-7-Auswahl bleiben die Pflichtproben offen. Zusätzlich zu den vi
 
 ## Aktuelle Arbeitsgrundlage nach PR #760
 
-Der Remote-Stand `80dbfa95bf58f971aeb990a1ad04cf90626b6622` ist die Vorher-Basis für neue Phase-6-Vergleiche. Gegenüber `98cb7d2bc553767d7cc88a7f38b38df5dda653df` wurden nur die drei Refactor-Arbeitsunterlagen fortgeschrieben; es gibt keinen neuen Produkt- oder Testpfad. Die bisherigen Blatt-, Ketten- und Elternbefunde bleiben Evidenz, müssen aber vor jeder Umsetzung an betroffenen aktuellen Dateien gegen diesen SHA revalidiert werden.
+Der frühere Remote-Stand `80dbfa95bf58f971aeb990a1ad04cf90626b6622` bleibt lediglich historische Vorher-Basis der damaligen Revalidierung. Gegenüber `12740f89845a510c6f28b2c06fefd4c60d305f14` wurden nur die Refactor-Arbeitsunterlagen fortgeschrieben; es gibt keinen neuen Produkt- oder Testpfad. Die bisherigen Blatt-, Ketten- und Elternbefunde bleiben Evidenz, müssen aber vor jeder Umsetzung am aktuellen Main frisch gelesen werden.
 
 Die Wiederaufnahmeprüfung bestätigt: #504 und #519 bleiben offene, ausdrücklich zugeordnete Gegenproben; #533 bleibt eine abgeschlossene Abgrenzung. Fremde offene PRs und nicht ausdrücklich V2-bezogene Issues sind keine Arbeitsaufträge. Die nächste Auswahl muss weiterhin je ID eine Vergleichszeile mit Nutzerziel, Ausgangslage, Bedienweg, Vorher/Nachher, Fehler/Rücknahme/Neustart und Evidenzart liefern. Eine Elternentscheidung darf erst in einen Umbau übergehen, wenn die offenen Kindbefunde, die vier appweiten Änderungsszenarien und die Schutz-/Offline-/Upgrade-/Geräteprüfungen vollständig verknüpft sind.
 
@@ -123,9 +134,9 @@ Der Zielvertrag umfasst `ReadVersion(processToken, generation, readDay, invalida
 Repräsentative Vergleiche: alter Widget-Klick nach Today-Änderung, Management-Drag während Kataloginvalidierung, Flow-Wartezeitänderung von anderer Oberfläche, Prozessneustart mit altem Widget und Management-Reset ohne Zwischenzustand. Pflichtnachweise für Room/Robolectric, Fehler/Rücknahme/Restart, Offline, Upgrade, API 37 und Gerät bleiben offen.
 
 
-## Aktuelle Reconciliation auf `12740f89845a510c6f28b2c06fefd4c60d305f14`
+## Aktuelle Reconciliation auf `fcb32625aec400a13ddef200b0d7f40a68f4ad4b`
 
-Die früheren Basisangaben `25b1e408`, `98cb7d2`, `80dbfa9`, `2880c7de` und `6362521` bleiben historische Prüfstände der jeweiligen PRs. Für neue Phase-6-Befunde ist ausschließlich der integrierte Remote-`main` `12740f89845a510c6f28b2c06fefd4c60d305f14` maßgeblich. PR #765 änderte nur `docs/refactor/**`; der gelesene Produktcode und die Tests blieben unverändert. Die Wiederaufnahmeprüfung ergab keine neue ausdrücklich V2-zugeordnete Nutzervorgabe; #504 und #519 bleiben die zugeordneten Gegenproben. Fremde offene PRs und sonstige Backlog-Aufgaben bleiben außen vor.
+Die früheren Basisangaben `25b1e408`, `98cb7d2`, `80dbfa9`, `2880c7de`, `6362521` und `12740f8` bleiben historische Prüfstände der jeweiligen PRs. Für neue Phase-6-Befunde ist ausschließlich der integrierte Remote-`main` `fcb32625aec400a13ddef200b0d7f40a68f4ad4b` maßgeblich. PR #766 änderte nur `docs/refactor/**`; der gelesene Produktcode und die Tests blieben unverändert. Die Wiederaufnahmeprüfung von #504, #519 und #533 ergab keine neue, dieser V2-Arbeit zuzuordnende Produktentscheidung. Fremde offene PRs und sonstige Backlog-Aufgaben bleiben außen vor.
 
 ### Unabhängige Y3-Gegenprüfung
 

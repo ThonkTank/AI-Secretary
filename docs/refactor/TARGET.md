@@ -44,6 +44,22 @@ Basis 0c77a1623ceca59ed43ef776bbc88d7f6d3af393. Kürzel verweisen auf [Blätter,
 
 Die Abschnitte 5a–d dokumentieren den Ausgangszustand. Appweit gehen begründete Bedienziele und ausdrücklich zugeordnete Produktentscheidungen vor, auch gegenüber bisherigen Tests und älteren Entwürfen. Abweichungen anhand gleicher Ausgangslagen untersuchen. Verhalten und UI-Details nur bei konkretem Nutzervorteil ändern, Funktionen, Designsprache, Daten und Schutzpflichten bewahren. Bestehende Gerätepflichten gelten weiter. Die Prüfnachweise stehen getrennt im Status.
 
+### 5h · V2-Lauf- und Quellenvertrag
+
+Ab der nächsten Wiederaufnahme werden `AGENTS.md` auf Remote-`main`, eigene „AutoSecretary V2“-PRs, `refactor/v2-*`-Branches und der letzte gesicherte Stand zuerst abgeglichen. Die Projektunterlagen sind die maßgebliche Arbeitsquelle; einschlägige GitHub-Issues werden nur als verlinkte Quelle für ausdrücklich übernommene Nutzervorgaben oder Gegenproben verwendet. Fremde und sonstige Backlog-Aufgaben werden weder übernommen noch abgewartet.
+
+Jede Entscheidung, Umsetzung und Abnahme wiederholt den appweiten Vorher-Nachher-Vergleich über alle betroffenen Bedienwege mit gleicher Ausgangslage: Nutzerziel, erwartetes und tatsächliches Ergebnis, Aufwand, Rückmeldung, Fehler, Rücknahme und – soweit betroffen – Neustart, Offline, Upgrade und Gerätewirkung. Einfacherer Code allein ändert das Verhalten nicht. Bei gleichem Ziel und Schutzbedarf werden Regeln und nötige UI-Details angeglichen, wenn der konkrete Vergleich einen Nutzervorteil zeigt; sinnvolle Unterschiede bleiben verständlich erhalten.
+
+Konkrete Fehlerfälle, fachliche Entscheidungen und Abnahmeszenarien werden ausschließlich in diesen Projektunterlagen gepflegt und mit ihrer maßgeblichen Quelle verknüpft. Funktionen, Designsprache, Daten, Einstellungen, Offlinebetrieb, Neuinstallation, Upgradefähigkeit sowie Schutz- und Gerätepflichten bleiben erhalten. Keine neuen Features und keine manuellen Freigabestufen. Phase 10 setzt begründete Verbesserungen um; Phase 11–12 prüft sie unabhängig am integrierten Endstand. Bei verifiziertem „AutoSecretary V2 FINAL“ wird nur diese Automation pausiert.
+
+#### Kanonische Phase-6-Abnahmematrix
+
+| ID | Nutzerziel | Ausgangslage / Bedienweg | Vorher → Zielverhalten | Fehler, Rücknahme, Neustart | Evidenz / Status |
+| --- | --- | --- | --- | --- | --- |
+| Y3-01 | Nach dem Umsortieren den nächsten offenen Schritt ausführen | `[A,B]`, A hinter B; Heute/Native und Compose | `[B,A]` und `nextAction=B` aus demselben bestätigten Bestand; keine sichtbare Fehlaktion behaupten, bevor belegt | stale/Rebind verwerfen; `MOVED`/`NO_CHANGE`; Room-Reload, Neustart, Offline, Upgrade, API 37 und Gerät getrennt prüfen | statisch bestätigt am Produktcode `12740f8`/aktuellen Main `fcb3262`; Regressionen offen |
+| S504-01 | Einzelaufschub darf andere tägliche Fälligkeiten nicht unterdrücken | A–D täglich fällig; nur A auf morgen; B–D heute erledigt; Aufgabe offen | Folgetag A genau einmal sowie B–D erneut ausführbar; kein Abschluss-Umweg; COLLAPSE verdoppelt A nicht | Tageswechsel, Reload, Neustart, Teilfortschritt, Undo, Carry, Transfer/Quelllöschung, Verfall, Migration; keine Doppelvergütung | #504 entschieden; Room-/Laufzeit-/Geräte-/Offline-/Upgradebelege offen |
+| S519-01 | Rückstände eindeutig und höchstens einmal übertragen | mehrere offene ACCUMULATE-Termine im selben Slot, Move/Swap | Quellen/Ziele aus einem Snapshot paaren; jede Seite höchstens einmal; ungepaarte Fälle explizit | gleiche/verschiedene Termine, ungleiche Mengen, Teilwerte, fehlende Gegenstücke, Reload; XP, Timer, Pflichten, Reihenfolge und Undo unverändert für Unbeteiligte | #519; Paarungsschlüssel und Zielverhalten offen, Ist-Heuristik nicht verbindlich |
+
 ### 5g · Appweiter Vorher-Nachher-Vergleich
 
 Für jede Refactor-Entscheidung werden gleiche Ausgangslage, Nutzerziel, erwartetes Ergebnis, tatsächliches Ergebnis, Aufwand, Rückmeldung, Fehler und Rücknahme vor und nach dem Entwurf nebeneinandergestellt. Gleich oder ähnlich wirkende Aktionen werden über alle Bedienwege und Komponentengrenzen hinweg zusammengeführt; das gilt auch für bereits bearbeitete Entwürfe. Eine Vereinfachung des Codes allein ändert kein Verhalten. Verhalten oder UI wird nur bei belegtem Nutzervorteil angeglichen; Unterschiede bleiben bestehen, wenn Ziel, Kontext oder Schutzbedarf abweichen, und werden sichtbar erklärt. Funktionen, Daten, Einstellungen, Designsprache, Offlinebetrieb, Neuinstallation, Upgrades, Geräte- und Schutzpflichten bleiben erhalten.
@@ -291,7 +307,7 @@ Aktivität möglichst vor dem Laden beider Slotlisten prüfen, sofern dadurch ke
 
 ### U6 · Transferfolgen im selben Plan entscheiden
 
-V8 → V6 → V1 → D8 TransferTaskSteps 28–80 und StepTransferPlan 52–185 → StepTransferRepository und StepRewardTransfer → R6 StepTransferDao 15–44 und R8 RewardDao 57–60. Vorlagen dicht ordnen, bei ONCE Maske und Intervall zurücksetzen. Offene Nicht-Flow-Folgen einschließlich leerer Ziele prüfen. Innerhalb der Aufgabe alle betroffenen Ausführungen nachordnen, beim Wechsel je Slot zum ältesten offenen Ziel, Tauschpartner einmal. Bei Konflikt gemeinsam zurückrollen. INFO über V2 nur bei DEFINITION_ONLY_FOR_FUTURE.
+V8 → V6 → V1 → D8 TransferTaskSteps 28–80 und StepTransferPlan 52–185 → StepTransferRepository und StepRewardTransfer → R6 StepTransferDao 15–44 und R8 RewardDao 57–60. Vorlagen dicht ordnen, bei ONCE Maske und Intervall zurücksetzen. Offene Nicht-Flow-Folgen einschließlich leerer Ziele prüfen. Innerhalb der Aufgabe alle betroffenen Ausführungen nachordnen. Die heutige Zuordnung „je Slot zum ältesten offenen Ziel“ ist bis zur Entscheidung aus #519 ausschließlich als Ist-Verhalten zu behandeln; der Zielvertrag muss Paarungsschlüssel, stabilen Tie-Break, 1:1-Belegung, ungepaarte Seiten, leeres Ziel versus fehlendes Gegenstück und Teilwerte festlegen. Bei Konflikt gemeinsam zurückrollen. INFO über V2 nur bei DEFINITION_ONLY_FOR_FUTURE.
 
 Statt vollständiger Aufgaben und mehrfach gelesener Platzdaten nur entscheidungsrelevante Felder beziehen. Im bereits vorhandenen Plan zusätzlich Kontozuordnung und effektive Buchungsziele ausweisen. Die zweite Entscheidung im Schreibweg kann entfallen, wenn getrennte Schreibrechte, Fehlervorrang und atomare Ausführung erhalten bleiben. Beim lokalen Verschieben mit geänderten Vorlagen kann der bedingte Kontozugriff eine alte Fehlzuordnung reparieren, beim lokalen Tausch fehlt er. Erst nach Prüfung der Altbestände streichen. Nur wirklich übertragene Ausführungsschritte ändern Buchungsziele. V9 450–513, 645–671, 746–766 mit beidseitigen Buchungen, Saldo und Herkunft, Rücktransfer, fehlendem gegenüber leerem Ziel, Positionslücke in weiterer geladener Folge und spätem Fehler prüfen.
 
@@ -299,7 +315,7 @@ Statt vollständiger Aufgaben und mehrfach gelesener Platzdaten nur entscheidung
 
 [Produktentscheidung zum Einzelaufschub in #504](https://github.com/ThonkTank/AI-Secretary/issues/504) und [Produktziele](../produktziele.md). [#533](https://github.com/ThonkTank/AI-Secretary/issues/533) betrifft bislang fehlende Vorlagen. Der folgende Fall betrifft bereits erledigte.
 
-An einem Tag mit vier täglich fälligen Schritten A bis D: Nur A auf morgen schieben, B bis D erledigen und die Aufgabe offen lassen. Am Folgetag muss A genau einmal neben erneut ausführbaren B bis D erscheinen. Heute verlangt der gemeldete Zustand einen Umweg über den Abschluss der alten Aufgabe. Ziel ist keine zusätzliche Eingabe.
+An einem Tag mit vier täglich fälligen Schritten A bis D: Nur A auf morgen schieben, B bis D erledigen und die Aufgabe offen lassen. Am Folgetag muss A genau einmal neben erneut ausführbaren B bis D erscheinen. B–D sind dabei nicht als übersprungen zu behandeln; „übersprungen“ bezeichnet nur tatsächlich nicht bearbeitete Restschritte eines bestätigten Tagesabschlusses. Heute verlangt der gemeldete Zustand einen Umweg über den Abschluss der alten Aufgabe. Ziel ist keine zusätzliche Eingabe.
 
 U13 MoveTodayItem.tomorrow setzt den Marker. R7 TodayPlacementDao 50–68 schützt die offene Ausführung auch nach der Rückkehr. U16 spart sie bei der Teilabrechnung aus. U8 MaterializeDueOccurrences 113–145 übergibt den Bestand an OccurrenceRollover 32–39, 61–69. ExecutionStepDao 54–56 liefert für das erhaltene Ziel alle Vorlagen ohne Abschlussstatus. OccurrencePlanner 94–125 nimmt jede als vertreten, bindet aber in 171–177 neue Pflichten. Y5 DashboardSteps 33–54 und Y8 TodayFocusProjector 18–41 bieten für erledigte Zeilen keine neue Aktion.
 
@@ -1092,7 +1108,7 @@ Diese Zeilen sind Nutzervertrag und Prüfziel, keine Produktänderung. Die stati
 Dies ist eine strukturelle Planungsentscheidung, keine Produktänderung. Shared Read-Modelle dürfen keine Schreib-, Widget-, Timer-, Kalender-, Diagnose- oder Upgrade-Schutzgrenzen übernehmen. Pflichtnachweise bleiben offen.
 
 
-## 6 · Y3 – Dashboard-Projektion und unmittelbarer Reorder-Rückweg auf Remote-main `12740f89845a510c6f28b2c06fefd4c60d305f14`
+## 6 · Y3 – Dashboard-Projektion und unmittelbarer Reorder-Rückweg auf Remote-main `fcb32625aec400a13ddef200b0d7f40a68f4ad4b`
 
 **Gelesene Einheit:** `DashboardProjection.java`, `CompletedTaskUiModel.java`, `FocusTaskUiModel.java`, `TimelineTaskUiModel.java`, `DashboardProjectionTest.java`; außerdem `TodayReducer.applyOpenOrder()`, `TodayFocusProjector`, `TodayViewModel`, native/Compose-Reorderwege, `DashboardPresenter` und `MoveTodayStep` bis zum transaktionalen Persistenzrückweg. Der enthaltene Produktcode bleibt der unveränderte Stand `89c99b2`.
 
@@ -1130,3 +1146,37 @@ Die frische Y9-Gegenprüfung wird als Arbeitsbefund erhalten, ohne die kanonisch
 - **Y9-01:** `TodayReducer.begin()` validiert die kanonische Liste gegen sich selbst statt gegen die aktuellen offenen IDs. Eine fremde Start-ID kann dadurch den lokalen Reorder-Zustand erreichen; der reguläre Renderer liefert sie derzeit nicht, der Vertragsrand schützt sie aber nicht.
 - **Y9-02:** `applyOpenOrder()` übernimmt `nextAction` unverändert; dies ist derselbe interne Konsistenzbefund und wird bei der späteren Y9-Abnahme mit Y8/K-Y3 gemeinsam geprüft.
 - Keine Produktänderung, kein Testabschalten und keine Freigabe aus dieser Reconciliation.
+
+
+## 6 · Y4 – Kalender und Ausführungen auf Remote-main `fcb32625aec400a13ddef200b0d7f40a68f4ad4b`
+
+**Gelesene Kette:** `CalendarRepository`/`CalendarResult` → `TodayContentReader` → `TodayViewModel.publishContent()` → `TodayUiModel` sowie Native-, Compose- und Widget-Kalenderdarstellung. `LoadDashboard`, `RoomTodayQueueReader`, `DashboardProjection`, `TaskExecutions` und `TaskListScope` wurden bis zu ihren Testankern und Rückwegen verfolgt. Der Produktcode steht auf `12740f8`; PR #766 änderte ihn nicht.
+
+### Y4-Befunde
+
+- **Y4-01 · Doppelte Kalenderarbeit:** `CalendarRepository.query()` sortiert nach `minuteOfDay` und `CalendarResult.Success` hält den unveränderlichen Erfolg. `TodayUiModel.withCalendar()` kopiert und sortiert denselben Bestand erneut. Das ist strukturell belegte Doppelarbeit, aber noch kein sichtbarer Fehler.
+- **Y4-02 · Fehlerstatusverlust:** `PermissionMissing`, `ProviderUnavailable` und `Error` liefern über `CalendarResult.events()` jeweils eine leere Liste. `TodayViewModel.publishContent()` übernimmt nur diese Liste; Today und Widget unterscheiden dadurch leeren Kalender, fehlende Berechtigung, nicht erreichbaren Provider und Providerfehler nicht. Das ist ein beobachtbarer Rückmelde-/Diagnoseverlust.
+- **Y4-03 · Rendereridentität:** Compose bildet stabile Kalender-Schlüssel aus Ereignisdaten und Duplikatnummer, Native verwendet `calendar:<index>`. Bei einem eingefügten Termin ist der Text voraussichtlich korrekt, aber Rebind-, Scroll- und Accessibility-Identität sind nicht rendererübergreifend als gemeinsamer Vertrag gesichert.
+- **Y4-04 · Ausführungsindex behalten:** `TaskExecutions` verbindet Today und ALL über denselben Schlüssel-/Positionsindex. Damit bleiben Auswahl, ALL-only-Öffnen, Header-Auflösung außerhalb des Viewports, Mehrfachkennzeichen und manuelle Reihenfolge nachvollziehbar. Diese Verantwortung wird nicht zugunsten einer Kalenderoptimierung entfernt.
+
+### Konkurrierende Entwürfe
+
+| Entwurf | Zielstruktur | Nutzen | Nachteil |
+| --- | --- | --- | --- |
+| A · kanonischer `CalendarSnapshot` | Ein unveränderlicher, sortierter Kalenderwert mit Status, Generation, Zone und Frische wird am Kalender-Rand einmal gebildet und getrennt an Today/Widget gegeben. | Entfernt doppelte Sortierung/Kopie, erhält Fehlerstatus und ermöglicht gemeinsamen Identitätsvertrag. | Größerer Vertragsumbau; Activity-, Widget- und Worker-Lebensdauern bleiben trotzdem getrennt. |
+| B · Boundary-Fix | `CalendarResult.Success` bleibt Besitzer der Kopie/Sortierung; Today übernimmt nur den validierten Erfolg. Fehlerstatus bleibt außerhalb der Today-Projektion. | Kleiner Eingriff und geringe Regressionsfläche. | Fehler bleiben für Nutzer gleich wie leerer Kalender; Native/Compose-Identität bleibt uneinheitlich. |
+| C · globaler Coordinator (verworfen) | Today, Widget, Worker und Provider teilen einen globalen Cache. | Vermeintlich weniger Doppelarbeit. | Vermischt Prozess-/Lebensdauern und Schutzgrenzen; widerspricht P-V. |
+
+**Auswahl:** A ist der Phase-7-Kandidat, weil sie die doppelte Arbeit und den belegten Statusverlust gemeinsam behebt, ohne Room-, Reward-, Timer-, Update- oder Gerätebesitz zu vermischen. B bleibt nur als Rückfall für eine ausdrücklich begründete Produktentscheidung bestehen. Der `TaskExecutions`-Index und Y3/Y9-Reorder bleiben unverändert außerhalb des Y4-Umbaus.
+
+### Nutzervergleich und Pflichtnachweise
+
+| Szenario | Vorher | Ziel/Nachher |
+| --- | --- | --- |
+| Kalenderberechtigung während Today-Read entzogen | Today und Widget wirken wie bei leerem Kalender; Fehlerursache fehlt. | Snapshot bewahrt mindestens `EMPTY`, `PERMISSION_MISSING`, `PROVIDER_UNAVAILABLE` und `ERROR`; konkrete UI-Rückmeldung wird vor Umsetzung als Vertrag festgelegt. |
+| Termin wird vor bestehendem Termin eingefügt | Kalender wird mehrfach kopiert/sortiert; Compose und Native verwenden unterschiedliche Identitäten. | Ein Snapshot, stabiler Ereignisschlüssel und korrekter Rebind in beiden Renderern; sichtbarer Text, Scrollposition und Accessibility bleiben korrekt. |
+| Mehrere Ausführungen in Today/ALL | Gemeinsamer Positionsindex hält Auswahl und Header-Auflösung zusammen. | Verhalten unverändert; gleiche IDs/Positionen, kein neuer Schreibzugriff und keine Veränderung an Room/Reward/Timer/Reorder. |
+
+Vor einer Umsetzung sind JVM-/Robolectric-Proben für leeren Kalender, PermissionMissing, ProviderUnavailable und Error, gleiche Minuten/Duplikate, DST/Zeitzonen/Mitternacht, wiederholtes `withCalendar()`, verzögerten Read, Providerinvalidierung, Policy-/Berechtigungswechsel sowie Today/ALL mit hidden/additional Ausführungen erforderlich. Native und Compose werden beim Einfügen/Rebind direkt verglichen; Widgetgrößen, ContentObserver, API 37, echtes Gerät, Offline-/Provider-Ausfall und CI bleiben getrennte Nachweise. Y4 darf keine alten Termine bei einem Fehler als aktuell veröffentlichen.
+
+**Prüfurteil:** Y4 ist der nächste eigenständige Phase-6-Blattschnitt nach Y3. Die statusbewahrende Snapshot-Struktur ist ausgewählt, aber noch nicht umgesetzt oder abgenommen.
