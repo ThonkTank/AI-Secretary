@@ -1,6 +1,6 @@
 # V2 · Arbeitsstand
 
-Basis `9a095ff34c444a985d3fbdbce309c3667db86718` (integrierter Remote-`main`, PR #768; Produktcode-Referenz unverändert `12740f8`; PR #768 änderte ausschließlich `docs/refactor/**`). Nächster Themenbranch wird je Phase-6-Einheit neu angelegt; bisherige Phase-6-Arbeit abgeglichen. [Wiederaufnahme](README.md) und [Planung](PLANNING.md). Phasen 0–5 unten sind historische Evidenz. Altplanung ab 6 aufgehoben.
+Basis `9a095ff34c444a985d3fbdbce309c3667db86718` (integrierter Remote-`main`, PR #768; Produktcode-Referenz unverändert `89c99b2`; PR #768 änderte ausschließlich `docs/refactor/**`). Die Y4-Lektüre bleibt am Produktcode-Stand `12740f8` verankert. Nächster Themenbranch wird je Phase-6-Einheit neu angelegt; bisherige Phase-6-Arbeit abgeglichen. [Wiederaufnahme](README.md) und [Planung](PLANNING.md). Phasen 0–5 unten sind historische Evidenz. Altplanung ab 6 aufgehoben.
 
 | ID | Entscheidung und Umsetzung | Nachweis am Stand | Status und nächster Schritt |
 | --- | --- | --- | --- |
