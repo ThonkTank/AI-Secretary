@@ -27,6 +27,7 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -231,6 +232,7 @@ public final class CalendarRepository implements CalendarDataSource {
             logger.error(TAG, "Calendar provider query failed", error);
             return new CalendarResult.Error(error, texts.text(R.string.calendar_error));
         }
+        result.sort(Comparator.comparingInt(event -> event.minuteOfDay));
         return new CalendarResult.Success(result);
     }
 
